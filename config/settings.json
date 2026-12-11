@@ -3,7 +3,7 @@
   "userName": "",
   "ollama": {
     "host": "http://127.0.0.1:11434",
-    "model": "",
+    "model": "ornith-1.5:9b",
     "keepAlive": "30m",
     "disableThinking": true
   }
