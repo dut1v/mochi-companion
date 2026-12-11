@@ -15,6 +15,9 @@ const cases: Array<[string, string]> = [
   ['Привет!', ''],
   ['...', ''],
   ['   ', ''],
+  ['Fine—whatever.', 'Fine, whatever.'],
+  ['Wait – what?', 'Wait, what?'],
+  ['—Hmph.', 'Hmph.'],
 ];
 
 describe('speakableText', () => {

@@ -6,6 +6,7 @@ export function speakableText(sentence: string): string {
   t = t.replace(/\*[^*]*\*/g, '').replace(/\*/g, '');
   t = t.replace(/[Ѐ-ӿ]+/g, '');
   t = t.replace(/\bnya+h?~*/gi, (m) => (m[0] === 'N' ? 'Nyah' : 'nyah'));
+  t = t.replace(/\s*[—–]\s*/g, ', ').replace(/,(?:\s*,)+/g, ',');
   t = t.replace(/[^\p{L}\p{N}\s.,!?'"’\-:;()…%&+/]/gu, '');
   t = t
     .replace(/""|''|\(\)/g, '')
