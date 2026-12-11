@@ -46,11 +46,12 @@ export class VoiceInput {
   }
 
   private async begin(): Promise<void> {
-    this.deps.beforeListen();
     this.current = 'starting';
     try {
+      this.deps.beforeListen();
       await this.deps.recorder.start((reason) => this.onEnd(reason));
-    } catch {
+    } catch (err) {
+      console.error('[voice] could not start recording:', err);
       this.deps.notice(NOTICE_MIC);
       this.deps.onListening(false);
       this.current = 'idle';
@@ -76,10 +77,12 @@ export class VoiceInput {
     let rec: Recording | null = null;
     try {
       rec = await this.deps.recorder.stop();
-    } finally {
-      this.deps.onListening(false);
-      this.current = 'idle';
+    } catch (err) {
+      console.error('[voice] recording failed:', err);
+      this.deps.notice(NOTICE_MIC);
     }
+    this.deps.onListening(false);
+    this.current = 'idle';
     if (rec) this.deps.submit(rec);
   }
 }

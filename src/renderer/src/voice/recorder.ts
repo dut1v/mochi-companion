@@ -2,6 +2,7 @@ import { EnergyVad } from './vad';
 import type { Recorder, Recording } from './voice-input';
 
 const FRAME_MS = 30;
+const STOP_TIMEOUT_MS = 2000;
 
 /** Mic capture (webm/opus) + energy VAD. Thin browser glue; verified by hand. */
 export class MicRecorder implements Recorder {
@@ -42,11 +43,16 @@ export class MicRecorder implements Recorder {
       this.startPerf = performance.now();
       media.start(250);
       let ended = false;
+      let lastTick = this.startPerf;
       this.timer = setInterval(() => {
+        // Measured, not assumed: real timer ticks drift and get throttled.
+        const nowPerf = performance.now();
+        const dt = nowPerf - lastTick;
+        lastTick = nowPerf;
         analyser.getFloatTimeDomainData(buf);
         let sum = 0;
         for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-        const state = vad.push(Math.sqrt(sum / buf.length), FRAME_MS);
+        const state = vad.push(Math.sqrt(sum / buf.length), dt);
         if (state === 'speaking') this.heardSpeech = true;
         if (!ended && (state === 'speech-end' || state === 'no-speech')) {
           ended = true;
@@ -64,17 +70,28 @@ export class MicRecorder implements Recorder {
     const media = this.media;
     this.clearTimer();
     if (!media) return null;
-    const stopped = new Promise<void>((resolve) => {
-      media.addEventListener('stop', () => resolve(), { once: true });
-    });
-    if (media.state !== 'inactive') media.stop();
-    await stopped;
-    const heard = this.heardSpeech;
-    const speechEndAt = this.startPerf + (this.vad?.lastVoiceAtMs ?? 0);
-    const blob = new Blob(this.chunks, { type: 'audio/webm' });
-    const audio = new Uint8Array(await blob.arrayBuffer());
-    this.release();
-    return heard ? { audio, speechEndAt } : null;
+    try {
+      // Settle on 'stop', on a recorder 'error', or after a timeout; then use whatever chunks we have.
+      const stopped = new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, STOP_TIMEOUT_MS);
+        const done = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        media.addEventListener('stop', done, { once: true });
+        media.addEventListener('error', done, { once: true });
+      });
+      if (media.state !== 'inactive') media.stop();
+      await stopped;
+      const heard = this.heardSpeech;
+      const speechEndAt = this.startPerf + (this.vad?.lastVoiceAtMs ?? 0);
+      if (!heard || this.chunks.length === 0) return null;
+      const blob = new Blob(this.chunks, { type: 'audio/webm' });
+      const audio = new Uint8Array(await blob.arrayBuffer());
+      return { audio, speechEndAt };
+    } finally {
+      this.release();
+    }
   }
 
   cancel(): void {

@@ -87,6 +87,41 @@ describe('VoiceInput', () => {
     expect(s.input.state).toBe('idle');
   });
 
+  it('a rejecting stop() ends idle with a notice and listening works again', async () => {
+    const s = setup();
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    (s.recorder.stop as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('boom'));
+    await s.input.toggle();
+    s.advance(1000);
+    await s.input.toggle();
+    expect(s.deps.notice).toHaveBeenCalledWith(NOTICE_MIC);
+    expect(s.deps.onListening).toHaveBeenLastCalledWith(false);
+    expect(s.deps.submit).not.toHaveBeenCalled();
+    expect(s.input.state).toBe('idle');
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+    s.advance(1000);
+    await s.input.toggle();
+    expect(s.input.state).toBe('listening');
+  });
+
+  it('a press while stopping is ignored', async () => {
+    const s = setup();
+    let release!: (r: Recording | null) => void;
+    (s.recorder.stop as ReturnType<typeof vi.fn>).mockImplementationOnce(() => new Promise((r) => (release = r)));
+    await s.input.toggle();
+    s.advance(1000);
+    const second = s.input.toggle();
+    expect(s.input.state).toBe('stopping');
+    s.advance(1000);
+    await s.input.toggle();
+    expect(s.recorder.stop).toHaveBeenCalledTimes(1);
+    release(rec);
+    await second;
+    expect(s.deps.submit).toHaveBeenCalledTimes(1);
+    expect(s.input.state).toBe('idle');
+  });
+
   it('toggles within 300 ms are ignored', async () => {
     const s = setup();
     await s.input.toggle();
