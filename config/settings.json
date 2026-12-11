@@ -1,0 +1,10 @@
+{
+  "vrmPath": "resources/models/sample.vrm",
+  "userName": "",
+  "ollama": {
+    "host": "http://127.0.0.1:11434",
+    "model": "",
+    "keepAlive": "30m",
+    "disableThinking": true
+  }
+}

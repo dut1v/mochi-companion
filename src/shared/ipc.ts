@@ -1,0 +1,11 @@
+export const IPC = {
+  getVrm: 'overlay:get-vrm',
+  setInteractive: 'overlay:set-interactive',
+  dragDown: 'overlay:drag-down',
+  dragMove: 'overlay:drag-move',
+  dragUp: 'overlay:drag-up',
+  contextMenu: 'overlay:context-menu',
+  cursor: 'overlay:cursor',
+  brainSend: 'brain:send',
+  brainEvent: 'brain:event'
+} as const;
