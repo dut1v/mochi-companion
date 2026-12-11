@@ -1,0 +1,95 @@
+import { describe, it, expect, vi } from 'vitest';
+import { Conversation } from './conversation';
+import { BrainError } from './ollama';
+import type { ChatFn, ChatMessage, ConversationEvent } from '../../shared/types';
+
+const chatOf = (chunks: string[]): ChatFn =>
+  async function* () {
+    for (const c of chunks) yield c;
+  };
+const collect = async <T>(it: AsyncIterable<T>) => {
+  const out: T[] = [];
+  for await (const e of it) out.push(e);
+  return out;
+};
+
+describe('Conversation', () => {
+  it('streams emotion, text, done and records history', async () => {
+    const c = new Conversation({ chat: chatOf(['[happy] Hi', ' there.']), systemPrompt: () => 'SYS' });
+    expect(await collect(c.send('hello'))).toEqual([
+      { type: 'emotion', emotion: 'happy' },
+      { type: 'text', delta: 'Hi' },
+      { type: 'text', delta: ' there.' },
+      { type: 'done', text: 'Hi there.' },
+    ]);
+    expect(c.history).toEqual([
+      { role: 'user', content: 'hello' },
+      { role: 'assistant', content: '[happy] Hi there.' },
+    ]);
+  });
+  it('sends the system prompt first and the user message last', async () => {
+    let seen: ChatMessage[] = [];
+    const chat: ChatFn = async function* (m) {
+      seen = m;
+      yield '[neutral] ok';
+    };
+    await collect(new Conversation({ chat, systemPrompt: () => 'SYS' }).send('hello'));
+    expect(seen[0]).toEqual({ role: 'system', content: 'SYS' });
+    expect(seen.at(-1)).toEqual({ role: 'user', content: 'hello' });
+  });
+  it('ignores empty input', async () => {
+    const chat = vi.fn(chatOf(['x']));
+    const c = new Conversation({ chat, systemPrompt: () => 'S' });
+    expect(await collect(c.send('   '))).toEqual([]);
+    expect(chat).not.toHaveBeenCalled();
+    expect(c.history).toEqual([]);
+  });
+  it('keeps the last 20 messages starting with a user message', async () => {
+    const c = new Conversation({ chat: chatOf(['[neutral] ok']), systemPrompt: () => 'S' });
+    for (let i = 0; i < 15; i++) await collect(c.send(`m${i}`));
+    expect(c.history.length).toBeLessThanOrEqual(20);
+    expect(c.history[0].role).toBe('user');
+    expect(c.history.at(-2)).toEqual({ role: 'user', content: 'm14' });
+  });
+  it('aborts the previous reply when a new message arrives', async () => {
+    let call = 0;
+    const chat: ChatFn = async function* (_m, signal) {
+      if (++call === 1) {
+        yield '[happy] one';
+        await new Promise((r) => (signal.aborted ? r(undefined) : signal.addEventListener('abort', r)));
+        return;
+      }
+      yield '[sad] two';
+    };
+    const c = new Conversation({ chat, systemPrompt: () => 'S' });
+    const first = c.send('a')[Symbol.asyncIterator]();
+    await first.next(); // эмоция первого ответа
+    const second = await collect(c.send('b'));
+    const rest: ConversationEvent[] = [];
+    for (let r = await first.next(); !r.done; r = await first.next()) rest.push(r.value);
+    expect(rest.some((e) => e.type === 'done')).toBe(false);
+    expect(second.at(-1)).toEqual({ type: 'done', text: 'two' });
+    expect(c.history).toEqual([
+      { role: 'user', content: 'a' },
+      { role: 'user', content: 'b' },
+      { role: 'assistant', content: '[sad] two' },
+    ]);
+  });
+  it('reports unreachable Ollama and drops the user message', async () => {
+    const chat: ChatFn = async function* () {
+      throw new BrainError('unreachable', 'x');
+    };
+    const c = new Conversation({ chat, systemPrompt: () => 'S' });
+    expect(await collect(c.send('hi'))).toEqual([
+      { type: 'error', message: "My brain isn't answering... (Ollama isn't running. Start it and try again.)" },
+    ]);
+    expect(c.history).toEqual([]);
+  });
+  it('reports a missing model', async () => {
+    const chat: ChatFn = async function* () {
+      throw new BrainError('model-missing', 'x');
+    };
+    const [e] = await collect(new Conversation({ chat, systemPrompt: () => 'S' }).send('hi'));
+    expect(e).toEqual({ type: 'error', message: expect.stringContaining("isn't downloaded") });
+  });
+});

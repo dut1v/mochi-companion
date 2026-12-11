@@ -1,0 +1,96 @@
+import { Ollama } from 'ollama';
+import type { ChatFn, OllamaSettings } from '../../shared/types';
+
+export type BrainErrorCode = 'unreachable' | 'model-missing' | 'unknown';
+
+export class BrainError extends Error {
+  constructor(
+    readonly code: BrainErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'BrainError';
+  }
+}
+
+function mapError(err: unknown): BrainError {
+  if (err instanceof BrainError) return err;
+  const e = err as { message?: unknown; status_code?: unknown; cause?: { code?: unknown } } | null;
+  const message = typeof e?.message === 'string' ? e.message : String(err);
+  if (message.includes('fetch failed') || message.includes('ECONNREFUSED') || e?.cause?.code === 'ECONNREFUSED') {
+    return new BrainError('unreachable', message);
+  }
+  if (e?.status_code === 404 || message.toLowerCase().includes('not found')) {
+    return new BrainError('model-missing', message);
+  }
+  return new BrainError('unknown', message);
+}
+
+export function createOllamaChat(cfg: OllamaSettings): ChatFn {
+  return async function* (messages, signal) {
+    if (signal.aborted) return;
+    const client = new Ollama({ host: cfg.host });
+    let stream: { abort(): void } | undefined;
+    const onAbort = () => stream?.abort();
+    signal.addEventListener('abort', onAbort);
+    try {
+      const it = await client.chat({
+        model: cfg.model,
+        messages,
+        stream: true,
+        keep_alive: cfg.keepAlive,
+        ...(cfg.disableThinking ? { think: false } : {}),
+      });
+      stream = it;
+      if (signal.aborted) it.abort();
+      for await (const part of it) {
+        if (signal.aborted) return;
+        const content = part.message?.content;
+        if (content) yield content;
+      }
+    } catch (err) {
+      if (signal.aborted) return;
+      throw mapError(err);
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+    }
+  };
+}
+
+export async function pingOllama(host: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${host}/api/version`, { signal: AbortSignal.timeout(1500) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function ensureOllama(opts: {
+  ping: () => Promise<boolean>;
+  startServe: () => void;
+  timeoutMs?: number;
+  intervalMs?: number;
+}): Promise<boolean> {
+  if (await opts.ping()) return true;
+  opts.startServe();
+  const timeoutMs = opts.timeoutMs ?? 10000;
+  const intervalMs = opts.intervalMs ?? 500;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, intervalMs));
+    if (await opts.ping()) return true;
+  }
+  return false;
+}
+
+export function errorMessage(err: unknown): string {
+  if (err instanceof BrainError) {
+    if (err.code === 'unreachable') return "My brain isn't answering... (Ollama isn't running. Start it and try again.)";
+    if (err.code === 'model-missing') {
+      return "I don't have a brain loaded! (The model from config/settings.json isn't downloaded in Ollama.)";
+    }
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return `Something went wrong in my head... (${msg})`;
+}
