@@ -38,7 +38,6 @@ export class Conversation {
     const userMsg: ChatMessage = { role: 'user', content: text };
     this.messages.push(userMsg);
     this.trim();
-    const outgoing: ChatMessage[] = [{ role: 'system', content: this.systemPrompt() }, ...this.messages];
 
     const parser = new EmotionStreamParser();
     let emotion = 'neutral';
@@ -53,6 +52,8 @@ export class Conversation {
     };
 
     try {
+      // Built inside the try: a throwing systemPrompt() takes the same error path (user message removed).
+      const outgoing: ChatMessage[] = [{ role: 'system', content: this.systemPrompt() }, ...this.messages];
       for await (const chunk of this.chat(outgoing, signal)) {
         if (signal.aborted) return;
         for (const e of handle(parser.push(chunk))) {

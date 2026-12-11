@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { ensureOllama, createOllamaChat } from './ollama';
+import { ensureOllama, createOllamaChat, warmUpModel } from './ollama';
 import { loadSettings } from '../../shared/settings';
 
 const collect = async <T>(it: AsyncIterable<T>) => {
@@ -9,6 +9,24 @@ const collect = async <T>(it: AsyncIterable<T>) => {
   for await (const e of it) out.push(e);
   return out;
 };
+
+describe('warmUpModel', () => {
+  const cfg = { host: 'http://127.0.0.1:11434', model: 'm', keepAlive: '30m', disableThinking: true };
+  it('skips when no model is configured', async () => {
+    const generate = vi.fn();
+    expect(await warmUpModel({ ...cfg, model: '' }, { generate })).toEqual({ ok: false, skipped: true });
+    expect(generate).not.toHaveBeenCalled();
+  });
+  it('sends a load-only request with keep_alive', async () => {
+    const generate = vi.fn().mockResolvedValue({});
+    expect(await warmUpModel(cfg, { generate })).toEqual({ ok: true });
+    expect(generate).toHaveBeenCalledWith({ model: 'm', prompt: '', keep_alive: '30m' });
+  });
+  it('reports a failure instead of throwing', async () => {
+    const generate = vi.fn().mockRejectedValue(new Error('boom'));
+    expect(await warmUpModel(cfg, { generate })).toEqual({ ok: false, error: 'boom' });
+  });
+});
 
 describe('ollama', () => {
   it('does not start serve when Ollama already answers', async () => {

@@ -10,6 +10,10 @@ import type { Point } from '../../shared/types';
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
 const errorPanel = document.getElementById('error') as HTMLDivElement;
 
+// Dropping a file or link must not navigate the overlay away.
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
+
 window.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   window.neko.showContextMenu();
@@ -54,6 +58,8 @@ function setupPointer(readAlpha: (x: number, y: number) => number): PointerContr
   });
 
   window.addEventListener('pointerdown', (e) => {
+    // Only the canvas starts a drag: the chat input / bubble must not (and must not clear forced state).
+    if (e.target !== canvas) return;
     if (e.button !== 0 || session.active || readAlpha(e.clientX, e.clientY) <= 16) return;
     session.begin(e.pointerId);
     lastScreen = { x: e.screenX, y: e.screenY };
@@ -98,15 +104,16 @@ function setupPointer(readAlpha: (x: number, y: number) => number): PointerContr
 async function init(): Promise<void> {
   const stage = createStage(canvas);
   const pointer = setupPointer(stage.readAlpha);
+  // Subscribe before the (slow) VRM load so the first cursor broadcast is not lost.
+  let cursorNdc: Point | null = null;
+  window.neko.onCursor((cursor, win) => {
+    cursorNdc = cursorToNdc(cursor, win);
+  });
   const res = await window.neko.getVrm();
   if (!res.ok) return showError(res.error);
   const vrm = await loadVrmFromBuffer(res.data);
   stage.scene.add(vrm.scene);
   const life = createLife(vrm, stage.camera);
-  let cursorNdc: Point | null = null;
-  window.neko.onCursor((cursor, win) => {
-    cursorNdc = cursorToNdc(cursor, win);
-  });
   const chat = createChat({
     vrm,
     camera: stage.camera,

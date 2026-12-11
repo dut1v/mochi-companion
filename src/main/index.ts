@@ -1,4 +1,4 @@
-import { app } from 'electron';
+import { app, session } from 'electron';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -6,7 +6,8 @@ import { loadSettings } from '../shared/settings';
 import { buildSystemPrompt, parseCharacter, type CharacterSheet } from './brain/character';
 import { Conversation } from './brain/conversation';
 import { registerBrainIpc } from './brain/brain-ipc';
-import { createOllamaChat, ensureOllama, pingOllama } from './brain/ollama';
+import type { OllamaSettings } from '../shared/types';
+import { createOllamaChat, ensureOllama, pingOllama, warmUpModel } from './brain/ollama';
 import { createOverlayWindow } from './overlay/overlay-window';
 
 function loadCharacter(path: string): CharacterSheet {
@@ -18,7 +19,8 @@ function loadCharacter(path: string): CharacterSheet {
   }
 }
 
-function startOllamaInBackground(host: string): void {
+function startOllamaInBackground(cfg: OllamaSettings): void {
+  const host = cfg.host;
   void ensureOllama({
     ping: () => pingOllama(host),
     startServe: () => {
@@ -31,7 +33,18 @@ function startOllamaInBackground(host: string): void {
       }
     }
   })
-    .then((ok) => console.log(`[ollama] ensureOllama: ${ok ? 'reachable' : 'NOT reachable'} at ${host}`))
+    .then(async (ok) => {
+      console.log(`[ollama] ensureOllama: ${ok ? 'reachable' : 'NOT reachable'} at ${host}`);
+      if (!ok) return;
+      // Load the model into memory now so the first reply is not a cold start. Never blocks or throws.
+      const t0 = Date.now();
+      const res = await warmUpModel(cfg);
+      console.log(
+        res.ok
+          ? `[ollama] warm-up of ${cfg.model} done in ${Date.now() - t0} ms`
+          : `[ollama] warm-up of ${cfg.model} ${res.skipped ? 'skipped (no model configured)' : `failed: ${res.error}`}`
+      );
+    })
     .catch((err) => console.error('[ollama] ensureOllama failed:', err));
 }
 
@@ -40,6 +53,9 @@ app.whenReady().then(() => {
   const settings = loadSettings(join(root, 'config', 'settings.json'));
   const sheet = loadCharacter(join(root, 'config', 'character.md'));
   if (!settings.ollama.model) console.warn('[brain] ollama.model is empty in config/settings.json; chat will fail');
+
+  // Deny every permission request for now (plan 2 will allowlist 'media' for the microphone).
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
 
   const win = createOverlayWindow({
     preload: join(__dirname, '../preload/index.js'),
@@ -51,7 +67,7 @@ app.whenReady().then(() => {
     systemPrompt: () => buildSystemPrompt(sheet, { userName: settings.userName, now: new Date() })
   });
   registerBrainIpc(win, conversation);
-  startOllamaInBackground(settings.ollama.host);
+  startOllamaInBackground(settings.ollama);
 
   if (process.env['ELECTRON_RENDERER_URL']) {
     win.loadURL(process.env['ELECTRON_RENDERER_URL']);

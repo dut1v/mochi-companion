@@ -68,6 +68,24 @@ export function createOllamaChat(cfg: OllamaSettings): ChatFn {
   };
 }
 
+export type WarmUpResult = { ok: true } | { ok: false; skipped?: boolean; error?: string };
+
+/** Load-only request (empty prompt): makes Ollama load the model and keep it resident. Never throws. */
+export async function warmUpModel(
+  cfg: OllamaSettings,
+  client: { generate(req: { model: string; prompt: string; keep_alive?: string | number }): Promise<unknown> } = new Ollama({
+    host: cfg.host,
+  }),
+): Promise<WarmUpResult> {
+  if (!cfg.model) return { ok: false, skipped: true };
+  try {
+    await client.generate({ model: cfg.model, prompt: '', keep_alive: cfg.keepAlive });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 export async function pingOllama(host: string): Promise<boolean> {
   try {
     const res = await fetch(`${host}/api/version`, { signal: AbortSignal.timeout(1500) });

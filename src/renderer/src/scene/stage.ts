@@ -15,9 +15,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(30, 1, 0.1, 20);
-  // Frames a ~1.6 m model fully; the head lands in the upper third of the window.
-  camera.position.set(0, 0.8, 3.6);
-  camera.lookAt(0, 0.8, 0);
+  // Frames a ~1.6 m model fully with ~130 px of headroom above the head for the speech bubble
+  // (up to 5 lines); the head stays in the upper third and the feet in frame.
+  camera.position.set(0, 0.95, 4.3);
+  camera.lookAt(0, 0.95, 0);
 
   const sun = new DirectionalLight(0xffffff, Math.PI * 0.9);
   sun.position.set(1, 1.5, 2);

@@ -3,7 +3,7 @@ import { IPC } from '../../shared/ipc';
 import type { Point, Settings } from '../../shared/types';
 import { DragController } from './drag';
 import { clampToWorkArea, defaultOverlayBounds, OVERLAY_SIZE } from './geometry';
-import { loadWindowState, saveWindowState } from './window-state';
+import { createDebouncedSaver, loadWindowState, saveWindowState } from './window-state';
 import { readVrmFile } from './vrm-file';
 
 export interface OverlayOptions {
@@ -34,20 +34,28 @@ export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
     skipTaskbar: true,
     resizable: false,
     hasShadow: false,
-    webPreferences: { preload: opts.preload, contextIsolation: true, nodeIntegration: false }
+    webPreferences: { preload: opts.preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   win.setIgnoreMouseEvents(true, { forward: true });
 
-  let saveTimer: NodeJS.Timeout | undefined;
-  win.on('moved', () => {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      if (win.isDestroyed()) return;
-      const [x, y] = win.getPosition();
+  // The overlay must never navigate (a dropped file/link would replace the page and drop the preload bridge).
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
+  // The custom drag moves the window via setPosition, which never enters the OS move loop, so
+  // 'moved' does not fire for it on Windows: the drag handlers below schedule saves explicitly.
+  const positionSaver = createDebouncedSaver(() => {
+    if (win.isDestroyed()) return;
+    const [x, y] = win.getPosition();
+    try {
       saveWindowState(opts.statePath, { x, y });
-    }, 500);
-  });
-  win.on('closed', () => clearTimeout(saveTimer));
+    } catch (err) {
+      console.error('[overlay] could not save window position:', err);
+    }
+  }, 500);
+  win.on('moved', () => positionSaver.schedule());
+  win.on('close', () => positionSaver.flush()); // window still alive here, so getPosition works
+  win.on('closed', () => positionSaver.cancel());
 
   // Cursor broadcast for look-at; only sent when the cursor or window moved.
   let lastKey = '';
@@ -61,6 +69,11 @@ export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
     win.webContents.send(IPC.cursor, cursor, b);
   }, 33);
   win.on('closed', () => clearInterval(cursorTimer));
+  // A (re)loaded renderer starts with no cursor and click-through: re-send the cursor on the next tick.
+  win.webContents.on('did-finish-load', () => {
+    lastKey = '';
+    if (!win.isDestroyed()) win.setIgnoreMouseEvents(true, { forward: true });
+  });
 
   win.webContents.on('console-message', (event) => {
     console.log(`[renderer:${event.level}] ${event.message}`);
@@ -83,10 +96,16 @@ export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
   ipcMain.on(IPC.dragMove, (_e, p: Point) => {
     if (win.isDestroyed()) return;
     const pos = drag.move(p);
-    if (pos) win.setPosition(Math.round(pos.x), Math.round(pos.y));
+    if (pos) {
+      win.setPosition(Math.round(pos.x), Math.round(pos.y));
+      positionSaver.schedule();
+    }
   });
   ipcMain.on(IPC.dragUp, (_e, p: Point) => {
-    drag.up(p); // 'click' is not handled yet
+    if (drag.up(p) === 'drag' && !win.isDestroyed()) {
+      positionSaver.schedule();
+      positionSaver.flush(); // save the final position right away
+    } // 'click' is not handled yet
   });
   ipcMain.on(IPC.contextMenu, () => {
     Menu.buildFromTemplate([{ label: 'Quit', click: () => app.quit() }]).popup({ window: win });

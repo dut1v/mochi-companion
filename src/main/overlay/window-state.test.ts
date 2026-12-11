@@ -1,8 +1,8 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { loadWindowState, saveWindowState } from './window-state';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDebouncedSaver, loadWindowState, saveWindowState } from './window-state';
 
 describe('window state', () => {
   let tmp: string;
@@ -32,5 +32,43 @@ describe('window state', () => {
     expect(loadWindowState(f)).toBeNull();
     writeFileSync(f, '{"x":"a","y":1}');
     expect(loadWindowState(f)).toBeNull();
+  });
+});
+
+describe('createDebouncedSaver', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('saves once after the delay, collapsing repeated schedules', () => {
+    const save = vi.fn();
+    const s = createDebouncedSaver(save, 500);
+    s.schedule();
+    vi.advanceTimersByTime(300);
+    s.schedule();
+    vi.advanceTimersByTime(300);
+    expect(save).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(200);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('flush saves a pending change immediately and only once', () => {
+    const save = vi.fn();
+    const s = createDebouncedSaver(save, 500);
+    s.schedule();
+    s.flush();
+    expect(save).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('flush is a no-op with nothing pending; cancel drops a pending save', () => {
+    const save = vi.fn();
+    const s = createDebouncedSaver(save, 500);
+    s.flush();
+    expect(save).not.toHaveBeenCalled();
+    s.schedule();
+    s.cancel();
+    vi.advanceTimersByTime(1000);
+    expect(save).not.toHaveBeenCalled();
   });
 });

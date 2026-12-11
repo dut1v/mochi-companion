@@ -37,6 +37,20 @@ describe('Conversation', () => {
     expect(seen[0]).toEqual({ role: 'system', content: 'SYS' });
     expect(seen.at(-1)).toEqual({ role: 'user', content: 'hello' });
   });
+  it('yields an error and leaves history empty when systemPrompt throws', async () => {
+    const chat = vi.fn(chatOf(['[neutral] never']));
+    const c = new Conversation({
+      chat,
+      systemPrompt: () => {
+        throw new Error('prompt broke');
+      },
+    });
+    const events = await collect(c.send('hello'));
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ type: 'error' });
+    expect(c.history).toEqual([]);
+    expect(chat).not.toHaveBeenCalled();
+  });
   it('ignores empty input', async () => {
     const chat = vi.fn(chatOf(['x']));
     const c = new Conversation({ chat, systemPrompt: () => 'S' });

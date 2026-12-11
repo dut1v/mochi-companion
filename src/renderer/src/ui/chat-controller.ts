@@ -11,6 +11,12 @@ import { ChatInput } from './chat-input';
 const EMOTION_KEYS = new Set(Object.values(EMOTION_EXPRESSIONS).flatMap((weights) => Object.keys(weights)));
 const HEAD_ANCHOR_OFFSET_M = 0.22; // above the head bone, so the bubble clears the hair
 const BUBBLE_GAP_PX = 6;
+const THINKING_PLACEHOLDER = '…';
+
+function errorText(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  return `Something went wrong in my head... (${msg})`;
+}
 
 export interface Chat {
   /** Opens the input field (double-click on the model). */
@@ -38,13 +44,23 @@ export function createChat({ vrm, camera, root, setWindowForced }: ChatDeps): Ch
   const gate = new ReplyGate();
 
   input.onClose(() => setWindowForced(false));
+  let latestTicket = 0;
+  let waiting = false; // the "..." placeholder is showing; the first text/error/done replaces it
   input.onSubmit((text) => {
     bubble.show();
+    bubble.setText(THINKING_PLACEHOLDER);
+    waiting = true;
+    targetEmotion = 'neutral'; // do not carry the previous reply's face into the new turn
     const ticket = gate.beginSubmit();
+    latestTicket = ticket;
     window.neko
       .sendMessage(text)
       .then((id) => gate.resolve(ticket, id).forEach(handleEvent))
-      .catch((err) => console.error('[chat] sendMessage failed:', err));
+      .catch((err) => {
+        console.error('[chat] sendMessage failed:', err);
+        if (ticket !== latestTicket) return; // a newer submit owns the bubble now
+        handleEvent({ type: 'error', message: errorText(err), requestId: 0 });
+      });
   });
 
   window.neko.onBrainEvent((e) => gate.accept(e).forEach(handleEvent));
@@ -55,12 +71,21 @@ export function createChat({ vrm, camera, root, setWindowForced }: ChatDeps): Ch
         targetEmotion = e.emotion;
         break;
       case 'text':
+        if (waiting) {
+          waiting = false;
+          bubble.setText('');
+        }
         bubble.append(e.delta);
         break;
       case 'done':
+        if (waiting) {
+          waiting = false;
+          bubble.setText(''); // empty reply: an empty bubble is hidden by CSS
+        }
         bubble.finish();
         break;
       case 'error':
+        waiting = false;
         bubble.setText(e.message);
         targetEmotion = 'sad';
         bubble.finish();

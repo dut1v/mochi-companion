@@ -2,11 +2,12 @@ import { ipcMain, type BrowserWindow } from 'electron';
 import { IPC } from '../../shared/ipc';
 import type { ReplyEvent } from '../../shared/types';
 import type { Conversation } from './conversation';
+import { errorMessage } from './ollama';
 
 /**
  * Forwards chat messages from the renderer to the conversation and streams every event back,
  * tagged with an increasing requestId. Conversation.send aborts the previous turn itself;
- * the renderer drops events whose requestId is lower than the highest one it has seen.
+ * the renderer's ReplyGate decides which turn's events to show (see reply-gate.ts).
  */
 export function registerBrainIpc(win: BrowserWindow, conversation: Conversation): void {
   let requestId = 0;
@@ -23,6 +24,11 @@ export function registerBrainIpc(win: BrowserWindow, conversation: Conversation)
         }
       } catch (err) {
         console.error('[brain] conversation failed:', err);
+        // Never leave the turn silent: the renderer needs a terminal event for this requestId.
+        if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+          const reply: ReplyEvent = { type: 'error', message: errorMessage(err), requestId: id };
+          win.webContents.send(IPC.brainEvent, reply);
+        }
       }
     })();
     return id;

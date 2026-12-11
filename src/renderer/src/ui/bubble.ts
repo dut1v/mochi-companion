@@ -8,7 +8,7 @@ export function bubbleHideDelayMs(text: string): number {
   return Math.min(MAX_HIDE_MS, Math.max(MIN_HIDE_MS, MS_PER_CHAR * text.length));
 }
 
-/** Speech bubble drawn as DOM over the canvas. Size limits (360 px wide, 6 lines) live in CSS (.bubble). */
+/** Speech bubble drawn as DOM over the canvas. Size limits (360 px wide, 5 lines) live in CSS (.bubble). */
 export class SpeechBubble {
   private readonly el: HTMLDivElement;
   private text = '';
