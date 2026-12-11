@@ -1,0 +1,32 @@
+import argparse
+
+import uvicorn
+
+from .app import SttEngine, TtsEngine, create_app
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(prog='neko_helper')
+    p.add_argument('--port', type=int, default=8765)
+    p.add_argument('--kokoro-model')
+    p.add_argument('--kokoro-voices')
+    p.add_argument('--whisper-model', default='medium')
+    p.add_argument('--whisper-dir')
+    return p.parse_args(argv)
+
+
+def load_engines(args: argparse.Namespace) -> tuple[TtsEngine | None, SttEngine | None, dict[str, str]]:
+    # Real engines are plugged in by later tasks.
+    return None, None, {'tts': 'not implemented', 'stt': 'not implemented'}
+
+
+def main() -> None:
+    args = parse_args()
+    tts, stt, errors = load_engines(args)
+    print(f"[helper] tts: {'ready' if tts else errors.get('tts', 'unavailable')}", flush=True)
+    print(f"[helper] stt: {f'{stt.device}/{stt.model}' if stt else errors.get('stt', 'unavailable')}", flush=True)
+    uvicorn.run(create_app(tts, stt, errors), host='127.0.0.1', port=args.port, log_level='warning')
+
+
+if __name__ == '__main__':
+    main()

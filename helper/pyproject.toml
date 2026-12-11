@@ -1,0 +1,3 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["models: needs downloaded voice models (skipped when missing)"]

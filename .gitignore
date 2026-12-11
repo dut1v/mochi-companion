@@ -2,3 +2,9 @@
 node_modules/
 out/
 resources/models/*.vrm
+helper/.venv/
+resources/voice/
+resources/whisper/
+voice-samples/
+__pycache__/
+.pytest_cache/
