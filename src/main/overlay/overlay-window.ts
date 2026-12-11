@@ -1,0 +1,64 @@
+import { app, BrowserWindow, ipcMain, Menu, screen } from 'electron';
+import { IPC } from '../../shared/ipc';
+import type { Settings } from '../../shared/types';
+import { clampToWorkArea, defaultOverlayBounds, OVERLAY_SIZE } from './geometry';
+import { loadWindowState, saveWindowState } from './window-state';
+import { readVrmFile } from './vrm-file';
+
+export interface OverlayOptions {
+  preload: string;
+  statePath: string;
+  settings: Settings;
+}
+
+export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
+  const saved = loadWindowState(opts.statePath);
+  const primary = screen.getPrimaryDisplay().workArea;
+  const start = saved
+    ? { x: saved.x, y: saved.y, ...OVERLAY_SIZE }
+    : defaultOverlayBounds(primary);
+  const bounds = clampToWorkArea(
+    start,
+    screen.getAllDisplays().map((d) => d.workArea)
+  );
+
+  const win = new BrowserWindow({
+    ...bounds,
+    width: OVERLAY_SIZE.width,
+    height: OVERLAY_SIZE.height,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    hasShadow: false,
+    webPreferences: { preload: opts.preload, contextIsolation: true, nodeIntegration: false }
+  });
+  win.setIgnoreMouseEvents(true, { forward: true });
+
+  let saveTimer: NodeJS.Timeout | undefined;
+  win.on('moved', () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      if (win.isDestroyed()) return;
+      const [x, y] = win.getPosition();
+      saveWindowState(opts.statePath, { x, y });
+    }, 500);
+  });
+  win.on('closed', () => clearTimeout(saveTimer));
+
+  win.webContents.on('console-message', (event) => {
+    console.log(`[renderer:${event.level}] ${event.message}`);
+  });
+
+  ipcMain.handle(IPC.getVrm, () => readVrmFile(app.getAppPath(), opts.settings.vrmPath));
+  ipcMain.on(IPC.setInteractive, (_e, on: boolean) => {
+    if (!win.isDestroyed()) win.setIgnoreMouseEvents(!on, { forward: true });
+  });
+  ipcMain.on(IPC.contextMenu, () => {
+    Menu.buildFromTemplate([{ label: 'Quit', click: () => app.quit() }]).popup({ window: win });
+  });
+
+  return win;
+}

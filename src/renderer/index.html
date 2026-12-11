@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:" />
+    <title>Neko</title>
+    <style>
+      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+      canvas { display: block; width: 100%; height: 100%; }
+      #error { position: fixed; left: 12px; right: 12px; bottom: 12px; padding: 10px 12px; border-radius: 8px;
+        background: rgba(20, 20, 24, 0.82); color: #fff; font: 13px/1.4 sans-serif; word-break: break-all; }
+      #error[hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <div id="error" hidden></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,35 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import { IPC } from '../shared/ipc';
+import type { Point, Rect, ReplyEvent, VrmFileResult } from '../shared/types';
+
+export interface NekoApi {
+  getVrm(): Promise<VrmFileResult>;
+  setInteractive(on: boolean): void;
+  dragDown(screen: Point): void;
+  dragMove(screen: Point): void;
+  dragUp(screen: Point): void;
+  showContextMenu(): void;
+  onCursor(cb: (cursor: Point, win: Rect) => void): () => void;
+  sendMessage(text: string): void;
+  onBrainEvent(cb: (e: ReplyEvent) => void): () => void;
+}
+
+function subscribe<A extends unknown[]>(channel: string, cb: (...args: A) => void): () => void {
+  const listener = (_e: Electron.IpcRendererEvent, ...args: unknown[]) => cb(...(args as A));
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+
+const api: NekoApi = {
+  getVrm: () => ipcRenderer.invoke(IPC.getVrm),
+  setInteractive: (on) => ipcRenderer.send(IPC.setInteractive, on),
+  dragDown: (p) => ipcRenderer.send(IPC.dragDown, p),
+  dragMove: (p) => ipcRenderer.send(IPC.dragMove, p),
+  dragUp: (p) => ipcRenderer.send(IPC.dragUp, p),
+  showContextMenu: () => ipcRenderer.send(IPC.contextMenu),
+  onCursor: (cb) => subscribe<[Point, Rect]>(IPC.cursor, cb),
+  sendMessage: (text) => ipcRenderer.send(IPC.brainSend, text),
+  onBrainEvent: (cb) => subscribe<[ReplyEvent]>(IPC.brainEvent, cb)
+};
+
+contextBridge.exposeInMainWorld('neko', api);
