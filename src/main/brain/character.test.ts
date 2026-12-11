@@ -19,6 +19,10 @@ describe('character', () => {
     expect(p).toContain('Current local time: Friday 14:05.');
     expect(p).not.toContain('Call the user');
   });
+  it('forbids Cyrillic', () =>
+    expect(buildSystemPrompt(sheet, { userName: '', now })).toContain(
+      '- Never write Cyrillic letters or Russian words, not even to quote the user.',
+    ));
   it('adds the user name when set', () =>
     expect(buildSystemPrompt(sheet, { userName: 'Alex', now })).toContain('Call the user "Alex".'));
   it('the real character file is valid', () =>
