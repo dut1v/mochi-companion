@@ -92,6 +92,9 @@ export function createChat({ vrm, camera, root, setWindowForced }: ChatDeps): Ch
         targetEmotion = 'sad';
         bubble.finish();
         break;
+      case 'audio':
+      case 'speech-end':
+        break; // played by the voice player (Task 7)
     }
   }
 

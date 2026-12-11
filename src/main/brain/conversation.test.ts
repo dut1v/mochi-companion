@@ -119,3 +119,26 @@ describe('Conversation', () => {
     expect(e).toEqual({ type: 'error', message: expect.stringContaining("isn't downloaded") });
   });
 });
+
+describe('Conversation.cancel', () => {
+  it('cancel stops the running turn', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const chat: ChatFn = async function* () {
+      yield '[happy] Hi';
+      await gate;
+      yield ' there.';
+    };
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS' });
+    const events: ConversationEvent[] = [];
+    const run = (async () => {
+      for await (const e of c.send('hello')) events.push(e);
+    })();
+    await vi.waitFor(() => expect(events.length).toBeGreaterThan(0));
+    c.cancel();
+    release();
+    await run;
+    expect(events.some((e) => e.type === 'done')).toBe(false);
+    expect(c.history.some((m) => m.role === 'assistant')).toBe(false);
+  });
+});

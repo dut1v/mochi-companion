@@ -6,6 +6,7 @@ import { IPC } from '../shared/ipc';
 import { loadSettings } from '../shared/settings';
 import { buildSystemPrompt, parseCharacter, type CharacterSheet } from './brain/character';
 import { Conversation } from './brain/conversation';
+import { TurnRunner } from './brain/turns';
 import { registerBrainIpc } from './brain/brain-ipc';
 import type { OllamaSettings } from '../shared/types';
 import { createOllamaChat, ensureOllama, pingOllama, warmUpModel } from './brain/ollama';
@@ -62,16 +63,31 @@ app.whenReady().then(() => {
   // Deny every permission request for now (plan 2 will allowlist 'media' for the microphone).
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
 
+  let muted = false;
   const win = createOverlayWindow({
     preload: join(__dirname, '../preload/index.js'),
     statePath: join(app.getPath('userData'), 'window-state.json'),
-    settings
+    settings,
+    menuItems: () =>
+      settings.voice.enabled
+        ? [
+            {
+              label: 'Mute voice',
+              type: 'checkbox',
+              checked: muted,
+              click: () => {
+                muted = !muted;
+                win.webContents.send(IPC.voiceMuted, muted);
+              }
+            },
+            { type: 'separator' }
+          ]
+        : []
   });
   const conversation = new Conversation({
     chat: createOllamaChat(settings.ollama),
     systemPrompt: () => buildSystemPrompt(sheet, { userName: settings.userName, now: new Date() })
   });
-  registerBrainIpc(win, conversation);
   startOllamaInBackground(settings.ollama);
 
   const notices = createNoticeChannel((n) => win.webContents.send(IPC.notice, n));
@@ -85,6 +101,10 @@ app.whenReady().then(() => {
 
   const helperClient = createHelperClient(`http://127.0.0.1:${settings.voice.port}`);
   const voice = new VoiceService(helperClient, settings.voice);
+  registerBrainIpc(
+    win,
+    (emit) => new TurnRunner({ conversation, voice, isMuted: () => muted, emit, log: (line) => console.log(line) })
+  );
   if (settings.voice.enabled) {
     const helper = startHelper(settings.voice, root, helperClient);
     app.on('will-quit', () => helper.stop());

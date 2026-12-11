@@ -23,7 +23,8 @@ export type ConversationEvent =
   | { type: 'text'; delta: string }
   | { type: 'done'; text: string }
   | { type: 'error'; message: string };
-export type ReplyEvent = ConversationEvent & { requestId: number };
+export type SpeechEvent = { type: 'audio'; seq: number; wav: Uint8Array } | { type: 'speech-end'; count: number };
+export type ReplyEvent = (ConversationEvent | SpeechEvent) & { requestId: number };
 
 export interface OllamaSettings {
   host: string;

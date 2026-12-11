@@ -9,6 +9,9 @@ export const IPC = {
   focusWindow: 'overlay:focus',
   brainSend: 'brain:send',
   brainEvent: 'brain:event',
+  voiceSend: 'voice:send',
+  interrupt: 'brain:interrupt',
+  voiceMuted: 'voice:muted',
   notice: 'app:notice',
   rendererReady: 'app:renderer-ready',
   voiceConfig: 'voice:config'

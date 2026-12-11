@@ -15,6 +15,11 @@ export class Conversation {
     this.maxHistory = opts.maxHistory ?? 20;
   }
 
+  /** Aborts the running turn, if any: its generator ends without a done/error event. */
+  cancel(): void {
+    this.controller?.abort();
+  }
+
   get history(): readonly ChatMessage[] {
     return this.messages;
   }
