@@ -8,14 +8,14 @@ import { MouthFollower } from '../voice/mouth';
 import { SpeechPlayer } from '../voice/player';
 import { SpeechBubble } from './bubble';
 import { ChatInput } from './chat-input';
+import { SPEECH_TAIL_MS, SpeechTurn } from './speech-turn';
 
 // Only these expression keys are driven here; 'blink' (and anything else) belongs to other code.
 const EMOTION_KEYS = new Set(Object.values(EMOTION_EXPRESSIONS).flatMap((weights) => Object.keys(weights)));
 const HEAD_ANCHOR_OFFSET_M = 0.22; // above the head bone, so the bubble clears the hair
 const BUBBLE_GAP_PX = 6;
 const THINKING_PLACEHOLDER = '…';
-/** How long the bubble stays after the voice finishes. */
-export const SPEECH_TAIL_MS = 1500;
+export { SPEECH_TAIL_MS };
 
 function errorText(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
@@ -61,25 +61,24 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
   input.onClose(() => setWindowForced(false));
   let latestTicket = 0;
   let waiting = false; // the "..." placeholder is showing; the first text/error/done replaces it
-  let speechPending = false; // speech-end arrived with audio: hide the bubble once the voice is done
-  let turnFailed = false; // the turn ended in an error: late audio / speech-end are ignored
   let measure: { from: number; label: string } | null = null;
+  const turn = new SpeechTurn({
+    enqueue: (seq, wav) => player.enqueue(seq, wav),
+    end: (count) => player.end(count),
+    stop: () => player.stop(),
+    finish: () => bubble.finish(),
+    finishAfter: (ms) => bubble.finishAfter(ms)
+  });
 
   player.onStart(() => {
     if (!measure) return;
     console.log(`[voice] first sound ${Math.round(performance.now() - measure.from)} ms after ${measure.label}`);
     measure = null;
   });
-  player.onIdle(() => {
-    if (!speechPending) return;
-    speechPending = false;
-    bubble.finishAfter(SPEECH_TAIL_MS);
-  });
+  player.onIdle(() => turn.idle());
 
   function submit(start: () => Promise<number>, opts?: { measureFrom?: number; label?: string }): void {
-    speechPending = false;
-    turnFailed = false;
-    player.stop();
+    turn.begin();
     measure = opts?.measureFrom !== undefined ? { from: opts.measureFrom, label: opts.label ?? 'submit' } : null;
     bubble.show();
     bubble.setText(THINKING_PLACEHOLDER);
@@ -102,7 +101,7 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
 
   window.neko.onBrainEvent((e) => gate.accept(e).forEach(handleEvent));
   window.neko.onVoiceMuted((muted) => {
-    if (muted) player.stop(); // onIdle then starts the bubble's hide timer if the reply was done
+    if (muted) turn.mute(); // silences the rest of this turn; idle hides the bubble if the reply was done
   });
 
   function handleEvent(e: ReplyEvent): void {
@@ -126,24 +125,15 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
         break;
       case 'error':
         waiting = false;
-        speechPending = false;
-        turnFailed = true;
-        player.stop();
         bubble.setText(e.message);
         targetEmotion = 'sad';
-        bubble.finish();
+        turn.error(); // stops the voice, ignores the rest of the turn, finishes the bubble (after setText)
         break;
       case 'audio':
-        if (!turnFailed) player.enqueue(e.seq, e.wav);
+        turn.audio(e.seq, e.wav);
         break;
       case 'speech-end':
-        if (turnFailed) break;
-        if (e.count === 0) {
-          bubble.finish();
-        } else {
-          speechPending = true;
-          player.end(e.count);
-        }
+        turn.speechEnd(e.count);
         break;
     }
   }
@@ -157,8 +147,7 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
     },
     submit,
     interrupt() {
-      speechPending = false;
-      player.stop();
+      turn.interrupt();
       bubble.hideNow();
       gate.cancel();
       window.neko.interrupt();
