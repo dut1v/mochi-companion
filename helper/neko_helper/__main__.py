@@ -16,8 +16,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def load_engines(args: argparse.Namespace) -> tuple[TtsEngine | None, SttEngine | None, dict[str, str]]:
-    # Real engines are plugged in by later tasks.
-    return None, None, {'tts': 'not implemented', 'stt': 'not implemented'}
+    errors: dict[str, str] = {}
+    tts: TtsEngine | None = None
+    try:
+        from .tts import KokoroTts
+
+        tts = KokoroTts(args.kokoro_model, args.kokoro_voices)
+    except Exception as e:  # noqa: BLE001 - reported to the client via /health
+        errors['tts'] = str(e) or type(e).__name__
+    # STT is plugged in by a later task.
+    errors['stt'] = 'not implemented'
+    return tts, None, errors
 
 
 def main() -> None:
