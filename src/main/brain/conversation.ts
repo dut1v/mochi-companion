@@ -43,6 +43,7 @@ export class Conversation {
     const parser = new EmotionStreamParser();
     let emotion = 'neutral';
     let reply = '';
+    let completed = false;
     const handle = (pieces: ParsedPiece[]): ConversationEvent[] => {
       for (const p of pieces) {
         if (p.type === 'emotion') emotion = p.emotion;
@@ -66,13 +67,17 @@ export class Conversation {
       }
       this.messages.push({ role: 'assistant', content: `[${emotion}] ${reply}` });
       this.trim();
+      completed = true;
       yield { type: 'done', text: reply };
     } catch (err) {
+      completed = true;
       if (signal.aborted) return;
       const idx = this.messages.indexOf(userMsg);
       if (idx >= 0) this.messages.splice(idx, 1);
       yield { type: 'error', message: errorMessage(err) };
     } finally {
+      // Early return() by the consumer counts as an abort: release the chat stream.
+      if (!completed) controller.abort();
       if (this.controller === controller) this.controller = null;
     }
   }

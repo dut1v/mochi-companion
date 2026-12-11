@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { ensureOllama, createOllamaChat } from './ollama';
 import { loadSettings } from '../../shared/settings';
 
@@ -27,6 +29,27 @@ describe('ollama', () => {
     await expect(collect(chat([{ role: 'user', content: 'hi' }], new AbortController().signal))).rejects.toMatchObject({
       code: 'unreachable',
     });
+  });
+  it('cancels the request when aborted before response headers arrive', async () => {
+    let closed!: () => void;
+    const closedP = new Promise<void>((r) => (closed = r));
+    const server = createServer((req) => {
+      req.on('close', closed); // never respond: headers stay pending
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const chat = createOllamaChat({ host: `http://127.0.0.1:${port}`, model: 'x', keepAlive: '1m', disableThinking: false });
+      const ac = new AbortController();
+      const run = collect(chat([{ role: 'user', content: 'hi' }], ac.signal));
+      await new Promise((r) => setTimeout(r, 100));
+      ac.abort();
+      expect(await run).toEqual([]);
+      await closedP;
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   });
   it.skipIf(!process.env.OLLAMA_MODEL)('streams text from the real model', async () => {
     const s = loadSettings('config/settings.json');

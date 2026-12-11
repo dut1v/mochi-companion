@@ -75,6 +75,18 @@ describe('Conversation', () => {
       { role: 'assistant', content: '[sad] two' },
     ]);
   });
+  it('aborts the chat signal when the consumer stops iterating early', async () => {
+    let sig!: AbortSignal;
+    const chat: ChatFn = async function* (_m, signal) {
+      sig = signal;
+      yield '[happy] one';
+      yield ' two';
+    };
+    const c = new Conversation({ chat, systemPrompt: () => 'S' });
+    for await (const _e of c.send('a')) break;
+    expect(sig.aborted).toBe(true);
+    expect(c.history).toEqual([{ role: 'user', content: 'a' }]);
+  });
   it('reports unreachable Ollama and drops the user message', async () => {
     const chat: ChatFn = async function* () {
       throw new BrainError('unreachable', 'x');

@@ -29,8 +29,15 @@ function mapError(err: unknown): BrainError {
 export function createOllamaChat(cfg: OllamaSettings): ChatFn {
   return async function* (messages, signal) {
     if (signal.aborted) return;
-    const client = new Ollama({ host: cfg.host });
+    // ollama-js chat() takes no signal, so carry it via a custom fetch: this cancels the
+    // request even while response headers are still pending (e.g. cold model load).
+    const client = new Ollama({
+      host: cfg.host,
+      fetch: (input, init) =>
+        fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal }),
+    });
     let stream: { abort(): void } | undefined;
+    let finished = false;
     const onAbort = () => stream?.abort();
     signal.addEventListener('abort', onAbort);
     try {
@@ -48,10 +55,14 @@ export function createOllamaChat(cfg: OllamaSettings): ChatFn {
         const content = part.message?.content;
         if (content) yield content;
       }
+      finished = true;
     } catch (err) {
+      finished = true;
       if (signal.aborted) return;
       throw mapError(err);
     } finally {
+      // Early return() by the consumer: release the HTTP stream.
+      if (!finished) stream?.abort();
       signal.removeEventListener('abort', onAbort);
     }
   };
