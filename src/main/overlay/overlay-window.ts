@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, screen } from 'electron';
 import { IPC } from '../../shared/ipc';
-import type { Settings } from '../../shared/types';
+import type { Point, Settings } from '../../shared/types';
+import { DragController } from './drag';
 import { clampToWorkArea, defaultOverlayBounds, OVERLAY_SIZE } from './geometry';
 import { loadWindowState, saveWindowState } from './window-state';
 import { readVrmFile } from './vrm-file';
@@ -55,6 +56,20 @@ export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
   ipcMain.handle(IPC.getVrm, () => readVrmFile(app.getAppPath(), opts.settings.vrmPath));
   ipcMain.on(IPC.setInteractive, (_e, on: boolean) => {
     if (!win.isDestroyed()) win.setIgnoreMouseEvents(!on, { forward: true });
+  });
+  const drag = new DragController();
+  ipcMain.on(IPC.dragDown, (_e, p: Point) => {
+    if (win.isDestroyed()) return;
+    const [x, y] = win.getPosition();
+    drag.down(p, { x, y });
+  });
+  ipcMain.on(IPC.dragMove, (_e, p: Point) => {
+    if (win.isDestroyed()) return;
+    const pos = drag.move(p);
+    if (pos) win.setPosition(Math.round(pos.x), Math.round(pos.y));
+  });
+  ipcMain.on(IPC.dragUp, (_e, p: Point) => {
+    drag.up(p); // 'click' is not handled yet
   });
   ipcMain.on(IPC.contextMenu, () => {
     Menu.buildFromTemplate([{ label: 'Quit', click: () => app.quit() }]).popup({ window: win });
