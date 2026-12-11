@@ -24,9 +24,14 @@ def load_engines(args: argparse.Namespace) -> tuple[TtsEngine | None, SttEngine 
         tts = KokoroTts(args.kokoro_model, args.kokoro_voices)
     except Exception as e:  # noqa: BLE001 - reported to the client via /health
         errors['tts'] = str(e) or type(e).__name__
-    # STT is plugged in by a later task.
-    errors['stt'] = 'not implemented'
-    return tts, None, errors
+    stt: SttEngine | None = None
+    try:
+        from .stt import WhisperStt
+
+        stt = WhisperStt(args.whisper_model, args.whisper_dir)
+    except Exception as e:  # noqa: BLE001 - reported to the client via /health
+        errors['stt'] = str(e) or type(e).__name__
+    return tts, stt, errors
 
 
 def main() -> None:

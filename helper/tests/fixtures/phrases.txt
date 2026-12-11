@@ -1,0 +1,2 @@
+ru-privet.wav|Microsoft Irina Desktop|Привет, Мочи! Сколько сейчас времени?
+en-hello.wav|Microsoft Zira Desktop|Hello Mochi, what time is it now?
