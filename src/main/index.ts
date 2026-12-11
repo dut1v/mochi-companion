@@ -1,4 +1,4 @@
-import { app, ipcMain, session } from 'electron';
+import { app, globalShortcut, ipcMain, session } from 'electron';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,6 +15,9 @@ import { createNoticeChannel } from './notice-channel';
 import { createHelperClient } from './voice/helper-client';
 import { startHelper } from './voice/helper-process';
 import { VoiceService } from './voice/voice-service';
+import { hotkeyAction, registerVoiceHotkey } from './voice/hotkey';
+import { isAllowedPermission } from './permissions';
+import { NOTICE_EARS_WAKING, NOTICE_NO_EARS, noticeHotkeyTaken } from '../shared/notices';
 
 function loadCharacter(path: string): CharacterSheet {
   try {
@@ -60,9 +63,6 @@ app.whenReady().then(() => {
   const sheet = loadCharacter(join(root, 'config', 'character.md'));
   if (!settings.ollama.model) console.warn('[brain] ollama.model is empty in config/settings.json; chat will fail');
 
-  // Deny every permission request for now (plan 2 will allowlist 'media' for the microphone).
-  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-
   let muted = false;
   const win = createOverlayWindow({
     preload: join(__dirname, '../preload/index.js'),
@@ -84,6 +84,11 @@ app.whenReady().then(() => {
           ]
         : []
   });
+  // Only the overlay may use the microphone (audio only); every other permission is denied.
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) =>
+    callback(isAllowedPermission(permission, (details as { mediaTypes?: string[] }).mediaTypes, wc === win.webContents))
+  );
+  session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === 'media' && wc === win.webContents);
   const conversation = new Conversation({
     chat: createOllamaChat(settings.ollama),
     systemPrompt: () => buildSystemPrompt(sheet, { userName: settings.userName, now: new Date() })
@@ -106,6 +111,16 @@ app.whenReady().then(() => {
     (emit) => new TurnRunner({ conversation, voice, isMuted: () => muted, emit, log: (line) => console.log(line) })
   );
   if (settings.voice.enabled) {
+    const hotkey = settings.voice.hotkey;
+    const registered = registerVoiceHotkey(hotkey, () => {
+      const action = hotkeyAction(voice.status, voice.sttReady);
+      if (action === 'listen') win.webContents.send(IPC.voiceHotkey);
+      else if (action === 'waking') notices.post(NOTICE_EARS_WAKING);
+      else if (action === 'no-ears') notices.post(NOTICE_NO_EARS);
+    });
+    console.log(registered ? `[voice] hotkey ${hotkey} registered` : `[voice] hotkey ${hotkey} NOT registered (taken)`);
+    if (!registered) notices.post(noticeHotkeyTaken(hotkey));
+    app.on('will-quit', () => globalShortcut.unregisterAll());
     const helper = startHelper(settings.voice, root, helperClient);
     app.on('will-quit', () => helper.stop());
     void helper.ready.then((h) => {

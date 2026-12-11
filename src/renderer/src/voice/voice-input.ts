@@ -1,0 +1,85 @@
+import { NOTICE_MIC } from '../../../shared/notices';
+import type { Notice } from '../../../shared/types';
+
+export interface Recording {
+  audio: Uint8Array;
+  /** performance.now() clock */
+  speechEndAt: number;
+}
+
+export interface Recorder {
+  /** Rejects if there is no microphone or it is denied. */
+  start(onEnd: (reason: 'speech-end' | 'no-speech') => void): Promise<void>;
+  /** null: nothing usable (no speech detected). */
+  stop(): Promise<Recording | null>;
+  cancel(): void;
+}
+
+export interface VoiceInputDeps {
+  recorder: Recorder;
+  beforeListen(): void;
+  submit(rec: Recording): void;
+  notice(n: Notice): void;
+  onListening(on: boolean): void;
+  now?(): number;
+}
+
+const DEBOUNCE_MS = 300;
+
+export class VoiceInput {
+  private current: 'idle' | 'starting' | 'listening' | 'stopping' = 'idle';
+  private lastAccepted = -Infinity;
+
+  constructor(private readonly deps: VoiceInputDeps) {}
+
+  get state(): 'idle' | 'starting' | 'listening' | 'stopping' {
+    return this.current;
+  }
+
+  async toggle(): Promise<void> {
+    const now = (this.deps.now ?? (() => performance.now()))();
+    if (this.current === 'starting' || this.current === 'stopping') return;
+    if (now - this.lastAccepted < DEBOUNCE_MS) return;
+    this.lastAccepted = now;
+    if (this.current === 'listening') return this.finishListening();
+    return this.begin();
+  }
+
+  private async begin(): Promise<void> {
+    this.deps.beforeListen();
+    this.current = 'starting';
+    try {
+      await this.deps.recorder.start((reason) => this.onEnd(reason));
+    } catch {
+      this.deps.notice(NOTICE_MIC);
+      this.deps.onListening(false);
+      this.current = 'idle';
+      return;
+    }
+    this.current = 'listening';
+    this.deps.onListening(true);
+  }
+
+  private onEnd(reason: 'speech-end' | 'no-speech'): void {
+    if (this.current !== 'listening') return;
+    if (reason === 'no-speech') {
+      this.deps.recorder.cancel();
+      this.deps.onListening(false);
+      this.current = 'idle';
+      return;
+    }
+    void this.finishListening();
+  }
+
+  private async finishListening(): Promise<void> {
+    this.current = 'stopping';
+    let rec: Recording | null = null;
+    try {
+      rec = await this.deps.recorder.stop();
+    } finally {
+      this.deps.onListening(false);
+      this.current = 'idle';
+    }
+    if (rec) this.deps.submit(rec);
+  }
+}

@@ -14,5 +14,6 @@ export const IPC = {
   voiceMuted: 'voice:muted',
   notice: 'app:notice',
   rendererReady: 'app:renderer-ready',
-  voiceConfig: 'voice:config'
+  voiceConfig: 'voice:config',
+  voiceHotkey: 'voice:hotkey'
 } as const;

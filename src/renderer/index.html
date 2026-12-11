@@ -19,6 +19,13 @@
         border: 2px solid #c58ad6; border-radius: 12px; outline: none; background: rgba(255, 255, 255, 0.97);
         color: #2a2430; font: 14px sans-serif; }
       .chat-input[hidden] { display: none; }
+      .listen-badge { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); padding: 6px 12px;
+        border-radius: 999px; background: rgba(20, 20, 24, 0.82); color: #fff; font: 13px sans-serif;
+        pointer-events: none; }
+      .listen-badge::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px;
+        border-radius: 50%; background: #ff3b3b; animation: listen-pulse 1s ease-in-out infinite; }
+      .listen-badge[hidden] { display: none; }
+      @keyframes listen-pulse { 50% { opacity: 0.25; } }
     </style>
   </head>
   <body>

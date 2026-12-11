@@ -19,6 +19,7 @@ export interface NekoApi {
   onNotice(cb: (n: Notice) => void): () => void;
   rendererReady(): void;
   getVoiceConfig(): Promise<VoiceConfig>;
+  onVoiceHotkey(cb: () => void): () => void;
 }
 
 function subscribe<A extends unknown[]>(channel: string, cb: (...args: A) => void): () => void {
@@ -43,7 +44,8 @@ const api: NekoApi = {
   onBrainEvent: (cb) => subscribe<[ReplyEvent]>(IPC.brainEvent, cb),
   onNotice: (cb) => subscribe<[Notice]>(IPC.notice, cb),
   rendererReady: () => ipcRenderer.send(IPC.rendererReady),
-  getVoiceConfig: () => ipcRenderer.invoke(IPC.voiceConfig)
+  getVoiceConfig: () => ipcRenderer.invoke(IPC.voiceConfig),
+  onVoiceHotkey: (cb) => subscribe<[]>(IPC.voiceHotkey, cb)
 };
 
 contextBridge.exposeInMainWorld('neko', api);

@@ -5,6 +5,9 @@ import { loadVrmFromBuffer } from './scene/vrm';
 import { createLife } from './scene/life';
 import { cursorToNdc } from './scene/look';
 import { createChat } from './ui/chat-controller';
+import { ListenBadge } from './ui/listen-badge';
+import { VoiceInput } from './voice/voice-input';
+import { MicRecorder } from './voice/recorder';
 import type { Point } from '../../shared/types';
 
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
@@ -123,6 +126,18 @@ async function init(): Promise<void> {
     voice
   });
   window.neko.onNotice((n) => chat.notice(n));
+  if (voice.enabled) {
+    const badge = new ListenBadge(document.body);
+    const voiceInput = new VoiceInput({
+      recorder: new MicRecorder({ silenceMs: voice.silenceMs }),
+      beforeListen: () => chat.interrupt(),
+      submit: (rec) =>
+        chat.submit(() => window.neko.sendVoice(rec.audio), { measureFrom: rec.speechEndAt, label: 'end of speech' }),
+      notice: (n) => chat.notice(n),
+      onListening: (on) => badge.set(on)
+    });
+    window.neko.onVoiceHotkey(() => void voiceInput.toggle());
+  }
   window.neko.rendererReady();
   window.addEventListener('dblclick', (e) => {
     if (stage.readAlpha(e.clientX, e.clientY) > 16) chat.open();

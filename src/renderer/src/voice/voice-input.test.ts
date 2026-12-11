@@ -1,0 +1,108 @@
+import { describe, expect, it, vi } from 'vitest';
+import { NOTICE_MIC } from '../../../shared/notices';
+import { VoiceInput, type Recorder, type Recording } from './voice-input';
+
+const rec: Recording = { audio: new Uint8Array([1, 2, 3]), speechEndAt: 42 };
+
+function setup(opts: { startFails?: boolean; stopResult?: Recording | null } = {}) {
+  let onEnd: ((r: 'speech-end' | 'no-speech') => void) | null = null;
+  const recorder: Recorder = {
+    start: vi.fn(async (cb) => {
+      onEnd = cb;
+      if (opts.startFails) throw new Error('denied');
+    }),
+    stop: vi.fn(async () => (opts.stopResult === undefined ? rec : opts.stopResult)),
+    cancel: vi.fn()
+  };
+  let clock = 1000;
+  const deps = {
+    recorder,
+    beforeListen: vi.fn(),
+    submit: vi.fn(),
+    notice: vi.fn(),
+    onListening: vi.fn(),
+    now: () => clock
+  };
+  const input = new VoiceInput(deps);
+  return { input, deps, recorder, advance: (ms: number) => (clock += ms), end: (r: 'speech-end' | 'no-speech') => onEnd?.(r) };
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+describe('VoiceInput', () => {
+  it('first toggle listens', async () => {
+    const s = setup();
+    await s.input.toggle();
+    expect(s.deps.beforeListen).toHaveBeenCalled();
+    expect(s.recorder.start).toHaveBeenCalled();
+    expect(s.deps.onListening).toHaveBeenCalledWith(true);
+    expect(s.input.state).toBe('listening');
+  });
+
+  it('mic failure shows a notice', async () => {
+    const s = setup({ startFails: true });
+    await s.input.toggle();
+    expect(s.deps.notice).toHaveBeenCalledWith(NOTICE_MIC);
+    expect(s.deps.onListening).toHaveBeenCalledWith(false);
+    expect(s.input.state).toBe('idle');
+  });
+
+  it('second toggle stops and submits', async () => {
+    const s = setup();
+    await s.input.toggle();
+    s.advance(1000);
+    await s.input.toggle();
+    expect(s.deps.submit).toHaveBeenCalledWith(rec);
+    expect(s.deps.onListening).toHaveBeenLastCalledWith(false);
+    expect(s.input.state).toBe('idle');
+  });
+
+  it('speech-end from the VAD submits', async () => {
+    const s = setup();
+    await s.input.toggle();
+    s.end('speech-end');
+    await flush();
+    expect(s.recorder.stop).toHaveBeenCalled();
+    expect(s.deps.submit).toHaveBeenCalledWith(rec);
+    expect(s.input.state).toBe('idle');
+  });
+
+  it('no-speech cancels quietly', async () => {
+    const s = setup();
+    await s.input.toggle();
+    s.end('no-speech');
+    expect(s.recorder.cancel).toHaveBeenCalled();
+    expect(s.deps.onListening).toHaveBeenLastCalledWith(false);
+    expect(s.deps.submit).not.toHaveBeenCalled();
+    expect(s.deps.notice).not.toHaveBeenCalled();
+    expect(s.input.state).toBe('idle');
+  });
+
+  it('null recording is not submitted', async () => {
+    const s = setup({ stopResult: null });
+    await s.input.toggle();
+    s.advance(1000);
+    await s.input.toggle();
+    expect(s.deps.submit).not.toHaveBeenCalled();
+    expect(s.input.state).toBe('idle');
+  });
+
+  it('toggles within 300 ms are ignored', async () => {
+    const s = setup();
+    await s.input.toggle();
+    s.advance(200);
+    await s.input.toggle();
+    expect(s.input.state).toBe('listening');
+    expect(s.recorder.stop).not.toHaveBeenCalled();
+  });
+
+  it('toggles while starting are ignored', async () => {
+    const s = setup();
+    const first = s.input.toggle();
+    s.advance(1000);
+    await s.input.toggle();
+    await first;
+    expect(s.recorder.start).toHaveBeenCalledTimes(1);
+    expect(s.input.state).toBe('listening');
+  });
+});
