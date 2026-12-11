@@ -6,6 +6,7 @@ export const IPC = {
   dragUp: 'overlay:drag-up',
   contextMenu: 'overlay:context-menu',
   cursor: 'overlay:cursor',
+  focusWindow: 'overlay:focus',
   brainSend: 'brain:send',
   brainEvent: 'brain:event'
 } as const;

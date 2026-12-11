@@ -4,6 +4,7 @@ import { HoverTracker } from './scene/hover';
 import { loadVrmFromBuffer } from './scene/vrm';
 import { createLife } from './scene/life';
 import { cursorToNdc } from './scene/look';
+import { createChat } from './ui/chat-controller';
 import type { Point } from '../../shared/types';
 
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
@@ -22,11 +23,17 @@ function showError(message: string): void {
   window.neko.setInteractive(true);
 }
 
-function setupPointer(readAlpha: (x: number, y: number) => number): void {
+interface PointerControl {
+  /** Holds the window interactive (e.g. while typing); false restores hover-based click-through. */
+  setForced(on: boolean): void;
+}
+
+function setupPointer(readAlpha: (x: number, y: number) => number): PointerControl {
   const hover = new HoverTracker();
   const apply = (state: boolean | null) => {
     if (state !== null) window.neko.setInteractive(state);
   };
+  let lastMouse = { x: -1, y: -1 };
 
   const session = new DragSession();
   let lastScreen = { x: 0, y: 0 };
@@ -39,6 +46,7 @@ function setupPointer(readAlpha: (x: number, y: number) => number): void {
   };
 
   window.addEventListener('mousemove', (e) => {
+    lastMouse = { x: e.clientX, y: e.clientY };
     if (session.active) return;
     const schedule = pending === null;
     pending = { x: e.clientX, y: e.clientY };
@@ -78,11 +86,18 @@ function setupPointer(readAlpha: (x: number, y: number) => number): void {
   window.addEventListener('pointercancel', onUp);
   canvas.addEventListener('lostpointercapture', (e) => end(e.pointerId));
   window.addEventListener('blur', () => end());
+
+  return {
+    setForced(on) {
+      apply(hover.setForced(on));
+      if (!on) apply(hover.update(readAlpha(lastMouse.x, lastMouse.y)));
+    }
+  };
 }
 
 async function init(): Promise<void> {
   const stage = createStage(canvas);
-  setupPointer(stage.readAlpha);
+  const pointer = setupPointer(stage.readAlpha);
   const res = await window.neko.getVrm();
   if (!res.ok) return showError(res.error);
   const vrm = await loadVrmFromBuffer(res.data);
@@ -92,9 +107,20 @@ async function init(): Promise<void> {
   window.neko.onCursor((cursor, win) => {
     cursorNdc = cursorToNdc(cursor, win);
   });
-  // life sets bones/expressions/lookAt target; vrm.update then applies them.
+  const chat = createChat({
+    vrm,
+    camera: stage.camera,
+    root: document.body,
+    setWindowForced: (on) => pointer.setForced(on)
+  });
+  window.addEventListener('dblclick', (e) => {
+    if (stage.readAlpha(e.clientX, e.clientY) > 16) chat.open();
+  });
+  // Order: life (bones, blink, lookAt target) -> chat (emotion expressions, bubble) -> vrm.update,
+  // which applies everything set above. Chat never touches 'blink'; life owns it.
   stage.onFrame((dt) => {
     life.update(dt, cursorNdc);
+    chat.update(dt);
     vrm.update(dt);
   });
   console.log(`[overlay] VRM loaded: ${vrm.meta.metaVersion === '1' ? vrm.meta.name : (vrm.meta as { title?: string }).title ?? 'unnamed'}`);

@@ -70,6 +70,10 @@ export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
   ipcMain.on(IPC.setInteractive, (_e, on: boolean) => {
     if (!win.isDestroyed()) win.setIgnoreMouseEvents(!on, { forward: true });
   });
+  // An always-on-top window is not reliably focused by renderer window.focus(); typing needs real focus.
+  ipcMain.on(IPC.focusWindow, () => {
+    if (!win.isDestroyed()) win.focus();
+  });
   const drag = new DragController();
   ipcMain.on(IPC.dragDown, (_e, p: Point) => {
     if (win.isDestroyed()) return;

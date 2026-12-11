@@ -10,6 +10,7 @@ export interface NekoApi {
   dragUp(screen: Point): void;
   showContextMenu(): void;
   onCursor(cb: (cursor: Point, win: Rect) => void): () => void;
+  focusWindow(): void;
   sendMessage(text: string): void;
   onBrainEvent(cb: (e: ReplyEvent) => void): () => void;
 }
@@ -28,6 +29,7 @@ const api: NekoApi = {
   dragUp: (p) => ipcRenderer.send(IPC.dragUp, p),
   showContextMenu: () => ipcRenderer.send(IPC.contextMenu),
   onCursor: (cb) => subscribe<[Point, Rect]>(IPC.cursor, cb),
+  focusWindow: () => ipcRenderer.send(IPC.focusWindow),
   sendMessage: (text) => ipcRenderer.send(IPC.brainSend, text),
   onBrainEvent: (cb) => subscribe<[ReplyEvent]>(IPC.brainEvent, cb)
 };
