@@ -49,6 +49,19 @@ export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
   });
   win.on('closed', () => clearTimeout(saveTimer));
 
+  // Cursor broadcast for look-at; only sent when the cursor or window moved.
+  let lastKey = '';
+  const cursorTimer = setInterval(() => {
+    if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+    const cursor = screen.getCursorScreenPoint();
+    const b = win.getBounds();
+    const key = `${cursor.x},${cursor.y},${b.x},${b.y},${b.width},${b.height}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    win.webContents.send(IPC.cursor, cursor, b);
+  }, 33);
+  win.on('closed', () => clearInterval(cursorTimer));
+
   win.webContents.on('console-message', (event) => {
     console.log(`[renderer:${event.level}] ${event.message}`);
   });

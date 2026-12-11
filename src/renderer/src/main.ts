@@ -2,6 +2,9 @@ import { createStage } from './scene/stage';
 import { DragSession } from './scene/drag-state';
 import { HoverTracker } from './scene/hover';
 import { loadVrmFromBuffer } from './scene/vrm';
+import { createLife } from './scene/life';
+import { cursorToNdc } from './scene/look';
+import type { Point } from '../../shared/types';
 
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
 const errorPanel = document.getElementById('error') as HTMLDivElement;
@@ -84,7 +87,16 @@ async function init(): Promise<void> {
   if (!res.ok) return showError(res.error);
   const vrm = await loadVrmFromBuffer(res.data);
   stage.scene.add(vrm.scene);
-  stage.onFrame((dt) => vrm.update(dt));
+  const life = createLife(vrm, stage.camera);
+  let cursorNdc: Point | null = null;
+  window.neko.onCursor((cursor, win) => {
+    cursorNdc = cursorToNdc(cursor, win);
+  });
+  // life sets bones/expressions/lookAt target; vrm.update then applies them.
+  stage.onFrame((dt) => {
+    life.update(dt, cursorNdc);
+    vrm.update(dt);
+  });
   console.log(`[overlay] VRM loaded: ${vrm.meta.metaVersion === '1' ? vrm.meta.name : (vrm.meta as { title?: string }).title ?? 'unnamed'}`);
 }
 
