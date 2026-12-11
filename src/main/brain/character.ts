@@ -1,0 +1,38 @@
+import matter from 'gray-matter';
+
+export interface CharacterSheet {
+  name: string;
+  body: string;
+}
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+export function parseCharacter(markdown: string): CharacterSheet {
+  const parsed = matter(markdown);
+  const rawName: unknown = parsed.data.name;
+  const name = typeof rawName === 'string' ? rawName.trim() : '';
+  if (!name) throw new Error('character.md: "name" is required');
+  return { name, body: parsed.content.trim() };
+}
+
+export function buildSystemPrompt(sheet: CharacterSheet, ctx: { userName: string; now: Date }): string {
+  const { now } = ctx;
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const lines = [
+    `You are ${sheet.name}. Stay in character at all times.`,
+    '',
+    sheet.body,
+    '',
+    'Rules:',
+    '- Always reply in English, even when the user writes in Russian or another language.',
+    '- Keep replies to 1-3 short sentences unless the user asks for more.',
+    '- Start every reply with exactly one emotion tag: [neutral], [happy], [annoyed], [embarrassed], [sad], [surprised] or [sleepy]. Nothing may come before the tag.',
+    '- Never say you are an AI, a language model or an assistant. Never break character.',
+    '- Your words are spoken aloud: no emoji, no markdown, no lists.',
+    `Current local time: ${WEEKDAYS[now.getDay()]} ${hh}:${mm}.`,
+  ];
+  const userName = ctx.userName.trim();
+  if (userName) lines.push(`Call the user "${userName}".`);
+  return lines.join('\n');
+}
