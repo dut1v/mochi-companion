@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/ipc';
-import type { Point, Rect, ReplyEvent, VrmFileResult } from '../shared/types';
+import type { Notice, Point, Rect, ReplyEvent, VoiceConfig, VrmFileResult } from '../shared/types';
 
 export interface NekoApi {
   getVrm(): Promise<VrmFileResult>;
@@ -13,6 +13,9 @@ export interface NekoApi {
   focusWindow(): void;
   sendMessage(text: string): Promise<number>;
   onBrainEvent(cb: (e: ReplyEvent) => void): () => void;
+  onNotice(cb: (n: Notice) => void): () => void;
+  rendererReady(): void;
+  getVoiceConfig(): Promise<VoiceConfig>;
 }
 
 function subscribe<A extends unknown[]>(channel: string, cb: (...args: A) => void): () => void {
@@ -31,7 +34,10 @@ const api: NekoApi = {
   onCursor: (cb) => subscribe<[Point, Rect]>(IPC.cursor, cb),
   focusWindow: () => ipcRenderer.send(IPC.focusWindow),
   sendMessage: (text) => ipcRenderer.invoke(IPC.brainSend, text),
-  onBrainEvent: (cb) => subscribe<[ReplyEvent]>(IPC.brainEvent, cb)
+  onBrainEvent: (cb) => subscribe<[ReplyEvent]>(IPC.brainEvent, cb),
+  onNotice: (cb) => subscribe<[Notice]>(IPC.notice, cb),
+  rendererReady: () => ipcRenderer.send(IPC.rendererReady),
+  getVoiceConfig: () => ipcRenderer.invoke(IPC.voiceConfig)
 };
 
 contextBridge.exposeInMainWorld('neko', api);

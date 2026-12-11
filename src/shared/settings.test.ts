@@ -20,6 +20,20 @@ describe('settings', () => {
     expect(s.ollama.host).toBe('http://127.0.0.1:11434');
     expect(s.vrmPath).toBe('resources/models/sample.vrm');
   });
+  it('fills voice defaults when the file has no voice section', () => {
+    writeFileSync(join(tmp, 's.json'), JSON.stringify({ ollama: { model: 'x' } }));
+    expect(loadSettings(join(tmp, 's.json')).voice).toEqual(DEFAULT_SETTINGS.voice);
+  });
+  it('merges a partial voice section', () => {
+    writeFileSync(join(tmp, 's.json'), JSON.stringify({ voice: { voice: 'af_bella' } }));
+    const s = loadSettings(join(tmp, 's.json'));
+    expect(s.voice.voice).toBe('af_bella');
+    expect(s.voice.port).toBe(8765);
+  });
+  it('reads a file that starts with a UTF-8 BOM', () => {
+    writeFileSync(join(tmp, 's.json'), '﻿' + '{"ollama":{"model":"x"}}');
+    expect(loadSettings(join(tmp, 's.json')).ollama.model).toBe('x');
+  });
   it('falls back to defaults on invalid JSON', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     writeFileSync(join(tmp, 'bad.json'), '{oops');

@@ -6,5 +6,15 @@
     "model": "ornith-1.5:9b",
     "keepAlive": "30m",
     "disableThinking": true
+  },
+  "voice": {
+    "enabled": true,
+    "port": 8765,
+    "voice": "af_heart",
+    "speed": 1.0,
+    "volume": 0.9,
+    "hotkey": "Control+Alt+Space",
+    "whisperModel": "medium",
+    "silenceMs": 1000
   }
 }

@@ -31,10 +31,42 @@ export interface OllamaSettings {
   keepAlive: string;
   disableThinking: boolean;
 }
+export interface VoiceSettings {
+  enabled: boolean;
+  port: number;
+  voice: string;
+  speed: number;
+  volume: number;
+  hotkey: string;
+  whisperModel: string;
+  silenceMs: number;
+}
 export interface Settings {
   vrmPath: string;
   userName: string;
   ollama: OllamaSettings;
+  voice: VoiceSettings;
+}
+
+export interface SttResult {
+  text: string;
+  language: string;
+  ms: number;
+}
+export interface HelperHealth {
+  service: 'neko-helper';
+  version: number;
+  tts: { ready: boolean; error: string | null };
+  stt: { ready: boolean; device: string | null; model: string | null; error: string | null };
+}
+export interface Notice {
+  text: string;
+  emotion: Emotion;
+}
+export interface VoiceConfig {
+  enabled: boolean;
+  volume: number;
+  silenceMs: number;
 }
 
 export type VrmFileResult = { ok: true; data: Uint8Array } | { ok: false; error: string };

@@ -1,7 +1,8 @@
-import { app, session } from 'electron';
+import { app, ipcMain, session } from 'electron';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { IPC } from '../shared/ipc';
 import { loadSettings } from '../shared/settings';
 import { buildSystemPrompt, parseCharacter, type CharacterSheet } from './brain/character';
 import { Conversation } from './brain/conversation';
@@ -9,6 +10,10 @@ import { registerBrainIpc } from './brain/brain-ipc';
 import type { OllamaSettings } from '../shared/types';
 import { createOllamaChat, ensureOllama, pingOllama, warmUpModel } from './brain/ollama';
 import { createOverlayWindow } from './overlay/overlay-window';
+import { createNoticeChannel } from './notice-channel';
+import { createHelperClient } from './voice/helper-client';
+import { startHelper } from './voice/helper-process';
+import { VoiceService } from './voice/voice-service';
 
 function loadCharacter(path: string): CharacterSheet {
   try {
@@ -68,6 +73,32 @@ app.whenReady().then(() => {
   });
   registerBrainIpc(win, conversation);
   startOllamaInBackground(settings.ollama);
+
+  const notices = createNoticeChannel((n) => win.webContents.send(IPC.notice, n));
+  ipcMain.on(IPC.rendererReady, () => notices.setReady(true));
+  win.webContents.on('did-start-loading', () => notices.setReady(false));
+  ipcMain.handle(IPC.voiceConfig, () => ({
+    enabled: settings.voice.enabled,
+    volume: settings.voice.volume,
+    silenceMs: settings.voice.silenceMs
+  }));
+
+  const helperClient = createHelperClient(`http://127.0.0.1:${settings.voice.port}`);
+  const voice = new VoiceService(helperClient, settings.voice);
+  if (settings.voice.enabled) {
+    const helper = startHelper(settings.voice, root, helperClient);
+    app.on('will-quit', () => helper.stop());
+    void helper.ready.then((h) => {
+      voice.setHealth(h);
+      console.log(
+        h
+          ? `[voice] helper: tts ${h.tts.ready ? 'ok' : h.tts.error ?? 'error'}, stt ${h.stt.ready ? `${h.stt.device}/${h.stt.model}` : h.stt.error ?? 'error'}`
+          : '[voice] helper: not available'
+      );
+      const notice = voice.startupNotice();
+      if (notice) notices.post(notice);
+    });
+  }
 
   if (process.env['ELECTRON_RENDERER_URL']) {
     win.loadURL(process.env['ELECTRON_RENDERER_URL']);

@@ -8,5 +8,8 @@ export const IPC = {
   cursor: 'overlay:cursor',
   focusWindow: 'overlay:focus',
   brainSend: 'brain:send',
-  brainEvent: 'brain:event'
+  brainEvent: 'brain:event',
+  notice: 'app:notice',
+  rendererReady: 'app:renderer-ready',
+  voiceConfig: 'voice:config'
 } as const;

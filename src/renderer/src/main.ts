@@ -120,6 +120,8 @@ async function init(): Promise<void> {
     root: document.body,
     setWindowForced: (on) => pointer.setForced(on)
   });
+  window.neko.onNotice((n) => chat.notice(n));
+  window.neko.rendererReady();
   window.addEventListener('dblclick', (e) => {
     if (stage.readAlpha(e.clientX, e.clientY) > 16) chat.open();
   });

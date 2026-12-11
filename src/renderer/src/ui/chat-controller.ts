@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import type { Camera } from 'three';
 import type { VRM } from '@pixiv/three-vrm';
-import type { Emotion, ReplyEvent } from '../../../shared/types';
+import type { Emotion, Notice, ReplyEvent } from '../../../shared/types';
 import { ReplyGate } from './reply-gate';
 import { blendExpressions, EMOTION_EXPRESSIONS } from '../scene/expressions';
 import { SpeechBubble } from './bubble';
@@ -21,6 +21,8 @@ function errorText(err: unknown): string {
 export interface Chat {
   /** Opens the input field (double-click on the model). */
   open(): void;
+  /** Shows a system notice (voice status etc.) in the bubble with the given emotion. */
+  notice(n: Notice): void;
   /** Per-frame: blends emotion expressions and keeps the bubble above the head. Call before vrm.update. */
   update(dt: number): void;
 }
@@ -99,6 +101,13 @@ export function createChat({ vrm, camera, root, setWindowForced }: ChatDeps): Ch
       window.neko.focusWindow(); // renderer window.focus() alone is unreliable for this always-on-top window
       window.focus();
       input.open();
+    },
+    notice(n) {
+      waiting = false;
+      bubble.show();
+      bubble.setText(n.text);
+      targetEmotion = n.emotion;
+      bubble.finish();
     },
     update(dt) {
       if (!bubble.visible) targetEmotion = 'neutral';
