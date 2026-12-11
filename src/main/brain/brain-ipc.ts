@@ -10,8 +10,9 @@ import type { Conversation } from './conversation';
  */
 export function registerBrainIpc(win: BrowserWindow, conversation: Conversation): void {
   let requestId = 0;
-  ipcMain.on(IPC.brainSend, (_e, text: unknown) => {
-    if (typeof text !== 'string' || text.trim() === '') return;
+  // Returns the new turn's id immediately (0 = nothing started); the stream continues in the background.
+  ipcMain.handle(IPC.brainSend, (_e, text: unknown): number => {
+    if (typeof text !== 'string' || text.trim() === '') return 0;
     const id = ++requestId;
     void (async () => {
       try {
@@ -24,5 +25,6 @@ export function registerBrainIpc(win: BrowserWindow, conversation: Conversation)
         console.error('[brain] conversation failed:', err);
       }
     })();
+    return id;
   });
 }

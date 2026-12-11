@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
 import type { Camera } from 'three';
 import type { VRM } from '@pixiv/three-vrm';
-import type { Emotion } from '../../../shared/types';
+import type { Emotion, ReplyEvent } from '../../../shared/types';
+import { ReplyGate } from './reply-gate';
 import { blendExpressions, EMOTION_EXPRESSIONS } from '../scene/expressions';
 import { SpeechBubble } from './bubble';
 import { ChatInput } from './chat-input';
@@ -34,17 +35,21 @@ export function createChat({ vrm, camera, root, setWindowForced }: ChatDeps): Ch
 
   let targetEmotion: Emotion = 'neutral';
   let current: Record<string, number> = {};
-  let highestRequestId = 0;
+  const gate = new ReplyGate();
 
   input.onClose(() => setWindowForced(false));
   input.onSubmit((text) => {
     bubble.show();
-    window.neko.sendMessage(text);
+    const ticket = gate.beginSubmit();
+    window.neko
+      .sendMessage(text)
+      .then((id) => gate.resolve(ticket, id).forEach(handleEvent))
+      .catch((err) => console.error('[chat] sendMessage failed:', err));
   });
 
-  window.neko.onBrainEvent((e) => {
-    if (e.requestId < highestRequestId) return; // stale turn that was superseded
-    highestRequestId = e.requestId;
+  window.neko.onBrainEvent((e) => gate.accept(e).forEach(handleEvent));
+
+  function handleEvent(e: ReplyEvent): void {
     switch (e.type) {
       case 'emotion':
         targetEmotion = e.emotion;
@@ -61,7 +66,7 @@ export function createChat({ vrm, camera, root, setWindowForced }: ChatDeps): Ch
         bubble.finish();
         break;
     }
-  });
+  }
 
   return {
     open() {

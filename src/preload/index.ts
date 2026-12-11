@@ -11,7 +11,7 @@ export interface NekoApi {
   showContextMenu(): void;
   onCursor(cb: (cursor: Point, win: Rect) => void): () => void;
   focusWindow(): void;
-  sendMessage(text: string): void;
+  sendMessage(text: string): Promise<number>;
   onBrainEvent(cb: (e: ReplyEvent) => void): () => void;
 }
 
@@ -30,7 +30,7 @@ const api: NekoApi = {
   showContextMenu: () => ipcRenderer.send(IPC.contextMenu),
   onCursor: (cb) => subscribe<[Point, Rect]>(IPC.cursor, cb),
   focusWindow: () => ipcRenderer.send(IPC.focusWindow),
-  sendMessage: (text) => ipcRenderer.send(IPC.brainSend, text),
+  sendMessage: (text) => ipcRenderer.invoke(IPC.brainSend, text),
   onBrainEvent: (cb) => subscribe<[ReplyEvent]>(IPC.brainEvent, cb)
 };
 

@@ -1,0 +1,45 @@
+import type { ReplyEvent } from '../../../shared/types';
+
+/**
+ * Lets only events of the current turn through. The turn id is assigned by main and reaches the
+ * renderer a moment after submit, so events seen while it is unknown are buffered (only those newer
+ * than anything known at submit) and replayed, in order, once the id arrives.
+ */
+export class ReplyGate {
+  private currentId: number | null = null;
+  private pendingTicket: number | null = null;
+  private lastTicket = 0;
+  private knownMax = 0; // highest turn id seen so far (events or resolved ids)
+  private baseAtSubmit = 0;
+  private buffer: ReplyEvent[] = [];
+
+  /** Call at submit, before sending. Returns a ticket to pass to `resolve`. */
+  beginSubmit(): number {
+    this.pendingTicket = ++this.lastTicket;
+    this.baseAtSubmit = this.knownMax;
+    this.currentId = null;
+    this.buffer = [];
+    return this.pendingTicket;
+  }
+
+  /** Turn id returned by main for the submit. Returns buffered events of that turn to deliver now. */
+  resolve(ticket: number, id: number): ReplyEvent[] {
+    if (ticket !== this.pendingTicket) return []; // a newer submit superseded this one
+    this.pendingTicket = null;
+    this.currentId = id;
+    this.knownMax = Math.max(this.knownMax, id);
+    const ready = this.buffer.filter((e) => e.requestId === id);
+    this.buffer = [];
+    return ready;
+  }
+
+  /** Returns the events to deliver now (zero or one). */
+  accept(e: ReplyEvent): ReplyEvent[] {
+    this.knownMax = Math.max(this.knownMax, e.requestId);
+    if (this.pendingTicket !== null) {
+      if (e.requestId > this.baseAtSubmit) this.buffer.push(e);
+      return [];
+    }
+    return e.requestId === this.currentId ? [e] : [];
+  }
+}
