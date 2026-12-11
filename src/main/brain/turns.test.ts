@@ -91,11 +91,18 @@ describe('TurnRunner', () => {
     expect(out).toEqual([]);
   });
   it('tts failure still ends the speech', async () => {
-    const { runner, out } = setup({ tts: async () => { throw new Error('nope'); } });
+    const { runner, out, logs } = setup({ tts: async () => { throw new Error('nope'); } });
     runner.start({ text: 'hi' });
     await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
     expect(out.some((e) => e.type === 'done')).toBe(true);
     expect(last(out)).toMatchObject({ type: 'speech-end', count: 0 });
+    expect(logs).toContain('[voice] tts failed: nope');
+  });
+  it('logs each synthesized sentence', async () => {
+    const { runner, out, logs } = setup({ events: reply('Hello there.') });
+    runner.start({ text: 'hi' });
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(logs.some((l) => /^\[voice\] tts #0 \d+ ms: "Hello there\."$/.test(l))).toBe(true);
   });
   it('muted or tts not ready: no audio', async () => {
     for (const o of [{ muted: true }, { ttsReady: false }]) {
@@ -135,7 +142,7 @@ describe('TurnRunner', () => {
     runner.start({ audio: new Uint8Array([1]) });
     await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
     expect(out[0]).toMatchObject({ type: 'error' });
-    expect((out[0] as { message: string }).message.startsWith('Something went wrong with my ears...')).toBe(true);
+    expect((out[0] as { message: string }).message).toBe('Something went wrong with my ears... (dead)');
     expect(last(out)).toMatchObject({ count: 0 });
   });
   it('interrupt during stt', async () => {

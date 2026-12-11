@@ -3,6 +3,8 @@ import type { ConversationEvent, ReplyEvent, SpeechEvent, SttResult } from '../.
 import { SpeechPipeline, type Synthesize } from '../voice/speech-pipeline';
 import { errorMessage } from './ollama';
 
+const rawMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
 export type TurnInput = { text: string } | { audio: Uint8Array };
 
 export interface TurnVoice {
@@ -34,7 +36,7 @@ export class TurnRunner {
     this.controller = controller;
     const id = ++this.id;
     void this.run(id, controller.signal, input).catch((err) => {
-      this.deps.log?.(`[turn] failed: ${errorMessage(err)}`);
+      this.deps.log?.(`[turn] failed: ${rawMessage(err)}`);
     });
     return id;
   }
@@ -62,7 +64,7 @@ export class TurnRunner {
       signal,
       onAudio: (seq, wav) => emit({ type: 'audio', seq, wav }),
       onEnd: (count) => emit({ type: 'speech-end', count }),
-      onError: (err) => deps.log?.(`[voice] tts failed: ${errorMessage(err)}`)
+      onError: (err) => deps.log?.(`[voice] tts failed: ${rawMessage(err)}`)
     });
     let ended = false;
     const finish = (): void => {
@@ -83,7 +85,7 @@ export class TurnRunner {
           text = heard.text;
         } catch (err) {
           if (signal.aborted) return;
-          emit({ type: 'error', message: `Something went wrong with my ears... (${errorMessage(err)})` });
+          emit({ type: 'error', message: `Something went wrong with my ears... (${rawMessage(err)})` });
           return;
         }
         if (text.trim() === '') {
