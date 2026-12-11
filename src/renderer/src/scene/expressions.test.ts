@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { EMOTIONS } from '../../../shared/types';
-import { EMOTION_EXPRESSIONS, blendExpressions } from './expressions';
+import { EMOTION_EXPRESSIONS, blendExpressions, disableMouthOverrides } from './expressions';
+
+describe('disableMouthOverrides', () => {
+  it('sets overrideMouth to none', () => {
+    const exprs: Record<string, { overrideMouth: string }> = {
+      happy: { overrideMouth: 'blend' },
+      sad: { overrideMouth: 'blend' },
+      aa: { overrideMouth: 'blend' }
+    };
+    disableMouthOverrides({ getExpression: (n) => exprs[n] ?? null }, ['happy', 'sad', 'missing']);
+    expect(exprs.happy.overrideMouth).toBe('none');
+    expect(exprs.sad.overrideMouth).toBe('none');
+    expect(exprs.aa.overrideMouth).toBe('blend');
+  });
+});
 
 describe('expressions', () => {
   it('has an entry for every emotion', () => {

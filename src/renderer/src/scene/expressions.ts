@@ -11,6 +11,20 @@ export const EMOTION_EXPRESSIONS: Record<Emotion, Record<string, number>> = {
   sleepy: { relaxed: 0.6 },
 };
 
+/**
+ * VRM presets may set `overrideMouth` (e.g. 'blend'), which scales the mouth expressions down while
+ * they are active and would mute the `aa` lip sync. Turns that off for the named expressions.
+ */
+export function disableMouthOverrides(
+  manager: { getExpression(name: string): { overrideMouth: string } | null },
+  names: Iterable<string>,
+): void {
+  for (const name of names) {
+    const expression = manager.getExpression(name);
+    if (expression) expression.overrideMouth = 'none';
+  }
+}
+
 /** Moves `current` weights toward `target`; keys that decay below 0.001 toward 0 are dropped. */
 export function blendExpressions(
   current: Record<string, number>,

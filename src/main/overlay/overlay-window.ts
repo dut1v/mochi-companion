@@ -36,7 +36,7 @@ export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
     skipTaskbar: true,
     resizable: false,
     hasShadow: false,
-    webPreferences: { preload: opts.preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
+    webPreferences: { preload: opts.preload, contextIsolation: true, nodeIntegration: false, sandbox: true, autoplayPolicy: 'no-user-gesture-required' }
   });
   win.setIgnoreMouseEvents(true, { forward: true });
 

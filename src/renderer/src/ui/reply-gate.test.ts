@@ -6,6 +6,17 @@ const text = (requestId: number, delta: string): ReplyEvent => ({ type: 'text', 
 const done = (requestId: number): ReplyEvent => ({ type: 'done', text: '', requestId });
 
 describe('ReplyGate', () => {
+  it('cancel drops the current turn', () => {
+    const g = new ReplyGate();
+    const t = g.beginSubmit();
+    g.resolve(t, 5);
+    g.cancel();
+    expect(g.accept(text(5, 'late'))).toEqual([]);
+    const t2 = g.beginSubmit();
+    g.resolve(t2, 6);
+    expect(g.accept(text(6, 'new'))).toEqual([text(6, 'new')]);
+  });
+
   it('drops a stale event that arrives after submit', () => {
     const g = new ReplyGate();
     const t1 = g.beginSubmit();

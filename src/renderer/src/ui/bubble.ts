@@ -49,6 +49,12 @@ export class SpeechBubble {
     this.hideTimer = setTimeout(() => this.hideNow(), bubbleHideDelayMs(this.text));
   }
 
+  /** Hide `ms` from now (replaces any pending hide); used to keep the bubble up while she speaks. */
+  finishAfter(ms: number): void {
+    clearTimeout(this.hideTimer);
+    this.hideTimer = setTimeout(() => this.hideNow(), ms);
+  }
+
   hideNow(): void {
     clearTimeout(this.hideTimer);
     this.el.hidden = true;

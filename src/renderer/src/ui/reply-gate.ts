@@ -33,6 +33,13 @@ export class ReplyGate {
     return ready;
   }
 
+  /** Drops the current turn: nothing is delivered (even a late `resolve`) until the next `beginSubmit`. */
+  cancel(): void {
+    this.pendingTicket = null;
+    this.currentId = null;
+    this.buffer = [];
+  }
+
   /** Returns the events to deliver now (zero or one). */
   accept(e: ReplyEvent): ReplyEvent[] {
     this.knownMax = Math.max(this.knownMax, e.requestId);

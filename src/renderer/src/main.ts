@@ -114,11 +114,13 @@ async function init(): Promise<void> {
   const vrm = await loadVrmFromBuffer(res.data);
   stage.scene.add(vrm.scene);
   const life = createLife(vrm, stage.camera);
+  const voice = await window.neko.getVoiceConfig();
   const chat = createChat({
     vrm,
     camera: stage.camera,
     root: document.body,
-    setWindowForced: (on) => pointer.setForced(on)
+    setWindowForced: (on) => pointer.setForced(on),
+    voice
   });
   window.neko.onNotice((n) => chat.notice(n));
   window.neko.rendererReady();
