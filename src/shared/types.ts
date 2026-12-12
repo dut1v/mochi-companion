@@ -32,7 +32,8 @@ export interface OllamaSettings {
   keepAlive: string;
   disableThinking: boolean;
 }
-export type VoiceMode = 'sounds' | 'speech';
+/** silent: no sound at all (default); sounds: emotion clips from resources/sounds; speech: Kokoro TTS. Hearing works in every mode. */
+export type VoiceMode = 'silent' | 'sounds' | 'speech';
 export interface VoiceSettings {
   enabled: boolean;
   mode: VoiceMode;

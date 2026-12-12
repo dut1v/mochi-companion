@@ -23,8 +23,8 @@ describe('helper process', () => {
       '--whisper-dir', 'C:\\app\\resources\\whisper'
     ]);
   });
-  it('sounds mode starts the helper without Kokoro', () => {
-    const { args } = buildHelperCommand({ ...DEFAULT_SETTINGS.voice, mode: 'sounds' }, 'C:\\app');
+  it.each(['sounds', 'silent'] as const)('%s mode starts the helper without Kokoro', (mode) => {
+    const { args } = buildHelperCommand({ ...DEFAULT_SETTINGS.voice, mode }, 'C:\\app');
     expect(args).not.toContain('--kokoro-model');
     expect(args).not.toContain('--kokoro-voices');
     expect(args).toContain('--whisper-model');

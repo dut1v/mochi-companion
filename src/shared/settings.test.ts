@@ -10,15 +10,16 @@ describe('settings', () => {
     tmp = mkdtempSync(join(tmpdir(), 'neko-'));
   });
 
-  it('mode defaults to sounds; speech is kept; junk falls back to sounds', () => {
+  it('mode defaults to silent; sounds and speech are kept; junk falls back to silent', () => {
     const load = (json: string) => {
       writeFileSync(join(tmp, 'm.json'), json);
       return loadSettings(join(tmp, 'm.json'));
     };
-    expect(DEFAULT_SETTINGS.voice.mode).toBe('sounds');
+    expect(DEFAULT_SETTINGS.voice.mode).toBe('silent');
+    expect(load('{"voice":{"mode":"sounds"}}').voice.mode).toBe('sounds');
     expect(load('{"voice":{"mode":"speech"}}').voice.mode).toBe('speech');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(load('{"voice":{"mode":"loud"}}').voice.mode).toBe('sounds');
+    expect(load('{"voice":{"mode":"loud"}}').voice.mode).toBe('silent');
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });

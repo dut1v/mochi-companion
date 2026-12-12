@@ -10,5 +10,4 @@ __pycache__/
 .pytest_cache/
 
 resources/sounds/*/*
-!resources/sounds/*/cat-*
 !resources/sounds/*/.gitkeep

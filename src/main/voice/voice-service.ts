@@ -38,7 +38,7 @@ export class VoiceService {
   }
 
   startupNotice(): Notice | null {
-    if (this.settings.mode === 'sounds') {
+    if (this.settings.mode !== 'speech') {
       return this.state === 'failed' || (this.state === 'ready' && !this.sttReady) ? NOTICE_NO_EARS : null;
     }
     if (this.state === 'failed' || (this.state === 'ready' && !this.ttsReady)) return NOTICE_NO_VOICE;

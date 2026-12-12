@@ -67,6 +67,7 @@ app.whenReady().then(() => {
   if (!settings.ollama.model) console.warn('[brain] ollama.model is empty in config/settings.json; chat will fail');
 
   let muted = false;
+  const silent = settings.voice.mode === 'silent'; // no sound at all; hearing still works
   let capture: HotkeyCapture | undefined;
   const win = createOverlayWindow({
     preload: join(__dirname, '../preload/index.js'),
@@ -75,15 +76,19 @@ app.whenReady().then(() => {
     menuItems: () =>
       settings.voice.enabled
         ? [
-            {
-              label: settings.voice.mode === 'sounds' ? 'Mute sounds' : 'Mute voice',
-              type: 'checkbox',
-              checked: muted,
-              click: () => {
-                muted = !muted;
-                win.webContents.send(IPC.voiceMuted, muted);
-              }
-            },
+            ...(silent
+              ? []
+              : [
+                  {
+                    label: settings.voice.mode === 'sounds' ? 'Mute sounds' : 'Mute voice',
+                    type: 'checkbox' as const,
+                    checked: muted,
+                    click: () => {
+                      muted = !muted;
+                      win.webContents.send(IPC.voiceMuted, muted);
+                    }
+                  }
+                ]),
             {
               label: 'Change hotkey…',
               click: () => {
@@ -125,7 +130,7 @@ app.whenReady().then(() => {
   }
   registerBrainIpc(
     win,
-    (emit) => new TurnRunner({ conversation, voice, sounds, isMuted: () => muted, emit, log: (line) => console.log(line) })
+    (emit) => new TurnRunner({ conversation, voice, sounds, isMuted: () => muted || silent, emit, log: (line) => console.log(line) })
   );
   if (settings.voice.enabled) {
     const register = (acc: string): boolean =>

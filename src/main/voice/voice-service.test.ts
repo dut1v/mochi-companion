@@ -55,8 +55,8 @@ describe('VoiceService', () => {
     await s.tts('Hi', signal);
     expect(c.tts).toHaveBeenCalledWith({ text: 'Hi', voice: 'af_bella', speed: 1.1 }, signal);
   });
-  describe('sounds mode', () => {
-    const sounds = { ...DEFAULT_SETTINGS.voice, mode: 'sounds' as const };
+  describe.each(['sounds', 'silent'] as const)('%s mode', (mode) => {
+    const sounds = { ...DEFAULT_SETTINGS.voice, mode };
     it('failed helper shows the no-ears notice', () => {
       const s = new VoiceService(client(), sounds);
       s.setHealth(null);

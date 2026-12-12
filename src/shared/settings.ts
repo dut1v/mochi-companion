@@ -13,7 +13,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   voice: {
     enabled: true,
-    mode: 'sounds',
+    mode: 'silent',
     port: 8765,
     voice: 'af_heart',
     speed: 1.0,
@@ -39,9 +39,9 @@ export function loadSettings(filePath: string): Settings {
     const parsed = JSON.parse(raw.replace(/^\uFEFF/, '')) as Partial<Settings>;
     const base = defaults();
     const voice = { ...base.voice, ...(parsed.voice ?? {}) };
-    if (voice.mode !== 'sounds' && voice.mode !== 'speech') {
-      console.warn(`[settings] unknown voice.mode ${JSON.stringify(voice.mode)}, using 'sounds'`);
-      voice.mode = 'sounds';
+    if (voice.mode !== 'silent' && voice.mode !== 'sounds' && voice.mode !== 'speech') {
+      console.warn(`[settings] unknown voice.mode ${JSON.stringify(voice.mode)}, using 'silent'`);
+      voice.mode = 'silent';
     }
     return {
       ...base,
