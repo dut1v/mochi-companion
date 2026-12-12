@@ -7,7 +7,30 @@ export const NOTICE_MIC: Notice = { emotion: 'sad', text: "I can't hear you... I
 export function noticeHotkeyTaken(hotkey: string): Notice {
   return {
     emotion: 'annoyed',
-    text: `Something else took ${hotkey}, so I can't listen. Change "hotkey" in config/settings.json, dummy.`
+    text: `Something else took ${hotkey}, so I can't listen. Right-click me and pick Change hotkey…, dummy.`
+  };
+}
+export const NOTICE_HOTKEY_PROMPT: Notice = { emotion: 'neutral', text: 'Press the new key… (Esc to cancel)' };
+export const NOTICE_HOTKEY_UNSUPPORTED: Notice = {
+  emotion: 'annoyed',
+  text: "I can't use that one. Try an F-key, ` or Ctrl/Alt + a key. (Esc to cancel)"
+};
+export function noticeHotkeySet(hotkey: string): Notice {
+  return { emotion: 'happy', text: `Fine. Press ${hotkey} when you want me to listen.` };
+}
+export function noticeHotkeyBusy(wanted: string, kept: string | null): Notice {
+  return {
+    emotion: 'annoyed',
+    text: kept ? `Something else took ${wanted}. I'm keeping ${kept}.` : `Something else took ${wanted}. Pick another one, dummy.`
+  };
+}
+export function noticeHotkeyKept(kept: string | null): Notice {
+  return { emotion: 'neutral', text: kept ? `Fine, I'm keeping ${kept}.` : 'Fine, never mind.' };
+}
+export function noticeHotkeyFallback(wanted: string, used: string): Notice {
+  return {
+    emotion: 'annoyed',
+    text: `Something else took ${wanted}, so I'm listening on ${used} instead. Right-click me to change it.`
   };
 }
 export const DIDNT_CATCH = "Huh? I didn't catch that. Speak up, dummy.";

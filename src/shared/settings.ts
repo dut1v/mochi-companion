@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS: Settings = {
     voice: 'af_heart',
     speed: 1.0,
     volume: 0.9,
-    hotkey: 'Control+Alt+N',
+    hotkey: '`',
     whisperModel: 'medium',
     silenceMs: 1000
   }

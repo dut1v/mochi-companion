@@ -1,6 +1,6 @@
 import { app, globalShortcut, ipcMain, session } from 'electron';
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { IPC } from '../shared/ipc';
 import { loadSettings } from '../shared/settings';
@@ -19,7 +19,8 @@ import { hotkeyAction, registerVoiceHotkey } from './voice/hotkey';
 import { loadSoundLibrary, SOUND_FOLDERS } from './sounds/sound-library';
 import { SoundPicker } from './sounds/sound-picker';
 import { isAllowedPermission } from './permissions';
-import { NOTICE_EARS_WAKING, NOTICE_NO_EARS, noticeHotkeyTaken } from '../shared/notices';
+import { HotkeyCapture, chooseStartupHotkey, withHotkey } from './voice/hotkey-capture';
+import { NOTICE_EARS_WAKING, NOTICE_NO_EARS } from '../shared/notices';
 
 function loadCharacter(path: string): CharacterSheet {
   try {
@@ -66,6 +67,7 @@ app.whenReady().then(() => {
   if (!settings.ollama.model) console.warn('[brain] ollama.model is empty in config/settings.json; chat will fail');
 
   let muted = false;
+  let capture: HotkeyCapture | undefined;
   const win = createOverlayWindow({
     preload: join(__dirname, '../preload/index.js'),
     statePath: join(app.getPath('userData'), 'window-state.json'),
@@ -80,6 +82,13 @@ app.whenReady().then(() => {
               click: () => {
                 muted = !muted;
                 win.webContents.send(IPC.voiceMuted, muted);
+              }
+            },
+            {
+              label: 'Change hotkey…',
+              click: () => {
+                win.focus();
+                setTimeout(() => capture?.start(), 0);
               }
             },
             { type: 'separator' }
@@ -119,15 +128,52 @@ app.whenReady().then(() => {
     (emit) => new TurnRunner({ conversation, voice, sounds, isMuted: () => muted, emit, log: (line) => console.log(line) })
   );
   if (settings.voice.enabled) {
-    const hotkey = settings.voice.hotkey;
-    const registered = registerVoiceHotkey(hotkey, () => {
-      const action = hotkeyAction(voice.status, voice.sttReady);
-      if (action === 'listen') win.webContents.send(IPC.voiceHotkey);
-      else if (action === 'waking') notices.post(NOTICE_EARS_WAKING);
-      else if (action === 'no-ears') notices.post(NOTICE_NO_EARS);
+    const register = (acc: string): boolean =>
+      registerVoiceHotkey(acc, () => {
+        const action = hotkeyAction(voice.status, voice.sttReady);
+        if (action === 'listen') win.webContents.send(IPC.voiceHotkey);
+        else if (action === 'waking') notices.post(NOTICE_EARS_WAKING);
+        else if (action === 'no-ears') notices.post(NOTICE_NO_EARS);
+      });
+    const startup = chooseStartupHotkey(settings.voice.hotkey, register);
+    console.log(
+      startup.hotkey ? `[voice] hotkey ${startup.hotkey} registered` : `[voice] hotkey ${settings.voice.hotkey} NOT registered (taken)`
+    );
+    if (startup.notice) notices.post(startup.notice);
+    const settingsPath = join(root, 'config', 'settings.json');
+    capture = new HotkeyCapture(
+      {
+        register,
+        unregister: (acc) => globalShortcut.unregister(acc),
+        save: (acc) => {
+          let raw: string | null = null;
+          try {
+            raw = readFileSync(settingsPath, 'utf8');
+          } catch (err) {
+            if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+          }
+          const text = withHotkey(raw, acc);
+          if (text === null) {
+            console.warn('[voice] config/settings.json is not a JSON object, hotkey not saved');
+            return;
+          }
+          writeFileSync(settingsPath, text, 'utf8');
+          settings.voice.hotkey = acc;
+        },
+        notify: (n) => notices.post(n),
+        setTimer: (ms, cb) => {
+          const t = setTimeout(cb, ms);
+          return () => clearTimeout(t);
+        },
+        log: (line) => console.warn(line)
+      },
+      startup.hotkey
+    );
+    win.webContents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown' || !capture?.active) return;
+      if (capture.key(input)) event.preventDefault();
     });
-    console.log(registered ? `[voice] hotkey ${hotkey} registered` : `[voice] hotkey ${hotkey} NOT registered (taken)`);
-    if (!registered) notices.post(noticeHotkeyTaken(hotkey));
+    win.on('blur', () => capture?.cancel());
     app.on('will-quit', () => globalShortcut.unregisterAll());
     const helper = startHelper(settings.voice, root, helperClient);
     app.on('will-quit', () => helper.stop());

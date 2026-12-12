@@ -22,6 +22,9 @@ describe('settings', () => {
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
+  it('the push-to-talk key defaults to backtick', () => {
+    expect(DEFAULT_SETTINGS.voice.hotkey).toBe('`');
+  });
   it('returns defaults when the file is missing', () => {
     expect(loadSettings(join(tmp, 'nope.json'))).toEqual(DEFAULT_SETTINGS);
   });
