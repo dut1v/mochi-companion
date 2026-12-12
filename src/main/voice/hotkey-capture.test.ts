@@ -237,4 +237,5 @@ describe('HotkeyCapture', () => {
 
 describe('hotkey prompt notice', () => {
   it('the prompt stays as long as the capture waits', () => expect(NOTICE_HOTKEY_PROMPT.holdMs).toBe(CAPTURE_TIMEOUT_MS));
+  it('the unsupported-key reply stays as long too', () => expect(NOTICE_HOTKEY_UNSUPPORTED.holdMs).toBe(CAPTURE_TIMEOUT_MS));
 });

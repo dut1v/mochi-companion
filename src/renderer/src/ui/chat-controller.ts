@@ -128,7 +128,17 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
     const ticket = gate.beginSubmit();
     latestTicket = ticket;
     start()
-      .then((id) => gate.resolve(ticket, id).forEach(handleEvent))
+      .then((id) => {
+        if (id === 0 && ticket === latestTicket) {
+          // main refused the message (no turn exists): do not leave "..." up forever
+          gate.cancel();
+          bubble.hideNow();
+          waiting = false;
+          settle();
+          return;
+        }
+        gate.resolve(ticket, id).forEach(handleEvent);
+      })
       .catch((err) => {
         console.error('[chat] sendMessage failed:', err);
         if (ticket !== latestTicket) return; // a newer submit owns the bubble now
@@ -139,6 +149,16 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
   input.onSubmit((text) =>
     submit(() => window.neko.sendMessage(text), { measureFrom: performance.now(), label: 'send' })
   );
+
+  /** The user is busy (or a notice wants the bubble): drop the accepted-but-unshown event turn and stop main generating it. */
+  function dropPendingEvent(): void {
+    if (!eventPending) return;
+    gate.cancel();
+    eventPending = false;
+    showing = 'none';
+    turn.interrupt();
+    window.neko.interrupt();
+  }
 
   function startMainTurn(id: number): void {
     if (busy() || !gate.beginMain(id)) return; // the user is doing something: the event line is not shown
@@ -165,6 +185,10 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
         break;
       case 'text':
         if (eventPending) {
+          if (busy()) {
+            dropPendingEvent(); // the user started something while the line was being written: the user wins
+            break;
+          }
           eventPending = false;
           bubble.show();
         }
@@ -177,6 +201,7 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
       case 'done':
         if (eventPending) {
           eventPending = false; // an empty event turn shows nothing
+          gate.cancel(); // its leftover events (speech-end) must not touch whatever settle() shows
           settle();
           break;
         }
@@ -189,7 +214,7 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
       case 'error':
         if (eventPending) {
           eventPending = false; // errors of event turns are only logged by main
-          turn.error();
+          gate.cancel();
           settle();
           break;
         }
@@ -202,7 +227,6 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
         turn.audio(e.seq, e.wav, e.mouth !== false);
         break;
       case 'speech-end':
-        if (!bubble.visible) break; // an empty event turn: nothing to hide
         turn.speechEnd(e.count);
         break;
     }
@@ -213,6 +237,7 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
       setWindowForced(true);
       window.neko.focusWindow(); // renderer window.focus() alone is unreliable for this always-on-top window
       window.focus();
+      dropPendingEvent();
       input.open();
     },
     submit,
@@ -221,6 +246,7 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
     },
     setListening(on) {
       listening = on;
+      if (on) dropPendingEvent();
     },
     interrupt() {
       turn.interrupt();
@@ -229,11 +255,10 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
       waiting = false;
       eventPending = false;
       showing = 'none';
-      window.neko.interrupt();
-      const next = queue.next(); // notices that waited behind the cut reply
-      if (next) showNotice(next);
+      window.neko.interrupt(); // queued notices wait for the next settle()
     },
     notice(n) {
+      dropPendingEvent(); // a user-triggered notice must not wait behind an invisible line
       const now = queue.post(n, showing === 'reply');
       if (now) showNotice(now);
     },
