@@ -1,11 +1,15 @@
 import type { Rect } from '../../shared/types';
-import type { ForegroundInfo } from './fullscreen';
+import { needsRetop, type ForegroundInfo, type WindowAbove } from './fullscreen';
 
 export interface Win32Probe {
   foreground(): ForegroundInfo | null;
   /** Exe names of visible top-level windows. A window whose full title satisfies `skipTitle` is left out; titles never leave the probe. */
   windowApps(skipTitle?: (title: string) => boolean): string[];
   notificationState(): number;
+  /** True when a visible, non-topmost, non-cloaked window is above `hwnd` in z-order (her topmost position was lost). */
+  isBuried(hwnd: bigint): boolean;
+  /** Re-assert HWND_TOPMOST without moving, sizing or activating. */
+  raiseTopmost(hwnd: bigint): void;
 }
 
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
@@ -14,6 +18,14 @@ const GW_OWNER = 4;
 const GWL_EXSTYLE = -20;
 const WS_EX_TOOLWINDOW = 0x80;
 const DWMWA_CLOAKED = 14;
+const GW_HWNDPREV = 3;
+const WS_EX_TOPMOST = 0x8;
+const HWND_TOPMOST = -1;
+const SWP_NOSIZE = 0x1;
+const SWP_NOMOVE = 0x2;
+const SWP_NOACTIVATE = 0x10;
+/** Upper bound for the walk up the z-order. */
+const MAX_ABOVE = 2000;
 
 /** Decode a UTF-16 buffer, cut at the first NUL. */
 function utf16(buf: Buffer): string {
@@ -47,6 +59,12 @@ export function createWin32Probe(log: (line: string) => void, selfPid: number = 
     const IsWindowVisible = user32.func('__stdcall', 'IsWindowVisible', 'int', ['void *']);
     const GetWindow = user32.func('__stdcall', 'GetWindow', 'void *', ['void *', 'uint32_t']);
     const GetWindowLongPtrW = user32.func('__stdcall', 'GetWindowLongPtrW', 'intptr_t', ['void *', 'int']);
+    // intptr_t HWND variants: a BigInt from win.getNativeWindowHandle() can be passed directly.
+    const GetWindowI = user32.func('__stdcall', 'GetWindow', 'intptr_t', ['intptr_t', 'uint32_t']);
+    const IsWindowVisibleI = user32.func('__stdcall', 'IsWindowVisible', 'int', ['intptr_t']);
+    const GetWindowLongPtrWI = user32.func('__stdcall', 'GetWindowLongPtrW', 'intptr_t', ['intptr_t', 'int']);
+    const DwmGetWindowAttributeI = dwmapi.func('__stdcall', 'DwmGetWindowAttribute', 'int32_t', ['intptr_t', 'uint32_t', 'void *', 'uint32_t']);
+    const SetWindowPos = user32.func('__stdcall', 'SetWindowPos', 'int', ['intptr_t', 'intptr_t', 'int', 'int', 'int', 'int', 'uint32_t']);
     const EnumWindowsProto = koffi.proto('__stdcall', null, 'int', ['void *', 'intptr_t']);
     const EnumWindows = user32.func('__stdcall', 'EnumWindows', 'int', [koffi.pointer(EnumWindowsProto), 'intptr_t']);
     const OpenProcess = kernel32.func('__stdcall', 'OpenProcess', 'void *', ['uint32_t', 'int', 'uint32_t']);
@@ -160,6 +178,26 @@ export function createWin32Probe(log: (line: string) => void, selfPid: number = 
         const out = new Int32Array(1);
         const hr = SHQueryUserNotificationState(out);
         return hr === 0 ? out[0] : 0;
+      }),
+
+      isBuried: (hwnd) => guard<boolean>('isBuried', false, () => {
+        const above: WindowAbove[] = [];
+        let h = BigInt(GetWindowI(hwnd, GW_HWNDPREV));
+        for (let i = 0; h !== 0n && i < MAX_ABOVE; i++) {
+          const cloaked = new Uint32Array(1);
+          const cloakedOk = DwmGetWindowAttributeI(h, DWMWA_CLOAKED, cloaked, 4) === 0 && cloaked[0] !== 0;
+          above.push({
+            visible: IsWindowVisibleI(h) !== 0,
+            topmost: (Number(GetWindowLongPtrWI(h, GWL_EXSTYLE)) & WS_EX_TOPMOST) !== 0,
+            cloaked: cloakedOk
+          });
+          h = BigInt(GetWindowI(h, GW_HWNDPREV));
+        }
+        return needsRetop(above);
+      }),
+
+      raiseTopmost: (hwnd) => guard<void>('raiseTopmost', undefined, () => {
+        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
       }),
     };
   } catch (err) {

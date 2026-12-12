@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isDoNotDisturb, isFullscreenState, isFullscreenWindow, type ForegroundInfo } from './fullscreen';
+import { isDoNotDisturb, isFullscreenState, isFullscreenWindow, needsRetop, type ForegroundInfo } from './fullscreen';
 
 const mon = { x: 0, y: 0, width: 1920, height: 1080 };
 const fg = (o: Partial<ForegroundInfo> = {}): ForegroundInfo =>
@@ -23,5 +23,21 @@ describe('fullscreen helpers', () => {
     expect([0, 2, 5].map(isFullscreenState)).toEqual([false, false, false]);
     expect([1, 6].map(isDoNotDisturb)).toEqual([true, true]);
     expect([0, 5].map(isDoNotDisturb)).toEqual([false, false]);
+  });
+});
+
+describe('needsRetop', () => {
+  const w = (o: Partial<{ visible: boolean; topmost: boolean; cloaked: boolean }> = {}) => ({ visible: true, topmost: false, cloaked: false, ...o });
+  it('nothing above her: not buried', () => {
+    expect(needsRetop([])).toBe(false);
+  });
+  it('only topmost windows above her: not buried', () => {
+    expect(needsRetop([w({ topmost: true }), w({ topmost: true })])).toBe(false);
+  });
+  it('a visible non-topmost non-cloaked window above her: buried', () => {
+    expect(needsRetop([w({ topmost: true }), w()])).toBe(true);
+  });
+  it('cloaked or invisible windows above her are ignored', () => {
+    expect(needsRetop([w({ cloaked: true }), w({ visible: false })])).toBe(false);
   });
 });

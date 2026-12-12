@@ -272,24 +272,42 @@ describe('TurnRunner', () => {
   it('busy lasts until speech-end and interrupt/start abort the speech tail after done', async () => {
     for (const abort of ['interrupt', 'start'] as const) {
       const ttsCalls: string[] = [];
+      // Every synthesis parks on a gate the test opens by hand: no timers, no margins.
+      const gates: (() => void)[] = [];
+      const releaseAll = (): void => {
+        for (const g of gates.splice(0)) g();
+      };
       const { runner, out } = setup({
         events: reply('One. Two. Three.'),
         tts: async (t: string, s: AbortSignal) => {
           ttsCalls.push(t);
-          await new Promise((r) => setTimeout(r, 40));
+          await new Promise<void>((r) => gates.push(r));
           if (s.aborted) throw new Error('aborted');
           return new Uint8Array([1]);
         }
       });
+      const flush = async (): Promise<void> => {
+        for (let i = 0; i < 50; i++) {
+          releaseAll();
+          await Promise.resolve();
+        }
+      };
       runner.start({ text: 'hi' });
       await vi.waitFor(() => expect(out.some((e) => e.type === 'done')).toBe(true));
-      await settle();
+      await vi.waitFor(() => expect(gates.length).toBeGreaterThan(0));
+      // done is out, speech is still parked on its gate: the turn is busy
       expect(runner.busy).toBe(true);
       expect(out.some((e) => e.type === 'speech-end')).toBe(false);
       const before = out.length;
       if (abort === 'interrupt') runner.interrupt();
       else runner.start({ text: 'again' });
-      await new Promise((r) => setTimeout(r, 300));
+      if (abort === 'start') {
+        await vi.waitFor(() => {
+          releaseAll();
+          expect(out.some((e) => e.type === 'speech-end' && e.requestId === 2)).toBe(true);
+        });
+      }
+      await flush();
       // The old turn's remaining sentences are never synthesized or delivered.
       expect(ttsCalls.filter((t) => t === 'Three.').length).toBe(abort === 'interrupt' ? 0 : 1);
       expect(out.slice(before).some((e) => e.requestId === 1)).toBe(false);

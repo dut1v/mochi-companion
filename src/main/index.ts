@@ -58,7 +58,7 @@ function loadCharacter(path: string): CharacterSheet {
 }
 
 /** `mayWarm` is asked at the moment the warm-up would run (quiet mode may have started meanwhile). */
-function startOllamaInBackground(cfg: OllamaSettings, mayWarm: () => boolean): void {
+function startOllamaInBackground(cfg: OllamaSettings, mayWarm: () => boolean, onWarmed?: () => void): void {
   const host = cfg.host;
   void ensureOllama({
     ping: () => pingOllama(host),
@@ -87,6 +87,7 @@ function startOllamaInBackground(cfg: OllamaSettings, mayWarm: () => boolean): v
           ? `[ollama] warm-up of ${cfg.model} done in ${Date.now() - t0} ms`
           : `[ollama] warm-up of ${cfg.model} ${res.skipped ? 'skipped (no model configured)' : `failed: ${res.error}`}`
       );
+      onWarmed?.();
     })
     .catch((err) => console.error('[ollama] ensureOllama failed:', err));
 }
@@ -170,7 +171,16 @@ app.whenReady().then(() => {
   });
   // Quiet mode with no peek: models stay unloaded (startup warm-up and Whisper must not undo the unload).
   const quietHidden = (): boolean => quiet !== undefined && quiet.active && !quiet.peeking;
-  startOllamaInBackground(settings.ollama, () => !quietHidden());
+  // Quiet mode may have started while the warm-up was in flight: the model it loaded must not stay in memory.
+  startOllamaInBackground(
+    settings.ollama,
+    () => !quietHidden(),
+    () => {
+      if (!quietHidden()) return;
+      void unloadModel(settings.ollama).catch(() => false);
+      console.log('[quiet] model unloaded after startup warm-up');
+    }
+  );
 
   const noticeChannel = createNoticeChannel((n) => send(IPC.notice, n));
   notices = noticeChannel;
@@ -277,6 +287,23 @@ app.whenReady().then(() => {
     eventLoop.start();
   });
   app.on('will-quit', () => eventLoop.stop());
+  // Windows can demote her below a normal window although she is still WS_EX_TOPMOST: re-assert only after detecting it
+  // (an unconditional re-top would cover her own context menu). Nothing happens while she is hidden.
+  if (probe) {
+    let lastRetopLog = 0;
+    const retop = setInterval(() => {
+      if (win.isDestroyed() || !win.isVisible()) return;
+      const hwnd = win.getNativeWindowHandle().readBigUInt64LE(0);
+      if (!probe.isBuried(hwnd)) return;
+      probe.raiseTopmost(hwnd);
+      const t = Date.now();
+      if (t - lastRetopLog >= 60_000) {
+        lastRetopLog = t;
+        log('[overlay] raised back on top');
+      }
+    }, 1500);
+    app.on('will-quit', () => clearInterval(retop));
+  }
   // Only her own window may say "I'm free" (the bubble hid and nothing is going on).
   ipcMain.on(IPC.overlayIdle, (e) => {
     if (e.sender !== win.webContents) return;

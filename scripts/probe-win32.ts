@@ -19,3 +19,13 @@ for (const round of [1, 2]) {
   console.log(`apps: ${apps.length} ${apps.slice(0, 10).join(', ')}`);
   console.log(`notification state: ${probe.notificationState()}`);
 }
+
+// isBuried / raiseTopmost on a known handle: the foreground window (never modified; only isBuried is called).
+{
+  const probe = createWin32Probe((line) => console.log(line));
+  const koffi = require('koffi') as typeof import('koffi');
+  const GetForegroundWindow = koffi.load('user32.dll').func('__stdcall', 'GetForegroundWindow', 'intptr_t', []);
+  const hwnd = BigInt(GetForegroundWindow());
+  console.log(`isBuried(foreground) = ${probe?.isBuried(hwnd)}`);
+  console.log(`isBuried(bogus handle) = ${probe?.isBuried(0x12345n)}`);
+}

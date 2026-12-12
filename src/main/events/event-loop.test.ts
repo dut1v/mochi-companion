@@ -38,6 +38,8 @@ function make(opts: { probe?: Win32Probe | null; todaySeen?: boolean; games?: st
           windowApps: (skip) =>
             state.windows ? state.windows.filter((w) => !(skip?.(w.title) ?? false)).map((w) => w.app) : state.apps,
           notificationState: () => state.notif,
+          isBuried: () => false,
+          raiseTopmost: () => {},
         };
   const store = {
     day: opts.todaySeen ? dayKey(new Date(START)) : (null as string | null),
@@ -454,6 +456,8 @@ describe('EventLoop review fixes', () => {
         },
         windowApps: () => [],
         notificationState: () => 5,
+        isBuried: () => false,
+        raiseTopmost: () => {},
       },
     });
     h.loop.start();
@@ -477,6 +481,8 @@ describe('EventLoop review fixes', () => {
         },
         windowApps: () => [],
         notificationState: () => 5,
+        isBuried: () => false,
+        raiseTopmost: () => {},
       },
     });
     expect(() => h.loop.start()).not.toThrow();

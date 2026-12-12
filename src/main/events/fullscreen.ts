@@ -51,3 +51,14 @@ export function isFullscreenState(state: number): boolean {
 export function isDoNotDisturb(state: number): boolean {
   return state === QUNS.notPresent || state === QUNS.quietTime;
 }
+
+export interface WindowAbove {
+  visible: boolean;
+  topmost: boolean;
+  cloaked: boolean;
+}
+
+/** True when a visible, non-topmost, non-cloaked window sits above the overlay: Windows demoted her below it. */
+export function needsRetop(above: readonly WindowAbove[]): boolean {
+  return above.some((w) => w.visible && !w.topmost && !w.cloaked);
+}
