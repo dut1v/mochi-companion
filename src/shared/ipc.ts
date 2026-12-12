@@ -15,6 +15,7 @@ export const IPC = {
   voiceMuted: 'voice:muted',
   notice: 'app:notice',
   doze: 'app:doze', // main -> renderer, boolean: the user is away
+  quietInterrupt: 'app:quiet-interrupt', // main -> renderer, no data: drop the current reply (quiet mode starts)
   rendererReady: 'app:renderer-ready',
   voiceConfig: 'voice:config',
   voiceHotkey: 'voice:hotkey'

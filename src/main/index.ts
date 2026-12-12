@@ -1,4 +1,4 @@
-import { app, globalShortcut, ipcMain, session } from 'electron';
+import { app, globalShortcut, ipcMain, powerMonitor, session } from 'electron';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import { Conversation } from './brain/conversation';
 import { TurnRunner } from './brain/turns';
 import { registerBrainIpc } from './brain/brain-ipc';
 import type { OllamaSettings } from '../shared/types';
-import { createOllamaChat, ensureOllama, pingOllama, warmUpModel } from './brain/ollama';
+import { createOllamaChat, ensureOllama, isModelLoaded, pingOllama, unloadModel, warmUpModel } from './brain/ollama';
 import { createOverlayWindow } from './overlay/overlay-window';
 import { createNoticeChannel } from './notice-channel';
 import { createHelperClient } from './voice/helper-client';
@@ -21,7 +21,32 @@ import { SoundPicker } from './sounds/sound-picker';
 import { isAllowedPermission } from './permissions';
 import { HotkeyCapture, chooseStartupHotkey } from './voice/hotkey-capture';
 import { saveSetting } from './settings-file';
-import { NOTICE_EARS_WAKING, NOTICE_NO_EARS } from '../shared/notices';
+import {
+  NOTICE_EARS_WAKING,
+  NOTICE_NO_EARS,
+  NOTICE_SNOOZE_OFF,
+  NOTICE_SNOOZE_ON,
+  noticeChattiness,
+  noticeEarsReady
+} from '../shared/notices';
+import type { Chattiness, HelperHealth } from '../shared/types';
+import { createWin32Probe } from './events/win32';
+import { createPresenceStore, PresenceTracker } from './events/presence-tracker';
+import { Director } from './director/director';
+import { loadEventLines, LinePicker } from './events/event-lines';
+import { EventSpeaker } from './events/event-speaker';
+import { EventLoop, createLoadSampler } from './events/event-loop';
+import { watchDownloads } from './events/downloads';
+import { QuietMode } from './quiet/quiet-mode';
+import { HealthWatcher } from './voice/health-watcher';
+import { buildMenu } from './app-menu';
+import { createTray } from './tray';
+
+function describeHealth(h: HelperHealth | null): string {
+  return h
+    ? `[voice] helper: tts ${h.tts.ready ? 'ok' : h.tts.error ?? 'off'}, stt ${h.stt.ready ? `${h.stt.device}/${h.stt.model}` : h.stt.error ?? 'error'}`
+    : '[voice] helper: not available';
+}
 
 function loadCharacter(path: string): CharacterSheet {
   try {
@@ -67,39 +92,65 @@ app.whenReady().then(() => {
   const sheet = loadCharacter(join(root, 'config', 'character.md'));
   if (!settings.ollama.model) console.warn('[brain] ollama.model is empty in config/settings.json; chat will fail');
 
+  const settingsPath = join(root, 'config', 'settings.json');
+  const log = (line: string): void => console.log(line);
   let muted = false;
   const silent = settings.voice.mode === 'silent'; // no sound at all; hearing still works
   let capture: HotkeyCapture | undefined;
+  // Late-bound: the menu, the quiet-mode callbacks and the system prompt are built before the loop exists.
+  let loop: EventLoop | undefined;
+  let quiet: QuietMode | undefined;
+  let notices: ReturnType<typeof createNoticeChannel> | undefined;
+
+  // Every send from a timer, watcher or menu goes through here: the window may already be gone.
+  const send = (channel: string, ...args: unknown[]): void => {
+    if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+    win.webContents.send(channel, ...args);
+  };
+  const menu = (): Electron.MenuItemConstructorOptions[] =>
+    buildMenu(
+      {
+        quietActive: quiet?.active ?? false,
+        quietReason: quiet?.reason ?? 'off',
+        snoozed: loop?.snoozed ?? false,
+        chattiness: loop?.chattiness ?? settings.events.chattiness,
+        voiceEnabled: settings.voice.enabled,
+        silent,
+        muteLabel: settings.voice.mode === 'sounds' ? 'Mute sounds' : 'Mute voice',
+        muted
+      },
+      {
+        setQuiet: (on) => quiet?.setManual(on, Date.now()),
+        snooze: (on) => {
+          loop?.snooze(on);
+          notices?.post(on ? NOTICE_SNOOZE_ON : NOTICE_SNOOZE_OFF);
+        },
+        setChattiness: (c: Chattiness) => {
+          loop?.setChattiness(c);
+          try {
+            saveSetting(settingsPath, 'events', 'chattiness', c);
+          } catch (err) {
+            console.warn('[events] could not save chattiness:', err instanceof Error ? err.message : err);
+          }
+          notices?.post(noticeChattiness(c));
+        },
+        toggleMute: () => {
+          muted = !muted;
+          send(IPC.voiceMuted, muted);
+        },
+        changeHotkey: () => {
+          if (win.isDestroyed()) return;
+          win.focus();
+          setTimeout(() => capture?.start(), 0);
+        },
+        quit: () => app.quit()
+      }
+    );
   const win = createOverlayWindow({
     preload: join(__dirname, '../preload/index.js'),
     statePath: join(app.getPath('userData'), 'window-state.json'),
     settings,
-    menuItems: () =>
-      settings.voice.enabled
-        ? [
-            ...(silent
-              ? []
-              : [
-                  {
-                    label: settings.voice.mode === 'sounds' ? 'Mute sounds' : 'Mute voice',
-                    type: 'checkbox' as const,
-                    checked: muted,
-                    click: () => {
-                      muted = !muted;
-                      win.webContents.send(IPC.voiceMuted, muted);
-                    }
-                  }
-                ]),
-            {
-              label: 'Change hotkey…',
-              click: () => {
-                win.focus();
-                setTimeout(() => capture?.start(), 0);
-              }
-            },
-            { type: 'separator' }
-          ]
-        : []
+    menu
   });
   // Only the overlay may use the microphone (audio only); every other permission is denied.
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) =>
@@ -108,13 +159,14 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === 'media' && wc === win.webContents);
   const conversation = new Conversation({
     chat: createOllamaChat(settings.ollama),
-    systemPrompt: () => buildSystemPrompt(sheet, { userName: settings.userName, now: new Date() })
+    systemPrompt: () => buildSystemPrompt(sheet, { userName: settings.userName, now: new Date(), activity: loop?.activity() ?? null })
   });
   startOllamaInBackground(settings.ollama);
 
-  const notices = createNoticeChannel((n) => win.webContents.send(IPC.notice, n));
-  ipcMain.on(IPC.rendererReady, () => notices.setReady(true));
-  win.webContents.on('did-start-loading', () => notices.setReady(false));
+  const noticeChannel = createNoticeChannel((n) => send(IPC.notice, n));
+  notices = noticeChannel;
+  ipcMain.on(IPC.rendererReady, () => noticeChannel.setReady(true));
+  win.webContents.on('did-start-loading', () => noticeChannel.setReady(false));
   ipcMain.handle(IPC.voiceConfig, () => ({
     enabled: settings.voice.enabled,
     volume: settings.voice.volume,
@@ -129,24 +181,105 @@ app.whenReady().then(() => {
     console.log(`[sounds] loaded: ${SOUND_FOLDERS.map((f) => `${f} ${library.get(f)?.length ?? 0}`).join(', ')}`);
     sounds = new SoundPicker(library);
   }
-  registerBrainIpc(
+  const runner = registerBrainIpc(
     win,
-    (emit) => new TurnRunner({ conversation, voice, sounds, isMuted: () => muted || silent, emit, log: (line) => console.log(line) })
+    (emit) => new TurnRunner({ conversation, voice, sounds, isMuted: () => muted || silent, emit, log })
   );
+
+  // --- Stage 5: events, director, quiet mode ---
+  const probe = createWin32Probe(log);
+  const presence = new PresenceTracker({
+    longSessionHours: settings.events.longSessionHours,
+    store: createPresenceStore(join(app.getPath('userData'), 'presence.json'), log)
+  });
+  const picker = new LinePicker(loadEventLines(join(root, 'config', 'event-lines.json'), log));
+  const speaker = new EventSpeaker({ runner, modelLoaded: () => isModelLoaded(settings.ollama), picker, log });
+  // "retry later" (false) and errors are one log line each: no notice, no throw.
+  const background = (what: string, p: Promise<unknown>, okValue: unknown = true): void => {
+    p.then((r) => {
+      if (r !== okValue && r !== undefined) log(`[quiet] ${what}: not done, will retry later`);
+    }).catch((err: unknown) => log(`[quiet] ${what} failed: ${err instanceof Error ? err.message : String(err)}`));
+  };
+  const loadModels = (): void => {
+    void warmUpModel(settings.ollama).then((r) => {
+      if (!r.ok && !r.skipped) log(`[quiet] model warm-up failed: ${r.error}`);
+    });
+    background('whisper load', helperClient.sttLoad());
+  };
+  const quietMode = new QuietMode(
+    {
+      interrupt: () => runner.interrupt(),
+      hide: () => {
+        send(IPC.quietInterrupt);
+        if (!win.isDestroyed()) win.hide();
+      },
+      show: (peek) => {
+        if (win.isDestroyed()) return;
+        win.setAlwaysOnTop(true, peek ? 'screen-saver' : 'floating');
+        win.showInactive();
+        win.moveTop();
+      },
+      unloadModels: () => {
+        background('model unload', unloadModel(settings.ollama));
+        background('whisper unload', helperClient.sttUnload());
+      },
+      loadModels,
+      wake: loadModels,
+      ended: (ms) => loop?.quietEnded(ms),
+      log
+    },
+    { autoFullscreen: settings.quiet.autoFullscreen }
+  );
+  quiet = quietMode;
+  const eventLoop = new EventLoop({
+    probe,
+    idleMs: () => powerMonitor.getSystemIdleTime() * 1000,
+    load: createLoadSampler(),
+    now: () => Date.now(),
+    date: () => new Date(),
+    selfPid: process.pid,
+    events: settings.events,
+    quietSettings: settings.quiet,
+    presence,
+    director: new Director(),
+    speaker,
+    quiet: quietMode,
+    runner,
+    setDozing: (on) => send(IPC.doze, on),
+    log
+  });
+  loop = eventLoop;
+  eventLoop.start();
+  app.on('will-quit', () => eventLoop.stop());
+  // Only her own window may say "I'm free" (the bubble hid and nothing is going on).
+  ipcMain.on(IPC.overlayIdle, (e) => {
+    if (e.sender !== win.webContents) return;
+    quietMode.rendererIdle(Date.now());
+  });
+  const downloads = watchDownloads(app.getPath('downloads'), (file) => eventLoop.emit({ kind: 'download-done', file }), log);
+  app.on('will-quit', () => downloads.close());
+  try {
+    const tray = createTray(menu);
+    app.on('will-quit', () => tray.destroy());
+  } catch (err) {
+    console.warn('[tray] could not create the tray icon:', err instanceof Error ? err.message : err);
+  }
   if (settings.voice.enabled) {
     const register = (acc: string): boolean =>
       registerVoiceHotkey(acc, () => {
+        // Order matters: a key press counts as user activity, then quiet mode may show her, then listen.
+        loop?.userActive();
+        quiet?.hotkey(Date.now());
         const action = hotkeyAction(voice.status, voice.sttReady);
         if (action === 'listen') win.webContents.send(IPC.voiceHotkey);
-        else if (action === 'waking') notices.post(NOTICE_EARS_WAKING);
-        else if (action === 'no-ears') notices.post(NOTICE_NO_EARS);
+        else if (action === 'waking') noticeChannel.post(NOTICE_EARS_WAKING);
+        else if (action === 'no-ears') noticeChannel.post(NOTICE_NO_EARS);
       });
     const startup = chooseStartupHotkey(settings.voice.hotkey, register);
     console.log(
       startup.hotkey ? `[voice] hotkey ${startup.hotkey} registered` : `[voice] hotkey ${settings.voice.hotkey} NOT registered (taken)`
     );
-    if (startup.notice) notices.post(startup.notice);
-    const settingsPath = join(root, 'config', 'settings.json');
+    if (startup.notice) noticeChannel.post(startup.notice);
     capture = new HotkeyCapture(
       {
         register,
@@ -155,7 +288,7 @@ app.whenReady().then(() => {
           saveSetting(settingsPath, 'voice', 'hotkey', acc);
           settings.voice.hotkey = acc;
         },
-        notify: (n) => notices.post(n),
+        notify: (n) => noticeChannel.post(n),
         setTimer: (ms, cb) => {
           const t = setTimeout(cb, ms);
           return () => clearTimeout(t);
@@ -172,15 +305,37 @@ app.whenReady().then(() => {
     app.on('will-quit', () => globalShortcut.unregisterAll());
     const helper = startHelper(settings.voice, root, helperClient);
     app.on('will-quit', () => helper.stop());
-    void helper.ready.then((h) => {
-      voice.setHealth(h);
-      console.log(
-        h
-          ? `[voice] helper: tts ${h.tts.ready ? 'ok' : h.tts.error ?? 'off'}, stt ${h.stt.ready ? `${h.stt.device}/${h.stt.model}` : h.stt.error ?? 'error'}`
-          : '[voice] helper: not available'
-      );
-      const notice = voice.startupNotice();
-      if (notice) notices.post(notice);
+    let shownNoEars = false;
+    const health = new HealthWatcher({
+      ping: () => helperClient.health(),
+      onChange: (h) => {
+        const was = voice.sttReady;
+        voice.setHealth(h);
+        console.log(describeHealth(h));
+        if (!was && voice.sttReady && shownNoEars) {
+          shownNoEars = false;
+          noticeChannel.post(noticeEarsReady(capture?.current ?? null));
+        }
+      },
+      setTimer: (ms, cb) => {
+        const t = setTimeout(cb, ms);
+        return () => clearTimeout(t);
+      },
+      log
+    });
+    app.on('will-quit', () => health.stop());
+    void helper.ready
+      .catch(() => null)
+      .then((h) => {
+        voice.setHealth(h);
+        console.log(describeHealth(h));
+        const notice = voice.startupNotice();
+        if (notice) {
+          shownNoEars = notice === NOTICE_NO_EARS;
+          noticeChannel.post(notice);
+        }
+        // Started exactly once, after ready settled: a second start() while a ping is in flight would double the chain.
+        health.start(h);
     });
   }
 

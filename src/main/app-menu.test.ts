@@ -1,0 +1,95 @@
+import { describe, expect, it, vi } from 'vitest';
+import { buildMenu, type MenuActions, type MenuState } from './app-menu';
+
+const s: MenuState = {
+  quietActive: false,
+  quietReason: 'off',
+  snoozed: false,
+  chattiness: 'normal',
+  voiceEnabled: true,
+  silent: true,
+  muteLabel: 'Mute voice',
+  muted: false
+};
+function actions(): MenuActions {
+  return { setQuiet: vi.fn(), snooze: vi.fn(), setChattiness: vi.fn(), toggleMute: vi.fn(), changeHotkey: vi.fn(), quit: vi.fn() };
+}
+const names = (items: Electron.MenuItemConstructorOptions[]) => items.map((i) => i.label ?? i.type);
+
+describe('buildMenu', () => {
+  it('lists the items in order', () => {
+    expect(names(buildMenu(s, actions()))).toEqual([
+      'Quiet mode',
+      'Be quiet for an hour',
+      'Chattiness',
+      'separator',
+      'Change hotkey…',
+      'separator',
+      'Quit'
+    ]);
+  });
+
+  it('shows Mute only when there is sound', () => {
+    const items = buildMenu({ ...s, silent: false }, actions());
+    expect(names(items)).toEqual([
+      'Quiet mode',
+      'Be quiet for an hour',
+      'Chattiness',
+      'separator',
+      'Mute voice',
+      'Change hotkey…',
+      'separator',
+      'Quit'
+    ]);
+    expect(items[4]).toMatchObject({ type: 'checkbox', checked: false });
+  });
+
+  it('hides voice items when voice is off', () => {
+    expect(names(buildMenu({ ...s, voiceEnabled: false, silent: false }, actions()))).toEqual([
+      'Quiet mode',
+      'Be quiet for an hour',
+      'Chattiness',
+      'separator',
+      'Quit'
+    ]);
+  });
+
+  it('mute click toggles', () => {
+    const a = actions();
+    (buildMenu({ ...s, silent: false }, a)[4].click as () => void)();
+    expect(a.toggleMute).toHaveBeenCalled();
+  });
+
+  it('fullscreen quiet mode cannot be switched off from the menu', () => {
+    const q = buildMenu({ ...s, quietActive: true, quietReason: 'auto' }, actions())[0];
+    expect(q).toMatchObject({ label: 'Quiet mode (fullscreen)', checked: true, enabled: false });
+  });
+
+  it('quiet mode click turns manual on, and off only when manual', () => {
+    const a = actions();
+    (buildMenu(s, a)[0].click as () => void)();
+    expect(a.setQuiet).toHaveBeenLastCalledWith(true);
+    (buildMenu({ ...s, quietActive: true, quietReason: 'manual' }, a)[0].click as () => void)();
+    expect(a.setQuiet).toHaveBeenLastCalledWith(false);
+  });
+
+  it('chattiness is a radio submenu that calls back', () => {
+    const a = actions();
+    const sub = buildMenu(s, a)[2].submenu as Electron.MenuItemConstructorOptions[];
+    expect(sub.map((i) => i.label)).toEqual(['Quiet', 'Normal', 'Chatty']);
+    expect(sub.map((i) => i.checked)).toEqual([false, true, false]);
+    expect(sub.every((i) => i.type === 'radio')).toBe(true);
+    (sub[0].click as () => void)();
+    expect(a.setChattiness).toHaveBeenCalledWith('quiet');
+  });
+
+  it('snooze toggles', () => {
+    const a = actions();
+    (buildMenu(s, a)[1].click as () => void)();
+    expect(a.snooze).toHaveBeenLastCalledWith(true);
+    const item = buildMenu({ ...s, snoozed: true }, a)[1];
+    expect(item.checked).toBe(true);
+    (item.click as () => void)();
+    expect(a.snooze).toHaveBeenLastCalledWith(false);
+  });
+});

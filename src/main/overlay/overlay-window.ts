@@ -10,8 +10,8 @@ export interface OverlayOptions {
   preload: string;
   statePath: string;
   settings: Settings;
-  /** Extra context-menu items, shown above Quit. */
-  menuItems?: () => Electron.MenuItemConstructorOptions[];
+  /** Context menu, rebuilt on every right-click (it includes Quit). */
+  menu: () => Electron.MenuItemConstructorOptions[];
 }
 
 export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
@@ -110,7 +110,7 @@ export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
     } // 'click' is not handled yet
   });
   ipcMain.on(IPC.contextMenu, () => {
-    Menu.buildFromTemplate([...(opts.menuItems?.() ?? []), { label: 'Quit', click: () => app.quit() }]).popup({ window: win });
+    Menu.buildFromTemplate(opts.menu()).popup({ window: win });
   });
 
   return win;

@@ -127,6 +127,7 @@ async function init(): Promise<void> {
   });
   window.neko.onNotice((n) => chat.notice(n));
   let dozing = false;
+  window.neko.onQuietInterrupt(() => chat.interrupt());
   window.neko.onDoze((on) => {
     dozing = on;
   });

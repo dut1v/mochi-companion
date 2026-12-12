@@ -19,6 +19,7 @@ export interface NekoApi {
   onBrainEvent(cb: (e: ReplyEvent) => void): () => void;
   onNotice(cb: (n: Notice) => void): () => void;
   onDoze(cb: (on: boolean) => void): () => void;
+  onQuietInterrupt(cb: () => void): () => void;
   rendererReady(): void;
   getVoiceConfig(): Promise<VoiceConfig>;
   onVoiceHotkey(cb: () => void): () => void;
@@ -47,6 +48,7 @@ const api: NekoApi = {
   onBrainEvent: (cb) => subscribe<[ReplyEvent]>(IPC.brainEvent, cb),
   onNotice: (cb) => subscribe<[Notice]>(IPC.notice, cb),
   onDoze: (cb) => subscribe<[boolean]>(IPC.doze, cb),
+  onQuietInterrupt: (cb) => subscribe<[]>(IPC.quietInterrupt, cb),
   rendererReady: () => ipcRenderer.send(IPC.rendererReady),
   getVoiceConfig: () => ipcRenderer.invoke(IPC.voiceConfig),
   onVoiceHotkey: (cb) => subscribe<[]>(IPC.voiceHotkey, cb)

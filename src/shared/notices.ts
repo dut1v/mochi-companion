@@ -1,4 +1,4 @@
-import type { Notice } from './types';
+import type { Chattiness, Notice } from './types';
 
 export const NOTICE_NO_VOICE: Notice = { emotion: 'sad', text: "My voice isn't working right now... I'll just type, okay?" };
 export const NOTICE_NO_EARS: Notice = { emotion: 'sad', text: "My ears aren't working right now. Type to me instead, dummy." };
@@ -49,3 +49,10 @@ export const NOTICE_HEARD_NOTHING: Notice = {
 };
 export const DIDNT_CATCH = "Huh? I didn't catch that. Speak up, dummy.";
 export const SLOW_BRAIN = "My head is stuck... Is Ollama okay?";
+export const NOTICE_SNOOZE_ON: Notice = { emotion: 'sleepy', text: "Fine, I'll be quiet for an hour. Don't miss me." };
+export const NOTICE_SNOOZE_OFF: Notice = { emotion: 'neutral', text: "Okay, I'm back. Try not to bore me." };
+export function noticeChattiness(c: Chattiness): Notice {
+  if (c === 'quiet') return { emotion: 'annoyed', text: "Fine. I'll keep my comments to myself... mostly." };
+  if (c === 'normal') return { emotion: 'neutral', text: "Normal it is. Don't get used to it." };
+  return { emotion: 'happy', text: 'You want to hear more from me? H-hmph. Fine.' };
+}
