@@ -1,4 +1,4 @@
-import { NOTICE_MIC } from '../../../shared/notices';
+import { NOTICE_HEARD_NOTHING, NOTICE_MIC } from '../../../shared/notices';
 import type { Notice } from '../../../shared/types';
 
 export interface Recording {
@@ -67,6 +67,7 @@ export class VoiceInput {
       this.deps.recorder.cancel();
       this.deps.onListening(false);
       this.current = 'idle';
+      this.deps.notice(NOTICE_HEARD_NOTHING);
       return;
     }
     void this.finishListening();
@@ -75,14 +76,17 @@ export class VoiceInput {
   private async finishListening(): Promise<void> {
     this.current = 'stopping';
     let rec: Recording | null = null;
+    let failed = false;
     try {
       rec = await this.deps.recorder.stop();
     } catch (err) {
+      failed = true;
       console.error('[voice] recording failed:', err);
       this.deps.notice(NOTICE_MIC);
     }
     this.deps.onListening(false);
     this.current = 'idle';
     if (rec) this.deps.submit(rec);
+    else if (!failed) this.deps.notice(NOTICE_HEARD_NOTHING);
   }
 }

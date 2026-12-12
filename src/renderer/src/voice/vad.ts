@@ -1,3 +1,7 @@
+export const MIN_THRESHOLD = 0.006;
+/** Speech starts when the voiced time within the last SPEECH_WINDOW_MS reaches minSpeechMs. */
+export const SPEECH_WINDOW_MS = 400;
+
 export interface VadOptions {
   silenceMs: number;
   noSpeechMs?: number;
@@ -18,8 +22,8 @@ export class EnergyVad {
 
   private total = 0;
   private floor = Infinity;
-  private threshold = 0.01;
-  private speechMs = 0; // consecutive voiced time before 'speaking'
+  private threshold = MIN_THRESHOLD;
+  private recent: { end: number; ms: number; voiced: boolean }[] = []; // frames in the last SPEECH_WINDOW_MS
   private silenceRun = 0;
   private speaking = false;
   private voiceAt = 0;
@@ -44,20 +48,29 @@ export class EnergyVad {
 
     if (wasCalibrating) {
       this.floor = Math.min(this.floor, rms);
-      if (this.total >= this.calibrationMs) this.threshold = Math.max(0.01, this.floor * 3);
+      if (this.total >= this.calibrationMs) this.threshold = Math.max(MIN_THRESHOLD, this.floor * 3);
       return this.check('waiting');
     }
 
-    if (rms > this.threshold) {
+    const voiced = rms > this.threshold;
+    if (!this.speaking) {
+      this.recent.push({ end: this.total, ms: dtMs, voiced });
+      while (this.recent.length > 0 && this.recent[0].end <= this.total - SPEECH_WINDOW_MS) this.recent.shift();
+    }
+
+    if (voiced) {
       this.voiceAt = this.total;
       this.silenceRun = 0;
       if (!this.speaking) {
-        this.speechMs += dtMs;
-        if (this.speechMs >= this.minSpeechMs) this.speaking = true;
+        // Quiet speech flickers around the threshold: count voiced time inside a sliding window,
+        // not a consecutive run. Isolated clicks still add up to far less than minSpeechMs.
+        const voicedMs = this.recent.reduce((sum, f) => sum + (f.voiced ? f.ms : 0), 0);
+        if (voicedMs >= this.minSpeechMs) {
+          this.speaking = true;
+          this.recent = [];
+        }
       }
-    } else if (!this.speaking) {
-      this.speechMs = 0; // clicks and noise bursts must be consecutive to count as speech
-    } else if (rms < this.threshold * 0.7) {
+    } else if (this.speaking && rms < this.threshold * 0.7) {
       this.silenceRun += dtMs;
       if (this.silenceRun >= this.silenceMs) return this.finish('speech-end');
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NOTICE_MIC } from '../../../shared/notices';
+import { NOTICE_HEARD_NOTHING, NOTICE_MIC } from '../../../shared/notices';
 import { VoiceInput, type Recorder, type Recording } from './voice-input';
 
 const rec: Recording = { audio: new Uint8Array([1, 2, 3]), speechEndAt: 42 };
@@ -74,7 +74,8 @@ describe('VoiceInput', () => {
     expect(s.recorder.cancel).toHaveBeenCalled();
     expect(s.deps.onListening).toHaveBeenLastCalledWith(false);
     expect(s.deps.submit).not.toHaveBeenCalled();
-    expect(s.deps.notice).not.toHaveBeenCalled();
+    expect(s.deps.notice).toHaveBeenCalledTimes(1);
+    expect(s.deps.notice).toHaveBeenCalledWith(NOTICE_HEARD_NOTHING);
     expect(s.input.state).toBe('idle');
   });
 
@@ -84,6 +85,8 @@ describe('VoiceInput', () => {
     s.advance(1000);
     await s.input.toggle();
     expect(s.deps.submit).not.toHaveBeenCalled();
+    expect(s.deps.notice).toHaveBeenCalledTimes(1);
+    expect(s.deps.notice).toHaveBeenCalledWith(NOTICE_HEARD_NOTHING);
     expect(s.input.state).toBe('idle');
   });
 

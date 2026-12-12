@@ -51,7 +51,31 @@ describe('EnergyVad', () => {
     const vad = new EnergyVad({ silenceMs: 1000, noSpeechMs: 2000 });
     feed(vad, 0.005, 300);
     const states: VadState[] = [];
-    for (let i = 0; i < 100; i++) states.push(vad.push(i % 2 === 0 ? 0.2 : 0.005, 20));
+    // fast typing: one 20 ms click every 120 ms for 2 s
+    for (let i = 0; i < 100; i++) states.push(vad.push(i % 6 === 0 ? 0.2 : 0.005, 20));
+    expect(states).not.toContain('speaking');
+    expect(states[states.length - 1]).toBe('no-speech');
+  });
+
+  it('quiet speech from the hands-on log is heard', () => {
+    const vad = new EnergyVad({ silenceMs: 1000 });
+    feed(vad, 0.0001, 300);
+    const states: VadState[] = [];
+    for (let t = 0, i = 0; t < 1200; t += FRAME, i++) states.push(vad.push(i % 2 === 0 ? 0.015 : 0.004, FRAME));
+    expect(states).toContain('speaking');
+  });
+
+  it('the threshold floor is 0.006', () => {
+    const vad = new EnergyVad({ silenceMs: 1000 });
+    feed(vad, 0.0001, 300);
+    expect(feed(vad, 0.008, 300)).toContain('speaking');
+  });
+
+  it('keyboard clicks still do not add up', () => {
+    const vad = new EnergyVad({ silenceMs: 1000 });
+    feed(vad, 0.0001, 300);
+    const states: VadState[] = [];
+    for (let i = 0; i < 200; i++) states.push(vad.push(i % 7 === 0 ? 0.05 : 0.0001, FRAME));
     expect(states).not.toContain('speaking');
     expect(states[states.length - 1]).toBe('no-speech');
   });

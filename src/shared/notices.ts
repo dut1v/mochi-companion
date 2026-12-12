@@ -43,5 +43,9 @@ export function noticeHotkeyFallback(wanted: string, used: string): Notice {
     text: `Something else took ${wanted}, so I'm listening on ${used} instead. Right-click me to change it.`
   };
 }
+export const NOTICE_HEARD_NOTHING: Notice = {
+  emotion: 'annoyed',
+  text: "Hmph, I didn't hear anything. Try again, a little louder."
+};
 export const DIDNT_CATCH = "Huh? I didn't catch that. Speak up, dummy.";
 export const SLOW_BRAIN = "My head is stuck... Is Ollama okay?";

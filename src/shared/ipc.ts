@@ -14,6 +14,7 @@ export const IPC = {
   interrupt: 'brain:interrupt',
   voiceMuted: 'voice:muted',
   notice: 'app:notice',
+  doze: 'app:doze', // main -> renderer, boolean: the user is away
   rendererReady: 'app:renderer-ready',
   voiceConfig: 'voice:config',
   voiceHotkey: 'voice:hotkey'

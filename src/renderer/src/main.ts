@@ -126,6 +126,10 @@ async function init(): Promise<void> {
     voice
   });
   window.neko.onNotice((n) => chat.notice(n));
+  let dozing = false;
+  window.neko.onDoze((on) => {
+    dozing = on;
+  });
   if (voice.enabled) {
     const badge = new ListenBadge(document.body);
     const voiceInput = new VoiceInput({
@@ -148,6 +152,7 @@ async function init(): Promise<void> {
   // Order: life (bones, blink, lookAt target) -> chat (emotion expressions, bubble) -> vrm.update,
   // which applies everything set above. Chat never touches 'blink'; life owns it.
   stage.onFrame((dt) => {
+    life.setDozing(dozing && !chat.bubbleVisible); // awake while she is talking
     life.update(dt, cursorNdc);
     chat.update(dt);
     vrm.update(dt);

@@ -3,6 +3,7 @@ import type { Camera } from 'three';
 import type { VRM } from '@pixiv/three-vrm';
 import type { Point } from '../../../shared/types';
 import { BlinkScheduler } from './blink';
+import { DOZE_HEAD_DEG, Doze } from './doze';
 
 // Relaxed rest pose (normalized rig: model faces +Z, left arm points along +X in the T-pose).
 // Rotating leftUpperArm about Z by a negative angle lowers it; rightUpperArm needs the opposite sign.
@@ -17,6 +18,7 @@ const MAX_HEAD_PITCH_DEG = 10;
 const HEAD_SMOOTHING_PER_S = 6; // exponential rate; frame-rate independent
 
 export interface Life {
+  setDozing(on: boolean): void;
   update(dt: number, cursorNdc: Point | null): void;
 }
 
@@ -40,11 +42,15 @@ export function createLife(vrm: VRM, camera: Camera): Life {
   }
   lookTarget.position.set(0, 1.3, 3.6); // in front of the face until cursor data arrives
 
+  const doze = new Doze();
   let time = 0;
   let yaw = 0;
   let pitch = 0;
 
   return {
+    setDozing(on) {
+      doze.set(on);
+    },
     update(dt, cursorNdc) {
       time += dt;
 
@@ -59,7 +65,8 @@ export function createLife(vrm: VRM, camera: Camera): Life {
         spine.rotation.x = BREATH_AMPLITUDE_RAD * Math.sin((2 * Math.PI * time) / BREATH_PERIOD_S);
       }
 
-      vrm.expressionManager?.setValue('blink', blink.update(dt * 1000));
+      const dozeWeight = doze.update(dt);
+      vrm.expressionManager?.setValue('blink', Math.max(blink.update(dt * 1000), dozeWeight));
 
       // Head follows the cursor, smoothed, within limits; neutral when there is no data.
       let targetYaw = 0;
@@ -73,6 +80,9 @@ export function createLife(vrm: VRM, camera: Camera): Life {
         lookPoint.set(cursorNdc.x, cursorNdc.y, 0.5).unproject(camera);
         lookTarget.position.copy(lookPoint);
       }
+      // Dozing: the cursor matters less and the head drops (+x rotation tilts it down).
+      targetYaw *= 1 - dozeWeight;
+      targetPitch = targetPitch * (1 - dozeWeight) + MathUtils.degToRad(DOZE_HEAD_DEG) * dozeWeight;
       const k = 1 - Math.exp(-HEAD_SMOOTHING_PER_S * dt);
       yaw += (targetYaw - yaw) * k;
       pitch += (targetPitch - pitch) * k;
