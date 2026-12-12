@@ -1,3 +1,4 @@
+import type { Emotion } from '../../shared/types';
 import { SentenceSplitter } from './sentences';
 import { speakableText } from './speakable';
 
@@ -19,6 +20,9 @@ export class SpeechPipeline {
   private seq = 0;
 
   constructor(private readonly opts: SpeechPipelineOptions) {}
+
+  /** Speech has no emotion sounds; present so the pipeline fits `TurnAudio`. */
+  emotion(_e: Emotion): void {}
 
   push(delta: string): void {
     this.enqueue(this.splitter.push(delta));

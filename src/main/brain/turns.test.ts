@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { TurnRunner, type TurnRunnerDeps } from './turns';
 import { DIDNT_CATCH } from '../../shared/notices';
 import type { ConversationEvent, ReplyEvent } from '../../shared/types';
+import { SoundPicker } from '../sounds/sound-picker';
+import { SOUND_FOLDERS, type SoundClip, type SoundFolder, type SoundLibrary } from '../sounds/sound-library';
 
 const reply = (text: string): ConversationEvent[] => [
   { type: 'emotion', emotion: 'happy' },
@@ -9,7 +11,13 @@ const reply = (text: string): ConversationEvent[] => [
   { type: 'done', text }
 ];
 
-function setup(over: { events?: ConversationEvent[]; muted?: boolean; ttsReady?: boolean; tts?: TurnRunnerDeps['voice']['tts']; stt?: TurnRunnerDeps['voice']['stt']; gen?: () => AsyncGenerator<ConversationEvent> } = {}) {
+const clip = (name: string, mouth = true): SoundClip => ({ name, data: new Uint8Array([1]), mouth });
+function soundsPicker(files: Partial<Record<SoundFolder, SoundClip[]>>): SoundPicker {
+  const library: SoundLibrary = new Map(SOUND_FOLDERS.map((f) => [f, files[f] ?? []]));
+  return new SoundPicker(library, () => 0);
+}
+
+function setup(over: { sounds?: SoundPicker; events?: ConversationEvent[]; muted?: boolean; ttsReady?: boolean; tts?: TurnRunnerDeps['voice']['tts']; stt?: TurnRunnerDeps['voice']['stt']; gen?: () => AsyncGenerator<ConversationEvent> } = {}) {
   const out: ReplyEvent[] = [];
   const send = vi.fn((_t: string) => (over.gen ? over.gen() : (async function* () { for (const e of over.events ?? reply('Hello there. Nice day.')) yield e; })()));
   const cancel = vi.fn();
@@ -21,6 +29,7 @@ function setup(over: { events?: ConversationEvent[]; muted?: boolean; ttsReady?:
     voice: { ttsReady: over.ttsReady ?? true, tts, stt },
     isMuted: () => over.muted ?? false,
     emit: (e) => out.push(e),
+    sounds: over.sounds,
     log: (l) => logs.push(l)
   });
   return { runner, out, send, cancel, tts, stt, logs };
@@ -144,6 +153,42 @@ describe('TurnRunner', () => {
     expect(out[0]).toMatchObject({ type: 'error' });
     expect((out[0] as { message: string }).message).toBe('Something went wrong with my ears... (dead)');
     expect(last(out)).toMatchObject({ count: 0 });
+  });
+  it('sounds mode: sound right after the emotion, speech-end last, no tts', async () => {
+    const { runner, out, tts, logs } = setup({
+      sounds: soundsPicker({ annoyed: [clip('hmph.wav')] }),
+      events: [
+        { type: 'emotion', emotion: 'annoyed' },
+        { type: 'text', delta: 'Hmph.' },
+        { type: 'done', text: 'Hmph.' }
+      ]
+    });
+    runner.start({ text: 'hi' });
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(out.map((e) => e.type)).toEqual(['emotion', 'audio', 'text', 'done', 'speech-end']);
+    expect(out[1]).toMatchObject({ seq: 0, mouth: true });
+    expect(last(out)).toMatchObject({ count: 1 });
+    expect(tts).not.toHaveBeenCalled();
+    expect(logs).toContain('[sounds] annoyed: hmph.wav');
+  });
+  it("sounds mode: didn't-catch turn can hmph", async () => {
+    const { runner, out } = setup({
+      sounds: soundsPicker({ annoyed: [clip('hmph.wav')] }),
+      stt: async () => ({ text: '', language: 'en', ms: 1 })
+    });
+    runner.start({ audio: new Uint8Array([1]) });
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(out.map((e) => e.type)).toEqual(['emotion', 'audio', 'text', 'done', 'speech-end']);
+    expect(out[2]).toMatchObject({ type: 'text', delta: DIDNT_CATCH });
+  });
+  it('sounds mode: a purr is sent with mouth false', async () => {
+    const { runner, out } = setup({
+      sounds: soundsPicker({ happy: [clip('cat-purr.wav', false)] }),
+      events: reply('Hi.')
+    });
+    runner.start({ text: 'hi' });
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(out.find((e) => e.type === 'audio')).toMatchObject({ mouth: false });
   });
   it('interrupt during stt', async () => {
     let sig: AbortSignal | undefined;

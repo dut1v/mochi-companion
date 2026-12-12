@@ -1,5 +1,7 @@
 import { DIDNT_CATCH } from '../../shared/notices';
-import type { ConversationEvent, ReplyEvent, SpeechEvent, SttResult } from '../../shared/types';
+import type { ConversationEvent, Emotion, ReplyEvent, SpeechEvent, SttResult } from '../../shared/types';
+import { SoundCues } from '../sounds/sound-cues';
+import type { SoundPicker } from '../sounds/sound-picker';
 import { SpeechPipeline, type Synthesize } from '../voice/speech-pipeline';
 import { errorMessage } from './ollama';
 
@@ -13,7 +15,16 @@ export interface TurnVoice {
   stt(audio: Uint8Array, signal: AbortSignal): Promise<SttResult>;
 }
 
+/** What turns reply text (and emotion) into audio: TTS speech or pre-recorded sounds. */
+export interface TurnAudio {
+  emotion(e: Emotion): void;
+  push(delta: string): void;
+  end(): void;
+}
+
 export interface TurnRunnerDeps {
+  /** Present = 'sounds' mode: clips instead of synthesized speech. */
+  sounds?: SoundPicker;
   conversation: { send(text: string): AsyncIterable<ConversationEvent>; cancel(): void };
   voice: TurnVoice;
   isMuted(): boolean;
@@ -53,19 +64,30 @@ export class TurnRunner {
       if (!signal.aborted) deps.emit({ ...e, requestId: id });
     };
     let sequence = 0;
-    const pipeline = new SpeechPipeline({
-      synthesize: async (text, s) => {
-        const t0 = Date.now();
-        const wav = await deps.voice.tts(text, s);
-        deps.log?.(`[voice] tts #${sequence++} ${Date.now() - t0} ms: "${text}"`);
-        return wav;
-      },
-      canSpeak: () => deps.voice.ttsReady && !deps.isMuted(),
-      signal,
-      onAudio: (seq, wav) => emit({ type: 'audio', seq, wav }),
-      onEnd: (count) => emit({ type: 'speech-end', count }),
-      onError: (err) => deps.log?.(`[voice] tts failed: ${rawMessage(err)}`)
-    });
+    const pipeline: TurnAudio = deps.sounds
+      ? new SoundCues({
+          picker: deps.sounds,
+          canPlay: () => !deps.isMuted(),
+          signal,
+          onAudio: (seq, clip, cue) => {
+            emit({ type: 'audio', seq, wav: clip.data, mouth: clip.mouth });
+            deps.log?.(`[sounds] ${cue}: ${clip.name}`);
+          },
+          onEnd: (count) => emit({ type: 'speech-end', count })
+        })
+      : new SpeechPipeline({
+          synthesize: async (text, s) => {
+            const t0 = Date.now();
+            const wav = await deps.voice.tts(text, s);
+            deps.log?.(`[voice] tts #${sequence++} ${Date.now() - t0} ms: "${text}"`);
+            return wav;
+          },
+          canSpeak: () => deps.voice.ttsReady && !deps.isMuted(),
+          signal,
+          onAudio: (seq, wav) => emit({ type: 'audio', seq, wav }),
+          onEnd: (count) => emit({ type: 'speech-end', count }),
+          onError: (err) => deps.log?.(`[voice] tts failed: ${rawMessage(err)}`)
+        });
     let ended = false;
     const finish = (): void => {
       if (ended) return;
@@ -90,6 +112,7 @@ export class TurnRunner {
         }
         if (text.trim() === '') {
           emit({ type: 'emotion', emotion: 'annoyed' });
+          pipeline.emotion('annoyed');
           emit({ type: 'text', delta: DIDNT_CATCH });
           emit({ type: 'done', text: DIDNT_CATCH });
           pipeline.push(DIDNT_CATCH);
@@ -101,7 +124,8 @@ export class TurnRunner {
         for await (const e of deps.conversation.send(text)) {
           if (signal.aborted) return;
           emit(e);
-          if (e.type === 'text') pipeline.push(e.delta);
+          if (e.type === 'emotion') pipeline.emotion(e.emotion);
+          else if (e.type === 'text') pipeline.push(e.delta);
           else if (e.type === 'done' || e.type === 'error') finish();
         }
       } catch (err) {
