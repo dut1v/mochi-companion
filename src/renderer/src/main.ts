@@ -127,13 +127,18 @@ async function init(): Promise<void> {
   });
   window.neko.onNotice((n) => chat.notice(n));
   let dozing = false;
-  window.neko.onQuietInterrupt(() => chat.interrupt());
   window.neko.onDoze((on) => {
     dozing = on;
   });
+  let voiceInput: VoiceInput | null = null;
+  window.neko.onQuietInterrupt(() => {
+    voiceInput?.cancel();
+    chat.closeInput();
+    chat.interrupt();
+  });
   if (voice.enabled) {
     const badge = new ListenBadge(document.body);
-    const voiceInput = new VoiceInput({
+    const vi = new VoiceInput({
       recorder: new MicRecorder({ silenceMs: voice.silenceMs }),
       beforeListen: () => chat.interrupt(),
       submit: (rec) =>
@@ -144,7 +149,8 @@ async function init(): Promise<void> {
         chat.setListening(on);
       }
     });
-    window.neko.onVoiceHotkey(() => void voiceInput.toggle());
+    voiceInput = vi;
+    window.neko.onVoiceHotkey(() => void vi.toggle());
   }
   window.neko.rendererReady();
   window.addEventListener('dblclick', (e) => {

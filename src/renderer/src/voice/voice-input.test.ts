@@ -67,6 +67,24 @@ describe('VoiceInput', () => {
     expect(s.input.state).toBe('idle');
   });
 
+  it('cancel drops a recording without submit or notice', async () => {
+    const s = setup();
+    await s.input.toggle();
+    s.input.cancel();
+    expect(s.recorder.cancel).toHaveBeenCalled();
+    expect(s.deps.onListening).toHaveBeenLastCalledWith(false);
+    expect(s.input.state).toBe('idle');
+    expect(s.deps.submit).not.toHaveBeenCalled();
+    expect(s.deps.notice).not.toHaveBeenCalled();
+  });
+
+  it('cancel while idle does nothing', () => {
+    const s = setup();
+    s.input.cancel();
+    expect(s.recorder.cancel).not.toHaveBeenCalled();
+    expect(s.deps.onListening).not.toHaveBeenCalled();
+  });
+
   it('no-speech cancels quietly', async () => {
     const s = setup();
     await s.input.toggle();

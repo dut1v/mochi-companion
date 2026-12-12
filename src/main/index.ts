@@ -126,6 +126,7 @@ app.whenReady().then(() => {
           notices?.post(on ? NOTICE_SNOOZE_ON : NOTICE_SNOOZE_OFF);
         },
         setChattiness: (c: Chattiness) => {
+          if (c === (loop?.chattiness ?? settings.events.chattiness)) return;
           loop?.setChattiness(c);
           try {
             saveSetting(settingsPath, 'events', 'chattiness', c);
@@ -195,16 +196,16 @@ app.whenReady().then(() => {
   const picker = new LinePicker(loadEventLines(join(root, 'config', 'event-lines.json'), log));
   const speaker = new EventSpeaker({ runner, modelLoaded: () => isModelLoaded(settings.ollama), picker, log });
   // "retry later" (false) and errors are one log line each: no notice, no throw.
-  const background = (what: string, p: Promise<unknown>, okValue: unknown = true): void => {
-    p.then((r) => {
-      if (r !== okValue && r !== undefined) log(`[quiet] ${what}: not done, will retry later`);
+  const background = (what: string, p: Promise<boolean>): void => {
+    p.then((ok) => {
+      if (!ok) log(`[quiet] ${what} failed (helper unavailable?)`);
     }).catch((err: unknown) => log(`[quiet] ${what} failed: ${err instanceof Error ? err.message : String(err)}`));
   };
   const loadModels = (): void => {
     void warmUpModel(settings.ollama).then((r) => {
       if (!r.ok && !r.skipped) log(`[quiet] model warm-up failed: ${r.error}`);
     });
-    background('whisper load', helperClient.sttLoad());
+    if (settings.voice.enabled) background('whisper load', helperClient.sttLoad());
   };
   const quietMode = new QuietMode(
     {
@@ -221,7 +222,7 @@ app.whenReady().then(() => {
       },
       unloadModels: () => {
         background('model unload', unloadModel(settings.ollama));
-        background('whisper unload', helperClient.sttUnload());
+        if (settings.voice.enabled) background('whisper unload', helperClient.sttUnload());
       },
       loadModels,
       wake: loadModels,
@@ -231,6 +232,7 @@ app.whenReady().then(() => {
     { autoFullscreen: settings.quiet.autoFullscreen }
   );
   quiet = quietMode;
+  let dozing = false;
   const eventLoop = new EventLoop({
     probe,
     idleMs: () => powerMonitor.getSystemIdleTime() * 1000,
@@ -245,11 +247,23 @@ app.whenReady().then(() => {
     speaker,
     quiet: quietMode,
     runner,
-    setDozing: (on) => send(IPC.doze, on),
+    setDozing: (on) => {
+      dozing = on;
+      send(IPC.doze, on);
+    },
     log
   });
   loop = eventLoop;
-  eventLoop.start();
+  // Nothing may be spoken or sent before the renderer has subscribed: start on the first rendererReady
+  // (a reload sends it again: only the doze state is re-sent then).
+  let loopStarted = false;
+  ipcMain.on(IPC.rendererReady, (e) => {
+    if (e.sender !== win.webContents) return;
+    if (dozing) send(IPC.doze, true);
+    if (loopStarted) return;
+    loopStarted = true;
+    eventLoop.start();
+  });
   app.on('will-quit', () => eventLoop.stop());
   // Only her own window may say "I'm free" (the bubble hid and nothing is going on).
   ipcMain.on(IPC.overlayIdle, (e) => {
@@ -271,7 +285,7 @@ app.whenReady().then(() => {
         loop?.userActive();
         quiet?.hotkey(Date.now());
         const action = hotkeyAction(voice.status, voice.sttReady);
-        if (action === 'listen') win.webContents.send(IPC.voiceHotkey);
+        if (action === 'listen') send(IPC.voiceHotkey);
         else if (action === 'waking') noticeChannel.post(NOTICE_EARS_WAKING);
         else if (action === 'no-ears') noticeChannel.post(NOTICE_NO_EARS);
       });
@@ -336,7 +350,8 @@ app.whenReady().then(() => {
         }
         // Started exactly once, after ready settled: a second start() while a ping is in flight would double the chain.
         health.start(h);
-    });
+      })
+      .catch((err: unknown) => log(`[voice] helper startup handling failed: ${err instanceof Error ? err.message : String(err)}`));
   }
 
   if (process.env['ELECTRON_RENDERER_URL']) {

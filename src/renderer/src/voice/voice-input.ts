@@ -45,6 +45,14 @@ export class VoiceInput {
     return this.begin();
   }
 
+  /** Drops an unfinished recording without submitting it or showing a notice (quiet mode hides her). */
+  cancel(): void {
+    if (this.current !== 'listening' && this.current !== 'starting') return;
+    this.deps.recorder.cancel();
+    this.deps.onListening(false);
+    this.current = 'idle';
+  }
+
   private async begin(): Promise<void> {
     this.current = 'starting';
     try {

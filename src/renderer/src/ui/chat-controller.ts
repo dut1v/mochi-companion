@@ -34,6 +34,8 @@ export interface Chat {
   readonly bubbleVisible: boolean;
   /** The microphone is listening (counts as busy: main's event lines are not shown). */
   setListening(on: boolean): void;
+  /** Closes the text input without sending (quiet mode hides her). */
+  closeInput(): void;
   /** Cuts the voice and the current reply short (the user spoke over her). */
   interrupt(): void;
   /** Starts a turn: `start` sends it and returns the turn id. `measureFrom` (performance.now) logs time to first sound. */
@@ -241,6 +243,9 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
       input.open();
     },
     submit,
+    closeInput() {
+      input.close();
+    },
     get bubbleVisible() {
       return bubble.visible;
     },
