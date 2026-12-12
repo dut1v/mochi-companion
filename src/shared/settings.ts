@@ -21,11 +21,59 @@ export const DEFAULT_SETTINGS: Settings = {
     hotkey: '`',
     whisperModel: 'medium',
     silenceMs: 1000
-  }
+  },
+  events: {
+    enabled: true,
+    chattiness: 'normal',
+    ignoreApps: ['KeePass.exe', 'KeePassXC.exe', '1Password.exe', 'Bitwarden.exe', 'Dashlane.exe', 'LastPass.exe', 'NordPass.exe', 'Enpass.exe', 'RoboForm.exe'],
+    ignoreTitleWords: ['InPrivate', 'Incognito', 'Private Browsing', 'Приватный просмотр', 'Инкогнито', 'KeePass', 'Bitwarden', '1Password', 'LastPass'],
+    longSessionHours: 2
+  },
+  quiet: { autoFullscreen: true, games: [] }
 };
 
 function defaults(): Settings {
-  return { ...DEFAULT_SETTINGS, ollama: { ...DEFAULT_SETTINGS.ollama }, voice: { ...DEFAULT_SETTINGS.voice } };
+  const d = DEFAULT_SETTINGS;
+  return {
+    ...d,
+    ollama: { ...d.ollama },
+    voice: { ...d.voice },
+    events: { ...d.events, ignoreApps: [...d.events.ignoreApps], ignoreTitleWords: [...d.events.ignoreTitleWords] },
+    quiet: { ...d.quiet, games: [...d.quiet.games] }
+  };
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** A section must be a plain object; anything else is replaced by {} with a warning. */
+function section(parsed: Record<string, unknown>, name: string): Record<string, unknown> {
+  const v = parsed[name];
+  if (v === undefined) return {};
+  if (isObject(v)) return v;
+  console.warn(`[settings] ${name} is not an object, using defaults`);
+  return {};
+}
+
+function bool(sec: Record<string, unknown>, name: string, key: string, fallback: boolean): boolean {
+  const v = sec[key];
+  if (v === undefined) return fallback;
+  if (typeof v === 'boolean') return v;
+  console.warn(`[settings] ${name}.${key} must be true or false, using ${fallback}`);
+  return fallback;
+}
+
+function strings(sec: Record<string, unknown>, name: string, key: string, fallback: string[]): string[] {
+  const v = sec[key];
+  if (v === undefined) return [...fallback];
+  if (!Array.isArray(v)) {
+    console.warn(`[settings] ${name}.${key} must be a list of strings, using defaults`);
+    return [...fallback];
+  }
+  const out = v.filter((x): x is string => typeof x === 'string');
+  if (out.length !== v.length) console.warn(`[settings] ${name}.${key}: non-string entries dropped`);
+  return out;
 }
 
 export function loadSettings(filePath: string): Settings {
@@ -36,18 +84,52 @@ export function loadSettings(filePath: string): Settings {
     return defaults();
   }
   try {
-    const parsed = JSON.parse(raw.replace(/^\uFEFF/, '')) as Partial<Settings>;
+    const parsed = JSON.parse(raw.replace(/^﻿/, '')) as unknown;
+    if (!isObject(parsed)) {
+      console.warn(`[settings] ${filePath} is not a JSON object, using defaults`);
+      return defaults();
+    }
     const base = defaults();
-    const voice = { ...base.voice, ...(parsed.voice ?? {}) };
+    const voice = { ...base.voice, ...section(parsed, 'voice') } as Settings['voice'];
     if (voice.mode !== 'silent' && voice.mode !== 'sounds' && voice.mode !== 'speech') {
       console.warn(`[settings] unknown voice.mode ${JSON.stringify(voice.mode)}, using 'silent'`);
       voice.mode = 'silent';
     }
+
+    const ev = section(parsed, 'events');
+    let chattiness = base.events.chattiness;
+    if (ev['chattiness'] !== undefined) {
+      const c = ev['chattiness'];
+      if (c === 'quiet' || c === 'normal' || c === 'chatty') chattiness = c;
+      else console.warn(`[settings] unknown events.chattiness ${JSON.stringify(c)}, using 'normal'`);
+    }
+    let longSessionHours = base.events.longSessionHours;
+    if (ev['longSessionHours'] !== undefined) {
+      const h = ev['longSessionHours'];
+      if (typeof h === 'number' && Number.isFinite(h) && h >= 0.5 && h <= 12) longSessionHours = h;
+      else console.warn(`[settings] events.longSessionHours must be 0.5..12, using ${longSessionHours}`);
+    }
+    const events = {
+      enabled: bool(ev, 'events', 'enabled', base.events.enabled),
+      chattiness,
+      ignoreApps: strings(ev, 'events', 'ignoreApps', base.events.ignoreApps),
+      ignoreTitleWords: strings(ev, 'events', 'ignoreTitleWords', base.events.ignoreTitleWords),
+      longSessionHours
+    };
+
+    const q = section(parsed, 'quiet');
+    const quiet = {
+      autoFullscreen: bool(q, 'quiet', 'autoFullscreen', base.quiet.autoFullscreen),
+      games: strings(q, 'quiet', 'games', base.quiet.games)
+    };
+
     return {
       ...base,
-      ...parsed,
-      ollama: { ...base.ollama, ...(parsed.ollama ?? {}) },
-      voice
+      ...(parsed as Partial<Settings>),
+      ollama: { ...base.ollama, ...section(parsed, 'ollama') },
+      voice,
+      events,
+      quiet
     };
   } catch (err) {
     console.warn(`[settings] invalid JSON in ${filePath}, using defaults:`, err);

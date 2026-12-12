@@ -57,6 +57,44 @@ describe('settings', () => {
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
+  const load = (json: string) => {
+    writeFileSync(join(tmp, 'e.json'), json);
+    return loadSettings(join(tmp, 'e.json'));
+  };
+  it('events and quiet sections have defaults', () => {
+    expect(DEFAULT_SETTINGS.events.chattiness).toBe('normal');
+    expect(DEFAULT_SETTINGS.events.ignoreApps).toContain('KeePassXC.exe');
+    expect(DEFAULT_SETTINGS.events.ignoreTitleWords).toContain('InPrivate');
+    expect(DEFAULT_SETTINGS.quiet).toEqual({ autoFullscreen: true, games: [] });
+  });
+  it('partial sections merge with defaults', () => {
+    const s = load('{"events":{"chattiness":"chatty"},"quiet":{"games":["eldenring.exe"]}}');
+    expect(s.events.chattiness).toBe('chatty');
+    expect(s.events.enabled).toBe(true);
+    expect(s.quiet).toEqual({ autoFullscreen: true, games: ['eldenring.exe'] });
+  });
+  it('bad values fall back with a warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = load(
+      '{"events":{"chattiness":"loud","ignoreApps":"KeePass.exe","longSessionHours":100},"quiet":{"autoFullscreen":"yes","games":[1,"a.exe"]}}'
+    );
+    expect(s.events.chattiness).toBe('normal');
+    expect(s.events.ignoreApps).toEqual(DEFAULT_SETTINGS.events.ignoreApps);
+    expect(s.events.longSessionHours).toBe(2);
+    expect(s.quiet.autoFullscreen).toBe(true);
+    expect(s.quiet.games).toEqual(['a.exe']);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+  it('a section that is not an object is replaced by defaults', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = load('{"voice":"x","events":[],"ollama":null}');
+    expect(s.voice.mode).toBe('silent');
+    expect(s.events).toEqual(DEFAULT_SETTINGS.events);
+    expect(s.ollama.host).toBe('http://127.0.0.1:11434');
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
   it('resolves relative paths from the root and keeps absolute ones', () => {
     expect(resolveFromRoot('C:\\root', 'resources\\a.vrm')).toBe('C:\\root\\resources\\a.vrm');
     expect(resolveFromRoot('C:\\root', 'D:\\models\\b.vrm')).toBe('D:\\models\\b.vrm');

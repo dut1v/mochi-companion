@@ -1,6 +1,6 @@
 import { app, globalShortcut, ipcMain, session } from 'electron';
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { IPC } from '../shared/ipc';
 import { loadSettings } from '../shared/settings';
@@ -19,7 +19,8 @@ import { hotkeyAction, registerVoiceHotkey } from './voice/hotkey';
 import { loadSoundLibrary, SOUND_FOLDERS } from './sounds/sound-library';
 import { SoundPicker } from './sounds/sound-picker';
 import { isAllowedPermission } from './permissions';
-import { HotkeyCapture, chooseStartupHotkey, withHotkey } from './voice/hotkey-capture';
+import { HotkeyCapture, chooseStartupHotkey } from './voice/hotkey-capture';
+import { saveSetting } from './settings-file';
 import { NOTICE_EARS_WAKING, NOTICE_NO_EARS } from '../shared/notices';
 
 function loadCharacter(path: string): CharacterSheet {
@@ -151,17 +152,7 @@ app.whenReady().then(() => {
         register,
         unregister: (acc) => globalShortcut.unregister(acc),
         save: (acc) => {
-          let raw: string | null = null;
-          try {
-            raw = readFileSync(settingsPath, 'utf8');
-          } catch (err) {
-            if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-          }
-          const text = withHotkey(raw, acc);
-          if (text === null) {
-            throw new Error('config/settings.json is not a JSON object, hotkey not saved');
-          }
-          writeFileSync(settingsPath, text, 'utf8');
+          saveSetting(settingsPath, 'voice', 'hotkey', acc);
           settings.voice.hotkey = acc;
         },
         notify: (n) => notices.post(n),

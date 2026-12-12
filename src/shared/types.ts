@@ -45,11 +45,25 @@ export interface VoiceSettings {
   whisperModel: string;
   silenceMs: number;
 }
+export type Chattiness = 'quiet' | 'normal' | 'chatty';
+export interface EventsSettings {
+  enabled: boolean;
+  chattiness: Chattiness;
+  ignoreApps: string[];
+  ignoreTitleWords: string[];
+  longSessionHours: number;
+}
+export interface QuietSettings {
+  autoFullscreen: boolean;
+  games: string[];
+}
 export interface Settings {
   vrmPath: string;
   userName: string;
   ollama: OllamaSettings;
   voice: VoiceSettings;
+  events: EventsSettings;
+  quiet: QuietSettings;
 }
 
 export interface SttResult {

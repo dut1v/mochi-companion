@@ -9,6 +9,7 @@ import {
   noticeHotkeyTaken
 } from '../../shared/notices';
 import type { Notice } from '../../shared/types';
+import { withSetting } from '../settings-file';
 
 export const FALLBACK_HOTKEY = 'Control+Alt+N';
 export const CAPTURE_TIMEOUT_MS = 15000;
@@ -99,23 +100,7 @@ export function inputToKey(input: KeyInput): CapturedKey {
  * is not something we can safely rewrite (the caller must then leave it alone).
  */
 export function withHotkey(raw: string | null, hotkey: string): string | null {
-  let obj: Record<string, unknown>;
-  if (raw === null) {
-    obj = {};
-  } else {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
-    } catch {
-      return null;
-    }
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
-    obj = parsed as Record<string, unknown>;
-  }
-  const voice = obj['voice'];
-  if (voice !== undefined && (typeof voice !== 'object' || voice === null || Array.isArray(voice))) return null;
-  obj['voice'] = { ...(voice as Record<string, unknown> | undefined), hotkey };
-  return JSON.stringify(obj, null, 2) + '\n';
+  return withSetting(raw, 'voice', 'hotkey', hotkey);
 }
 
 export function chooseStartupHotkey(

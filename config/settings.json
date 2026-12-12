@@ -17,5 +17,16 @@
     "hotkey": "`",
     "whisperModel": "medium",
     "silenceMs": 1000
+  },
+  "events": {
+    "enabled": true,
+    "chattiness": "normal",
+    "ignoreApps": ["KeePass.exe", "KeePassXC.exe", "1Password.exe", "Bitwarden.exe", "Dashlane.exe", "LastPass.exe", "NordPass.exe", "Enpass.exe", "RoboForm.exe"],
+    "ignoreTitleWords": ["InPrivate", "Incognito", "Private Browsing", "Приватный просмотр", "Инкогнито", "KeePass", "Bitwarden", "1Password", "LastPass"],
+    "longSessionHours": 2
+  },
+  "quiet": {
+    "autoFullscreen": true,
+    "games": []
   }
 }
