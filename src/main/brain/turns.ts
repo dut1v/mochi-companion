@@ -1,5 +1,13 @@
-import { DIDNT_CATCH } from '../../shared/notices';
-import type { ConversationEvent, Emotion, ReplyEvent, SpeechEvent, SttResult } from '../../shared/types';
+import { DIDNT_CATCH, SLOW_BRAIN } from '../../shared/notices';
+import type {
+  CannedLine,
+  ConversationEvent,
+  Emotion,
+  ReplyEvent,
+  SpeechEvent,
+  SttResult,
+  TurnStartEvent
+} from '../../shared/types';
 import { SoundCues } from '../sounds/sound-cues';
 import type { SoundPicker } from '../sounds/sound-picker';
 import { SpeechPipeline, type Synthesize } from '../voice/speech-pipeline';
@@ -22,20 +30,48 @@ export interface TurnAudio {
   end(): void;
 }
 
+/** How long the model may stay silent before its turn is given up. */
+export const FIRST_REPLY_TIMEOUT_MS = 90_000;
+
+/** Mochi reacts to something on the PC: a note for the model, or a ready-made line that skips it. */
+export type EventTurnInput = { note: string; line?: CannedLine };
+
+type RunInput = TurnInput | { event: EventTurnInput };
+
 export interface TurnRunnerDeps {
   /** Present = 'sounds' mode: clips instead of synthesized speech. */
   sounds?: SoundPicker;
-  conversation: { send(text: string): AsyncIterable<ConversationEvent>; cancel(): void };
+  conversation: {
+    send(text: string): AsyncIterable<ConversationEvent>;
+    react(note: string): AsyncIterable<ConversationEvent>;
+    remember(note: string, line: CannedLine): void;
+    cancel(): void;
+  };
   voice: TurnVoice;
   isMuted(): boolean;
   emit(e: ReplyEvent): void;
   log?(line: string): void;
+  /** Defaults to Date.now. */
+  now?(): number;
+  /** Starts a timer and returns its canceller. Defaults to setTimeout/clearTimeout. */
+  setTimer?(ms: number, cb: () => void): () => void;
 }
 
-/** Runs one reply turn at a time (text or voice) and streams ordered events: reply, audio, then speech-end last. */
+const defaultSetTimer = (ms: number, cb: () => void): (() => void) => {
+  const t = setTimeout(cb, ms);
+  return () => clearTimeout(t);
+};
+
+const TIMED_OUT = Symbol('timed out');
+
+/** Runs one reply turn at a time (text, voice or Mochi's own reaction) and streams ordered events: reply, audio, then speech-end last. */
 export class TurnRunner {
   private id = 0;
   private controller: AbortController | null = null;
+  /** True from start()/startEvent() until the turn's run ends (or interrupt()). */
+  busy = false;
+  /** When the last user turn started; -Infinity before the first. */
+  lastUserTurnAt = -Infinity;
 
   constructor(private readonly deps: TurnRunnerDeps) {}
 
@@ -43,24 +79,47 @@ export class TurnRunner {
     const blank = 'text' in input ? input.text.trim() === '' : input.audio.length === 0;
     if (blank) return 0;
     this.controller?.abort();
-    const controller = new AbortController();
-    this.controller = controller;
-    const id = ++this.id;
-    void this.run(id, controller.signal, input).catch((err) => {
-      this.deps.log?.(`[turn] failed: ${rawMessage(err)}`);
-    });
-    return id;
+    // Stops the old Ollama stream (a voice turn would otherwise leave it writing a reply nobody sees).
+    this.deps.conversation.cancel();
+    this.lastUserTurnAt = (this.deps.now ?? Date.now)();
+    return this.launch(input);
+  }
+
+  /** Mochi's own reaction. Never interrupts a running turn: returns 0 when busy. */
+  startEvent(input: EventTurnInput): number {
+    if (this.busy) return 0;
+    return this.launch({ event: input });
   }
 
   interrupt(): void {
     this.controller?.abort();
     this.controller = null;
+    this.busy = false;
     this.deps.conversation.cancel();
   }
 
-  private async run(id: number, signal: AbortSignal, input: TurnInput): Promise<void> {
+  private launch(input: RunInput): number {
+    const controller = new AbortController();
+    this.controller = controller;
+    this.busy = true;
+    const id = ++this.id;
+    void this.run(id, controller.signal, input)
+      .catch((err) => {
+        this.deps.log?.(`[turn] failed: ${rawMessage(err)}`);
+      })
+      .finally(() => {
+        if (this.controller === controller) {
+          this.controller = null;
+          this.busy = false;
+        }
+      });
+    return id;
+  }
+
+  private async run(id: number, signal: AbortSignal, input: RunInput): Promise<void> {
     const { deps } = this;
-    const emit = (e: ConversationEvent | SpeechEvent): void => {
+    const isEvent = 'event' in input;
+    const emit = (e: ConversationEvent | SpeechEvent | TurnStartEvent): void => {
       if (!signal.aborted) deps.emit({ ...e, requestId: id });
     };
     let sequence = 0;
@@ -95,9 +154,36 @@ export class TurnRunner {
       pipeline.end();
     };
 
+    // An event turn never shows an error: it logs it and closes with an empty reply.
+    const fail = (message: string, userMessage: string): void => {
+      if (isEvent) {
+        deps.log?.(`[turn] event line failed: ${message}`);
+        emit({ type: 'done', text: '' });
+      } else {
+        deps.log?.(`[turn] error: ${message}`);
+        emit({ type: 'error', message: userMessage });
+      }
+      finish();
+    };
+
     try {
+      if (isEvent) {
+        emit({ type: 'start' });
+        const { note, line } = input.event;
+        if (line) {
+          deps.conversation.remember(note, line);
+          emit({ type: 'emotion', emotion: line.emotion });
+          pipeline.emotion(line.emotion);
+          emit({ type: 'text', delta: line.text });
+          pipeline.push(line.text);
+          emit({ type: 'done', text: line.text });
+          return;
+        }
+      }
       let text: string;
-      if ('text' in input) {
+      if ('event' in input) {
+        text = input.event.note;
+      } else if ('text' in input) {
         text = input.text;
       } else {
         try {
@@ -120,18 +206,44 @@ export class TurnRunner {
         }
       }
 
+      // The first-reply timer starts with the call and is cleared on the first event.
+      let timedOut: () => void = () => {};
+      const timeout = new Promise<typeof TIMED_OUT>((resolve) => (timedOut = () => resolve(TIMED_OUT)));
+      const clearTimer = (deps.setTimer ?? defaultSetTimer)(FIRST_REPLY_TIMEOUT_MS, () => timedOut());
+      const stream = isEvent ? deps.conversation.react(text) : deps.conversation.send(text);
+      const iterator = stream[Symbol.asyncIterator]();
+      let first = true;
       try {
-        for await (const e of deps.conversation.send(text)) {
+        for (;;) {
+          const next = await (first ? Promise.race([iterator.next(), timeout]) : iterator.next());
+          if (first) {
+            first = false;
+            clearTimer();
+          }
+          if (next === TIMED_OUT) {
+            if (signal.aborted) return;
+            deps.conversation.cancel();
+            void iterator.return?.(undefined)?.catch(() => {});
+            fail('the model did not answer in time', SLOW_BRAIN);
+            return;
+          }
+          if (next.done) break;
+          const e = next.value;
           if (signal.aborted) return;
+          if (e.type === 'error') {
+            fail(e.message, e.message);
+            return;
+          }
           emit(e);
-          if (e.type === 'error') deps.log?.(`[turn] error: ${e.message}`);
           if (e.type === 'emotion') pipeline.emotion(e.emotion);
           else if (e.type === 'text') pipeline.push(e.delta);
-          else if (e.type === 'done' || e.type === 'error') finish();
+          else if (e.type === 'done') finish();
         }
       } catch (err) {
-        deps.log?.(`[turn] error: ${rawMessage(err)}`);
-        emit({ type: 'error', message: errorMessage(err) });
+        if (signal.aborted) return;
+        fail(rawMessage(err), errorMessage(err));
+      } finally {
+        clearTimer();
       }
     } finally {
       // Every non-aborted turn ends its speech exactly once, after its terminal reply event.

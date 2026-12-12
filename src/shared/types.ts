@@ -24,7 +24,14 @@ export type ConversationEvent =
   | { type: 'done'; text: string }
   | { type: 'error'; message: string };
 export type SpeechEvent = { type: 'audio'; seq: number; wav: Uint8Array; mouth?: boolean } | { type: 'speech-end'; count: number };
-export type ReplyEvent = (ConversationEvent | SpeechEvent) & { requestId: number };
+/** First event of a turn that Mochi starts herself (a reaction to something on the PC). */
+export type TurnStartEvent = { type: 'start' };
+export type ReplyEvent = (ConversationEvent | SpeechEvent | TurnStartEvent) & { requestId: number };
+/** A ready-made reply line (used instead of asking the model). */
+export interface CannedLine {
+  emotion: Emotion;
+  text: string;
+}
 
 export interface OllamaSettings {
   host: string;

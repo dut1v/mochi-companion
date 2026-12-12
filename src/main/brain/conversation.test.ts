@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { Conversation } from './conversation';
+import { Conversation, eventMessage } from './conversation';
 import { BrainError } from './ollama';
 import type { ChatFn, ChatMessage, ConversationEvent } from '../../shared/types';
 
@@ -117,6 +117,47 @@ describe('Conversation', () => {
     };
     const [e] = await collect(new Conversation({ chat, systemPrompt: () => 'S' }).send('hi'));
     expect(e).toEqual({ type: 'error', message: expect.stringContaining("isn't downloaded") });
+  });
+});
+
+describe('Conversation event turns', () => {
+  it('react sends the event as a marked user message and keeps it in history', async () => {
+    let seen: ChatMessage[] = [];
+    const chat: ChatFn = async function* (m) {
+      seen = m;
+      yield '[annoyed] Steam again?';
+    };
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS' });
+    const events = await collect(c.react('The user just opened steam.'));
+    expect(seen.at(-1)).toEqual({ role: 'user', content: eventMessage('The user just opened steam.') });
+    expect(events.at(-1)).toEqual({ type: 'done', text: 'Steam again?' });
+    expect(c.history).toEqual([
+      { role: 'user', content: eventMessage('The user just opened steam.') },
+      { role: 'assistant', content: '[annoyed] Steam again?' },
+    ]);
+  });
+  it('eventMessage wraps the note', () =>
+    expect(eventMessage('n')).toBe(
+      '[Something happened on the PC; the user did not say this] n React in character in one short sentence.',
+    ));
+  it('a failed react removes its event message', async () => {
+    const chat: ChatFn = async function* () {
+      throw new Error('boom');
+    };
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS' });
+    const events = await collect(c.react('note'));
+    expect(events).toEqual([{ type: 'error', message: expect.any(String) }]);
+    expect(c.history).toEqual([]);
+  });
+  it('remember stores a canned line without calling the model', () => {
+    const chat = vi.fn(chatOf(['[neutral] never']));
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS' });
+    c.remember('note', { emotion: 'annoyed', text: 'Hmph.' });
+    expect(c.history).toEqual([
+      { role: 'user', content: eventMessage('note') },
+      { role: 'assistant', content: '[annoyed] Hmph.' },
+    ]);
+    expect(chat).not.toHaveBeenCalled();
   });
 });
 

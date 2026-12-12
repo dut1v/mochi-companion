@@ -40,3 +40,4 @@ export function noticeHotkeyFallback(wanted: string, used: string): Notice {
   };
 }
 export const DIDNT_CATCH = "Huh? I didn't catch that. Speak up, dummy.";
+export const SLOW_BRAIN = "My head is stuck... Is Ollama okay?";

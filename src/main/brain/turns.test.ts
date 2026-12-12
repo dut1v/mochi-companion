@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { TurnRunner, type TurnRunnerDeps } from './turns';
-import { DIDNT_CATCH } from '../../shared/notices';
+import { FIRST_REPLY_TIMEOUT_MS, TurnRunner, type TurnRunnerDeps } from './turns';
+import { DIDNT_CATCH, SLOW_BRAIN } from '../../shared/notices';
 import type { ConversationEvent, ReplyEvent } from '../../shared/types';
 import { SoundPicker } from '../sounds/sound-picker';
 import { SOUND_FOLDERS, type SoundClip, type SoundFolder, type SoundLibrary } from '../sounds/sound-library';
@@ -17,23 +17,36 @@ function soundsPicker(files: Partial<Record<SoundFolder, SoundClip[]>>): SoundPi
   return new SoundPicker(library, () => 0);
 }
 
-function setup(over: { sounds?: SoundPicker; events?: ConversationEvent[]; muted?: boolean; ttsReady?: boolean; tts?: TurnRunnerDeps['voice']['tts']; stt?: TurnRunnerDeps['voice']['stt']; gen?: () => AsyncGenerator<ConversationEvent> } = {}) {
+function setup(over: { sounds?: SoundPicker; events?: ConversationEvent[]; muted?: boolean; ttsReady?: boolean; tts?: TurnRunnerDeps['voice']['tts']; stt?: TurnRunnerDeps['voice']['stt']; gen?: () => AsyncGenerator<ConversationEvent>; reactGen?: () => AsyncGenerator<ConversationEvent>; now?: () => number } = {}) {
   const out: ReplyEvent[] = [];
   const send = vi.fn((_t: string) => (over.gen ? over.gen() : (async function* () { for (const e of over.events ?? reply('Hello there. Nice day.')) yield e; })()));
+  const react = vi.fn((_n: string) => (over.reactGen ? over.reactGen() : (async function* () { for (const e of over.events ?? reply('Hello there. Nice day.')) yield e; })()));
+  const remember = vi.fn();
   const cancel = vi.fn();
+  const timers: { ms: number; cb: () => void; cancelled: boolean }[] = [];
+  const setTimer = (ms: number, cb: () => void) => {
+    const t = { ms, cb, cancelled: false };
+    timers.push(t);
+    return () => { t.cancelled = true; };
+  };
   const tts = over.tts ?? vi.fn(async (_t: string, _s: AbortSignal) => new Uint8Array([1]));
   const stt = over.stt ?? vi.fn(async () => ({ text: 'x', language: 'en', ms: 1 }));
   const logs: string[] = [];
   const runner = new TurnRunner({
-    conversation: { send, cancel },
+    conversation: { send, react, remember, cancel },
     voice: { ttsReady: over.ttsReady ?? true, tts, stt },
     isMuted: () => over.muted ?? false,
     emit: (e) => out.push(e),
     sounds: over.sounds,
-    log: (l) => logs.push(l)
+    log: (l) => logs.push(l),
+    now: over.now,
+    setTimer
   });
-  return { runner, out, send, cancel, tts, stt, logs };
+  return { runner, out, send, react, remember, cancel, tts, stt, logs, timers };
 }
+const hang = async function* (): AsyncGenerator<ConversationEvent> {
+  await new Promise<never>(() => {});
+};
 const last = <T>(a: T[]) => a[a.length - 1];
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
@@ -190,6 +203,153 @@ describe('TurnRunner', () => {
     runner.start({ text: 'hi' });
     await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
     expect(out.find((e) => e.type === 'audio')).toMatchObject({ mouth: false });
+  });
+  it('an event turn starts with a start event', async () => {
+    const { runner, out, react } = setup();
+    const id = runner.startEvent({ note: 'n' });
+    expect(id).toBe(1);
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(react).toHaveBeenCalledWith('n');
+    expect(out[0]).toMatchObject({ type: 'start' });
+    expect(out.map((e) => e.type).slice(0, 4)).toEqual(['start', 'emotion', 'text', 'done']);
+    expect(last(out)).toMatchObject({ type: 'speech-end', count: 2 });
+    expect(out.every((e) => e.requestId === id)).toBe(true);
+  });
+  it('a canned event line skips the model', async () => {
+    const { runner, out, react, send, remember } = setup();
+    const line = { emotion: 'happy' as const, text: 'Hi.' };
+    runner.startEvent({ note: 'n', line });
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(react).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(remember).toHaveBeenCalledWith('n', line);
+    const types = out.filter((e) => e.type !== 'audio').map((e) => e.type);
+    expect(types).toEqual(['start', 'emotion', 'text', 'done', 'speech-end']);
+    expect(out[1]).toMatchObject({ type: 'emotion', emotion: 'happy' });
+    expect(out[2]).toMatchObject({ type: 'text', delta: 'Hi.' });
+    expect(out.find((e) => e.type === 'done')).toMatchObject({ text: 'Hi.' });
+  });
+  it('an event turn never interrupts a running turn', async () => {
+    const { runner, out, react } = setup({ gen: hang });
+    expect(runner.start({ text: 'a' })).toBe(1);
+    expect(runner.busy).toBe(true);
+    expect(runner.startEvent({ note: 'n' })).toBe(0);
+    await settle();
+    expect(react).not.toHaveBeenCalled();
+    expect(out).toEqual([]);
+  });
+  it('a user turn aborts an event turn and cancels the conversation first', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const order: string[] = [];
+    const { runner, out, send, cancel } = setup({
+      reactGen: async function* () {
+        await gate;
+        yield* reply('Late event.');
+      }
+    });
+    cancel.mockImplementation(() => order.push('cancel'));
+    send.mockImplementation((t: string) => {
+      order.push(`send ${t}`);
+      return (async function* () { yield* reply('Fresh.'); })();
+    });
+    expect(runner.startEvent({ note: 'n' })).toBe(1);
+    expect(runner.start({ text: 'hi' })).toBe(2);
+    release();
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    await settle();
+    expect(order.slice(0, 2)).toEqual(['cancel', 'send hi']);
+    expect(out.filter((e) => e.requestId === 1).map((e) => e.type)).toEqual(['start']);
+  });
+  it('a voice turn cancels the previous stream before speech recognition', async () => {
+    const order: string[] = [];
+    const { runner, cancel, stt } = setup({
+      stt: vi.fn(async () => {
+        order.push('stt');
+        return { text: 'x', language: 'en', ms: 1 };
+      }),
+      gen: hang
+    });
+    cancel.mockImplementation(() => order.push('cancel'));
+    runner.start({ text: 'a' });
+    order.length = 0;
+    runner.start({ audio: new Uint8Array([1]) });
+    await vi.waitFor(() => expect(stt).toHaveBeenCalled());
+    expect(order).toEqual(['cancel', 'stt']);
+  });
+  it('busy and lastUserTurnAt', async () => {
+    const { runner, out } = setup({ now: () => 1234 });
+    expect(runner.busy).toBe(false);
+    expect(runner.lastUserTurnAt).toBe(-Infinity);
+    runner.start({ text: 'hi' });
+    expect(runner.lastUserTurnAt).toBe(1234);
+    expect(runner.busy).toBe(true);
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    await vi.waitFor(() => expect(runner.busy).toBe(false));
+    const before = runner.lastUserTurnAt;
+    const t = setup({ now: () => 99 });
+    t.runner.startEvent({ note: 'n' });
+    expect(t.runner.lastUserTurnAt).toBe(-Infinity);
+    expect(before).toBe(1234);
+  });
+  it('interrupt frees busy', () => {
+    const { runner } = setup({ gen: hang });
+    runner.start({ text: 'a' });
+    runner.interrupt();
+    expect(runner.busy).toBe(false);
+  });
+  it('an event turn error is logged, not shown', async () => {
+    const { runner, out, logs } = setup({ events: [{ type: 'error', message: 'bad' }] });
+    runner.startEvent({ note: 'n' });
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(out.map((e) => e.type)).toEqual(['start', 'done', 'speech-end']);
+    expect(out[1]).toMatchObject({ type: 'done', text: '' });
+    expect(logs).toContain('[turn] event line failed: bad');
+  });
+  it('an event turn exception is logged, not shown', async () => {
+    const { runner, out, logs } = setup({
+      reactGen: async function* () {
+        throw new Error('kaput');
+      }
+    });
+    runner.startEvent({ note: 'n' });
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(out.map((e) => e.type)).toEqual(['start', 'done', 'speech-end']);
+    expect(logs).toContain('[turn] event line failed: kaput');
+  });
+  it('a silent model times out', async () => {
+    const { runner, out, cancel, timers } = setup({ gen: hang });
+    runner.start({ text: 'hi' });
+    await vi.waitFor(() => expect(timers.length).toBe(1));
+    expect(timers[0].ms).toBe(FIRST_REPLY_TIMEOUT_MS);
+    timers[0].cb();
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(cancel).toHaveBeenCalled();
+    expect(out.map((e) => e.type)).toEqual(['error', 'speech-end']);
+    expect(out[0]).toMatchObject({ type: 'error', message: SLOW_BRAIN });
+    expect(runner.busy).toBe(false);
+  });
+  it('a silent model on an event turn times out quietly', async () => {
+    const { runner, out, cancel, timers, logs } = setup({ reactGen: hang });
+    runner.startEvent({ note: 'n' });
+    await vi.waitFor(() => expect(timers.length).toBe(1));
+    timers[0].cb();
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(cancel).toHaveBeenCalled();
+    expect(out.map((e) => e.type)).toEqual(['start', 'done', 'speech-end']);
+    expect(logs.some((l) => l.startsWith('[turn] event line failed:'))).toBe(true);
+  });
+  it('the first event clears the timeout timer', async () => {
+    const { runner, out, cancel, timers } = setup();
+    runner.start({ text: 'hi' });
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(timers.length).toBe(1);
+    expect(timers[0].cancelled).toBe(true);
+    cancel.mockClear();
+    timers[0].cb();
+    await settle();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(out.some((e) => e.type === 'error')).toBe(false);
   });
   it('interrupt during stt', async () => {
     let sig: AbortSignal | undefined;

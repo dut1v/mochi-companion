@@ -25,6 +25,33 @@ describe('character', () => {
     ));
   it('adds the user name when set', () =>
     expect(buildSystemPrompt(sheet, { userName: 'Alex', now })).toContain('Call the user "Alex".'));
+  it('adds what the user is doing', () => {
+    const p = buildSystemPrompt(sheet, {
+      userName: '',
+      now,
+      activity: { app: 'chrome.exe', title: 'YouTube - cats', sinceMs: 25 * 60_000 },
+    });
+    expect(p).toContain('The user is in chrome ("YouTube - cats") for 25 min.');
+  });
+  it('no activity, no line; long titles are cut', () => {
+    expect(buildSystemPrompt(sheet, { userName: '', now })).not.toContain('The user is in');
+    expect(buildSystemPrompt(sheet, { userName: '', now, activity: null })).not.toContain('The user is in');
+    const p = buildSystemPrompt(sheet, {
+      userName: '',
+      now,
+      activity: { app: 'Code.exe', title: 'x'.repeat(100), sinceMs: 59_999 },
+    });
+    expect(p).toContain(`The user is in Code ("${'x'.repeat(60)}…") for 0 min.`);
+  });
+  it('an empty title is left out', () =>
+    expect(
+      buildSystemPrompt(sheet, { userName: '', now, activity: { app: 'Code.exe', title: '', sinceMs: 120_000 } }),
+    ).toContain('The user is in Code for 2 min.'));
+  it('talks about the bubble, not about speaking aloud', () => {
+    const p = buildSystemPrompt(sheet, { userName: '', now });
+    expect(p).toContain('Your words appear in a small speech bubble: no emoji, no markdown, no lists.');
+    expect(p).not.toContain('spoken aloud');
+  });
   it('the real character file is valid', () =>
     expect(parseCharacter(readFileSync('config/character.md', 'utf8')).name).toBe('Mochi'));
 });

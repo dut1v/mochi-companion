@@ -1,6 +1,11 @@
-import type { ChatFn, ChatMessage, ConversationEvent } from '../../shared/types';
+import type { CannedLine, ChatFn, ChatMessage, ConversationEvent } from '../../shared/types';
 import { EmotionStreamParser, type ParsedPiece } from './emotion';
 import { errorMessage } from './ollama';
+
+/** The marked "user" message the model sees for something that happened on the PC. */
+export function eventMessage(note: string): string {
+  return `[Something happened on the PC; the user did not say this] ${note} React in character in one short sentence.`;
+}
 
 export class Conversation {
   private readonly chat: ChatFn;
@@ -31,8 +36,24 @@ export class Conversation {
     if (i > 0) this.messages = this.messages.slice(i);
   }
 
-  async *send(userText: string): AsyncGenerator<ConversationEvent> {
-    const text = userText.trim();
+  /** The user speaks. */
+  send(userText: string): AsyncGenerator<ConversationEvent> {
+    return this.turn(userText.trim());
+  }
+
+  /** Mochi reacts to something that happened on the PC (the user said nothing). */
+  react(note: string): AsyncGenerator<ConversationEvent> {
+    return this.turn(note.trim() === '' ? '' : eventMessage(note));
+  }
+
+  /** Records a canned reaction in the history as if the model had said it. Never calls the model. */
+  remember(note: string, line: CannedLine): void {
+    this.messages.push({ role: 'user', content: eventMessage(note) });
+    this.messages.push({ role: 'assistant', content: `[${line.emotion}] ${line.text}` });
+    this.trim();
+  }
+
+  private async *turn(text: string): AsyncGenerator<ConversationEvent> {
     if (text === '') return;
 
     this.controller?.abort();
