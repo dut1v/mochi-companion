@@ -1,0 +1,160 @@
+import type { Rect } from '../../shared/types';
+import type { ForegroundInfo } from './fullscreen';
+
+export interface Win32Probe {
+  foreground(): ForegroundInfo | null;
+  windowApps(): string[];
+  notificationState(): number;
+}
+
+const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+const MONITOR_DEFAULTTONEAREST = 2;
+const GW_OWNER = 4;
+const GWL_EXSTYLE = -20;
+const WS_EX_TOOLWINDOW = 0x80;
+const DWMWA_CLOAKED = 14;
+
+/** Decode a UTF-16 buffer, cut at the first NUL. */
+function utf16(buf: Buffer): string {
+  for (let i = 0; i + 1 < buf.length; i += 2) {
+    if (buf[i] === 0 && buf[i + 1] === 0) return buf.toString('utf16le', 0, i);
+  }
+  return buf.toString('utf16le');
+}
+
+function baseName(path: string): string {
+  return path.slice(Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')) + 1);
+}
+
+/** Never logs window titles. Returns null when koffi or the DLLs cannot be loaded. */
+export function createWin32Probe(log: (line: string) => void, selfPid: number = process.pid): Win32Probe | null {
+  try {
+    // Lazy require: a koffi that fails to load must not break app startup.
+    const koffi: typeof import('koffi') = require('koffi');
+    const user32 = koffi.load('user32.dll');
+    const kernel32 = koffi.load('kernel32.dll');
+    const shell32 = koffi.load('shell32.dll');
+    const dwmapi = koffi.load('dwmapi.dll');
+
+    const GetForegroundWindow = user32.func('__stdcall', 'GetForegroundWindow', 'void *', []);
+    const GetWindowThreadProcessId = user32.func('__stdcall', 'GetWindowThreadProcessId', 'uint32_t', ['void *', 'void *']);
+    const GetWindowTextW = user32.func('__stdcall', 'GetWindowTextW', 'int', ['void *', 'void *', 'int']);
+    const GetClassNameW = user32.func('__stdcall', 'GetClassNameW', 'int', ['void *', 'void *', 'int']);
+    const GetWindowRect = user32.func('__stdcall', 'GetWindowRect', 'bool', ['void *', 'void *']);
+    const MonitorFromWindow = user32.func('__stdcall', 'MonitorFromWindow', 'void *', ['void *', 'uint32_t']);
+    const GetMonitorInfoW = user32.func('__stdcall', 'GetMonitorInfoW', 'bool', ['void *', 'void *']);
+    const IsWindowVisible = user32.func('__stdcall', 'IsWindowVisible', 'bool', ['void *']);
+    const GetWindow = user32.func('__stdcall', 'GetWindow', 'void *', ['void *', 'uint32_t']);
+    const GetWindowLongPtrW = user32.func('__stdcall', 'GetWindowLongPtrW', 'intptr_t', ['void *', 'int']);
+    const EnumWindowsProto = koffi.proto('__stdcall', 'EnumWindowsProc', 'bool', ['void *', 'intptr_t']);
+    const EnumWindows = user32.func('__stdcall', 'EnumWindows', 'bool', [koffi.pointer(EnumWindowsProto), 'intptr_t']);
+    const OpenProcess = kernel32.func('__stdcall', 'OpenProcess', 'void *', ['uint32_t', 'bool', 'uint32_t']);
+    const CloseHandle = kernel32.func('__stdcall', 'CloseHandle', 'bool', ['void *']);
+    const QueryFullProcessImageNameW = kernel32.func('__stdcall', 'QueryFullProcessImageNameW', 'bool', ['void *', 'uint32_t', 'void *', 'void *']);
+    const DwmGetWindowAttribute = dwmapi.func('__stdcall', 'DwmGetWindowAttribute', 'int32_t', ['void *', 'uint32_t', 'void *', 'uint32_t']);
+    const SHQueryUserNotificationState = shell32.func('__stdcall', 'SHQueryUserNotificationState', 'int32_t', ['void *']);
+
+    const reported = new Set<string>();
+    const guard = <T>(name: string, fallback: T, fn: () => T): T => {
+      try {
+        return fn();
+      } catch (err) {
+        if (!reported.has(name)) {
+          reported.add(name);
+          log(`[events] win32 ${name} failed: ${(err as Error).message}`);
+        }
+        return fallback;
+      }
+    };
+
+    const pidOf = (hwnd: unknown): number => {
+      const pid = new Uint32Array(1);
+      GetWindowThreadProcessId(hwnd, pid);
+      return pid[0];
+    };
+
+    const exeOf = (pid: number): string | null => {
+      const h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+      if (!h) return null;
+      try {
+        const buf = Buffer.alloc(520 * 2);
+        const size = new Uint32Array([520]);
+        if (!QueryFullProcessImageNameW(h, 0, buf, size)) return null;
+        const name = baseName(buf.toString('utf16le', 0, size[0] * 2));
+        return name || null;
+      } finally {
+        CloseHandle(h);
+      }
+    };
+
+    const rectOf = (r: Int32Array): Rect => ({ x: r[0], y: r[1], width: r[2] - r[0], height: r[3] - r[1] });
+
+    return {
+      foreground: () => guard<ForegroundInfo | null>('foreground', null, () => {
+        const hwnd = GetForegroundWindow();
+        if (!hwnd) return null;
+        const pid = pidOf(hwnd);
+        const app = exeOf(pid);
+        if (!app) return null;
+        const titleBuf = Buffer.alloc(512 * 2 + 2);
+        const titleLen = GetWindowTextW(hwnd, titleBuf, 512);
+        const title = titleLen > 0 ? utf16(titleBuf) : '';
+        const classBuf = Buffer.alloc(256 * 2 + 2);
+        GetClassNameW(hwnd, classBuf, 256);
+        const className = utf16(classBuf);
+        const win = new Int32Array(4);
+        if (!GetWindowRect(hwnd, win)) return null;
+        const bounds = rectOf(win);
+        let monitor = bounds;
+        const hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if (hmon) {
+          const info = Buffer.alloc(40);
+          info.writeUInt32LE(40, 0);
+          if (GetMonitorInfoW(hmon, info)) {
+            const m = new Int32Array(4);
+            for (let i = 0; i < 4; i++) m[i] = info.readInt32LE(4 + i * 4);
+            monitor = rectOf(m);
+          }
+        }
+        return { app, title, pid, className, bounds, monitor };
+      }),
+
+      windowApps: () => guard<string[]>('windowApps', [], () => {
+        const seen = new Map<string, string>();
+        const cb = koffi.register((hwnd: unknown): boolean => {
+          try {
+            if (!IsWindowVisible(hwnd)) return true;
+            if (GetWindow(hwnd, GW_OWNER)) return true;
+            if ((Number(GetWindowLongPtrW(hwnd, GWL_EXSTYLE)) & WS_EX_TOOLWINDOW) !== 0) return true;
+            const titleBuf = Buffer.alloc(8);
+            if (GetWindowTextW(hwnd, titleBuf, 3) <= 0) return true;
+            const cloaked = new Uint32Array(1);
+            if (DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, cloaked, 4) === 0 && cloaked[0] !== 0) return true;
+            const pid = pidOf(hwnd);
+            if (pid === selfPid) return true;
+            const app = exeOf(pid);
+            if (app && !seen.has(app.toLowerCase())) seen.set(app.toLowerCase(), app);
+          } catch {
+            // one bad window must not abort the enumeration
+          }
+          return true;
+        }, koffi.pointer(EnumWindowsProto));
+        try {
+          EnumWindows(cb, 0);
+        } finally {
+          koffi.unregister(cb);
+        }
+        return [...seen.values()];
+      }),
+
+      notificationState: () => guard<number>('notificationState', 0, () => {
+        const out = new Int32Array(1);
+        const hr = SHQueryUserNotificationState(out);
+        return hr === 0 ? out[0] : 0;
+      }),
+    };
+  } catch (err) {
+    log(`[events] win32 probe unavailable: ${(err as Error).message}`);
+    return null;
+  }
+}
