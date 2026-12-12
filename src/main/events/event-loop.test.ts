@@ -1,0 +1,349 @@
+import { describe, it, expect } from 'vitest';
+import { EventLoop, createLoadSampler, FAST_POLL_MS, SLOW_POLL_MS, QUIET_END_MIN_MS } from './event-loop';
+import type { EventLoopDeps } from './event-loop';
+import type { ForegroundInfo } from './fullscreen';
+import type { Win32Probe } from './win32';
+import type { PcEvent } from './types';
+import { PresenceTracker, dayKey } from './presence-tracker';
+import { Director } from '../director/director';
+import { QuietMode } from '../quiet/quiet-mode';
+
+const MONITOR = { x: 0, y: 0, width: 1920, height: 1080 };
+const WINDOWED = { x: 100, y: 100, width: 800, height: 600 };
+
+function fg(app: string, title = 'doc', bounds = WINDOWED, pid = 500): ForegroundInfo {
+  return { app, title, pid, className: 'Cls', bounds, monitor: MONITOR };
+}
+
+const START = new Date(2026, 5, 10, 14, 0, 0).getTime();
+
+function make(opts: { probe?: Win32Probe | null; todaySeen?: boolean; games?: string[] } = {}) {
+  let t = START;
+  const logs: string[] = [];
+  const spoken: PcEvent[] = [];
+  const dozing: boolean[] = [];
+  const quietCalls: string[] = [];
+  const state = {
+    fg: null as ForegroundInfo | null,
+    apps: [] as string[],
+    notif: 5,
+    idle: 0,
+  };
+  const probe: Win32Probe | null =
+    opts.probe !== undefined
+      ? opts.probe
+      : {
+          foreground: () => state.fg,
+          windowApps: () => state.apps,
+          notificationState: () => state.notif,
+        };
+  const store = {
+    day: opts.todaySeen ? dayKey(new Date(START)) : (null as string | null),
+    lastDay() {
+      return this.day;
+    },
+    setLastDay(d: string) {
+      this.day = d;
+    },
+  };
+  const quiet = new QuietMode(
+    {
+      hide: () => quietCalls.push('hide'),
+      show: (p) => quietCalls.push(`show(${p})`),
+      interrupt: () => quietCalls.push('interrupt'),
+      unloadModels: () => quietCalls.push('unload'),
+      loadModels: () => quietCalls.push('load'),
+      wake: () => quietCalls.push('wake'),
+      ended: () => quietCalls.push('ended'),
+      log: () => {},
+    },
+    { autoFullscreen: true },
+  );
+  const sampleSpy: Array<{ fullscreen: boolean; gameRunning: boolean }> = [];
+  const quietProxy = {
+    sample: (s: { fullscreen: boolean; gameRunning: boolean }, n: number) => {
+      sampleSpy.push(s);
+      quiet.sample(s, n);
+    },
+    tick: (n: number) => quiet.tick(n),
+    get active() {
+      return quiet.active;
+    },
+  };
+  const runner = { busy: false, lastUserTurnAt: 0 };
+  const deps: EventLoopDeps = {
+    probe,
+    idleMs: () => state.idle,
+    load: { sample: () => ({ cpu: 0, freeRam: 0.5 }) },
+    now: () => t,
+    date: () => new Date(t),
+    selfPid: 1,
+    events: {
+      enabled: true,
+      chattiness: 'normal',
+      ignoreApps: ['KeePassXC.exe'],
+      ignoreTitleWords: ['InPrivate'],
+      longSessionHours: 2,
+    },
+    quietSettings: { autoFullscreen: true, games: opts.games ?? [] },
+    presence: new PresenceTracker({ longSessionHours: 2, store }),
+    director: new Director(),
+    speaker: {
+      speak: (e) => {
+        spoken.push(e);
+        return Promise.resolve(true);
+      },
+    },
+    quiet: quietProxy,
+    runner,
+    setDozing: (on) => dozing.push(on),
+    log: (l) => logs.push(l),
+  };
+  const loop = new EventLoop(deps);
+  return {
+    loop,
+    state,
+    logs,
+    spoken,
+    dozing,
+    sampleSpy,
+    quiet,
+    runner,
+    setNow: (n: number) => {
+      t = n;
+    },
+    advance: (ms: number) => {
+      t += ms;
+    },
+    get now() {
+      return t;
+    },
+  };
+}
+
+describe('EventLoop', () => {
+  it('exposes the agreed constants', () => {
+    expect(FAST_POLL_MS).toBe(1500);
+    expect(SLOW_POLL_MS).toBe(5000);
+    expect(QUIET_END_MIN_MS).toBe(600_000);
+  });
+
+  it('works without win32', () => {
+    const h = make({ probe: null });
+    expect(() => {
+      h.loop.pollFast();
+      h.loop.pollSlow();
+    }).not.toThrow();
+    expect(h.spoken).toEqual([{ kind: 'first-today' }]);
+    expect(h.loop.activity()).toBeNull();
+  });
+
+  it('ignored windows never reach the director or the prompt', () => {
+    const h = make({ todaySeen: true });
+    h.state.fg = fg('chrome.exe', 'start');
+    h.loop.pollFast();
+    h.state.fg = fg('KeePassXC.exe', 'Vault');
+    for (let i = 0; i < 70; i++) {
+      h.advance(FAST_POLL_MS);
+      h.loop.pollFast();
+    }
+    expect(h.spoken).toEqual([]);
+    expect(h.loop.activity()).toBeNull();
+
+    const g = make({ todaySeen: true });
+    g.state.fg = fg('chrome.exe', 'start');
+    g.loop.pollFast();
+    g.state.fg = fg('msedge.exe', 'News - InPrivate');
+    for (let i = 0; i < 70; i++) {
+      g.advance(FAST_POLL_MS);
+      g.loop.pollFast();
+    }
+    expect(g.spoken).toEqual([]);
+    expect(g.loop.activity()).toBeNull();
+    expect(g.logs.join('\n')).not.toContain('InPrivate');
+  });
+
+  it('a title change inside the same app to a private one stops tracking', () => {
+    const h = make({ todaySeen: true });
+    h.state.fg = fg('msedge.exe', 'News');
+    h.loop.pollFast();
+    expect(h.loop.activity()?.app).toBe('msedge.exe');
+    h.advance(FAST_POLL_MS);
+    h.state.fg = fg('msedge.exe', 'Secret - InPrivate');
+    h.loop.pollFast();
+    expect(h.loop.activity()).toBeNull();
+  });
+
+  it('a new app after 90 s is spoken about', () => {
+    const h = make({ todaySeen: true });
+    h.state.fg = fg('code.exe', 'a');
+    h.loop.pollFast();
+    h.state.fg = fg('chrome.exe', 'Docs');
+    for (let t = FAST_POLL_MS; t <= 92_000; t += FAST_POLL_MS) {
+      h.setNow(START + t);
+      h.loop.pollFast();
+    }
+    expect(h.spoken).toEqual([{ kind: 'app-focus', app: 'chrome.exe', title: 'Docs' }]);
+    expect(h.logs.some((l) => l === '[director] app-focus chrome.exe → speak')).toBe(true);
+  });
+
+  it('only one line per poll', () => {
+    const h = make({ todaySeen: true });
+    h.state.apps = ['A.exe', 'B.exe'];
+    h.loop.pollSlow();
+    h.advance(SLOW_POLL_MS);
+    h.state.apps = ['A.exe'];
+    h.loop.pollSlow();
+    h.advance(SLOW_POLL_MS);
+    h.state.apps = ['A.exe', 'C.exe'];
+    h.loop.pollSlow();
+    expect(h.spoken).toHaveLength(1);
+  });
+
+  it('fullscreen for 3 s hides her; a long session ends with a comment', () => {
+    const h = make({ todaySeen: true });
+    h.state.fg = fg('game.exe', 'g', MONITOR);
+    h.loop.pollFast();
+    h.advance(1500);
+    h.loop.pollFast();
+    expect(h.quiet.active).toBe(false);
+    h.advance(1500);
+    h.loop.pollFast();
+    expect(h.quiet.active).toBe(true);
+
+    h.state.fg = fg('code.exe', 'a');
+    for (let i = 0; i < 25; i++) {
+      h.advance(FAST_POLL_MS);
+      h.loop.pollFast();
+    }
+    expect(h.quiet.active).toBe(false);
+    h.loop.quietEnded(300_000);
+    expect(h.spoken).toEqual([]);
+    h.loop.quietEnded(660_000);
+    expect(h.spoken).toEqual([{ kind: 'quiet-end', ms: 660_000 }]);
+  });
+
+  it('an ignored fullscreen window still counts as fullscreen', () => {
+    const h = make({ todaySeen: true });
+    h.state.fg = fg('KeePassXC.exe', 'v', MONITOR);
+    h.loop.pollFast();
+    expect(h.sampleSpy.at(-1)?.fullscreen).toBe(true);
+  });
+
+  it('do-not-disturb blocks lines', () => {
+    const h = make();
+    h.state.notif = 1;
+    h.loop.pollSlow();
+    expect(h.spoken).toEqual([]);
+    expect(h.logs).toContain('[director] first-today → dnd');
+  });
+
+  it('a listed game counts', () => {
+    const h = make({ todaySeen: true, games: ['eldenring.exe'] });
+    h.state.apps = ['EldenRing.exe'];
+    h.loop.pollSlow();
+    h.loop.pollFast();
+    expect(h.sampleSpy.at(-1)).toEqual({ fullscreen: false, gameRunning: true });
+  });
+
+  it('dozing is reported on change only', () => {
+    const h = make({ todaySeen: true });
+    h.state.idle = 300_000;
+    h.loop.pollSlow();
+    h.advance(SLOW_POLL_MS);
+    h.loop.pollSlow();
+    expect(h.dozing).toEqual([true]);
+    h.state.idle = 0;
+    h.advance(SLOW_POLL_MS);
+    h.loop.pollSlow();
+    expect(h.dozing).toEqual([true, false]);
+  });
+
+  it('the hotkey counts as the user talking', () => {
+    const h = make();
+    h.loop.userActive();
+    h.advance(30_000);
+    h.loop.pollSlow();
+    expect(h.spoken).toEqual([]);
+    expect(h.logs).toContain('[director] first-today → conversation');
+  });
+
+  it('a user turn in the runner counts as the user talking', () => {
+    const h = make();
+    h.runner.lastUserTurnAt = h.now - 10_000;
+    h.loop.pollSlow();
+    expect(h.logs).toContain('[director] first-today → conversation');
+  });
+
+  it('a busy runner blocks lines', () => {
+    const h = make();
+    h.runner.busy = true;
+    h.loop.pollSlow();
+    expect(h.logs).toContain('[director] first-today → busy');
+  });
+
+  it('snooze', () => {
+    const h = make();
+    h.loop.snooze(true);
+    expect(h.loop.snoozed).toBe(true);
+    h.loop.pollSlow();
+    expect(h.logs).toContain('[director] first-today → snoozed');
+    expect(h.spoken).toEqual([]);
+    h.loop.snooze(false);
+    expect(h.loop.snoozed).toBe(false);
+    h.loop.emit({ kind: 'download-done', file: 'a.zip' });
+    expect(h.spoken).toEqual([{ kind: 'download-done', file: 'a.zip' }]);
+  });
+
+  it('chattiness can be changed', () => {
+    const h = make();
+    h.loop.setChattiness('chatty');
+    expect(h.loop.chattiness).toBe('chatty');
+  });
+
+  it('a rejected speak is logged, not thrown', async () => {
+    const h = make();
+    const loop = new EventLoop({
+      ...({} as EventLoopDeps),
+      probe: null,
+      idleMs: () => 0,
+      load: { sample: () => ({ cpu: 0, freeRam: 1 }) },
+      now: () => START,
+      date: () => new Date(START),
+      selfPid: 1,
+      events: { enabled: true, chattiness: 'normal', ignoreApps: [], ignoreTitleWords: [], longSessionHours: 2 },
+      quietSettings: { autoFullscreen: true, games: [] },
+      presence: new PresenceTracker({ longSessionHours: 2, store: { lastDay: () => null, setLastDay: () => {} } }),
+      director: new Director(),
+      speaker: { speak: () => Promise.reject(new Error('boom')) },
+      quiet: { sample: () => {}, tick: () => {}, active: false },
+      runner: { busy: false, lastUserTurnAt: 0 },
+      setDozing: () => {},
+      log: (l) => h.logs.push(l),
+    });
+    loop.pollSlow();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.logs).toContain('[events] speak failed: boom');
+  });
+
+  it('start polls slow at once and stop clears the timers', () => {
+    const h = make();
+    h.loop.start();
+    expect(h.spoken).toEqual([{ kind: 'first-today' }]);
+    h.loop.stop();
+    h.loop.stop();
+  });
+});
+
+describe('createLoadSampler', () => {
+  it('first sample has cpu 0 and a sane free-RAM fraction', () => {
+    const s = createLoadSampler();
+    const a = s.sample();
+    expect(a.cpu).toBe(0);
+    expect(a.freeRam).toBeGreaterThan(0);
+    expect(a.freeRam).toBeLessThanOrEqual(1);
+    const b = s.sample();
+    expect(b.cpu).toBeGreaterThanOrEqual(0);
+    expect(b.cpu).toBeLessThanOrEqual(1);
+  });
+});
