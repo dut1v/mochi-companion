@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { EventLoop, createLoadSampler, FAST_POLL_MS, SLOW_POLL_MS, QUIET_END_MIN_MS } from './event-loop';
 import type { EventLoopDeps } from './event-loop';
 import type { ForegroundInfo } from './fullscreen';
@@ -331,6 +331,165 @@ describe('EventLoop', () => {
     h.loop.start();
     expect(h.spoken).toEqual([{ kind: 'first-today' }]);
     h.loop.stop();
+    h.loop.stop();
+  });
+});
+
+describe('EventLoop review fixes', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('her own window never touches the focus state', () => {
+    const h = make({ todaySeen: true });
+    h.state.fg = fg('chrome.exe', 'Docs');
+    for (let t = 0; t <= 100_000; t += FAST_POLL_MS) {
+      h.setNow(START + t);
+      h.loop.pollFast();
+    }
+    h.state.fg = fg('electron.exe', 'Mochi', WINDOWED, 1);
+    for (let t = 101_500; t <= 300_000; t += FAST_POLL_MS) {
+      h.setNow(START + t);
+      h.loop.pollFast();
+    }
+    expect(h.spoken).toEqual([]);
+    expect(h.loop.activity()?.app).toBe('chrome.exe');
+    h.state.fg = fg('chrome.exe', 'Docs');
+    for (let t = 301_500; t <= 400_000; t += FAST_POLL_MS) {
+      h.setNow(START + t);
+      h.loop.pollFast();
+    }
+    expect(h.spoken).toEqual([]);
+  });
+
+  it('ignored apps in windowApps produce no start/exit', () => {
+    const h = make({ todaySeen: true });
+    h.state.apps = ['A.exe', 'KeePassXC.exe'];
+    h.loop.pollSlow();
+    h.state.apps = ['A.exe'];
+    h.advance(SLOW_POLL_MS);
+    h.loop.pollSlow();
+    h.advance(SLOW_POLL_MS);
+    h.loop.pollSlow();
+    h.state.apps = ['A.exe', 'KeePassXC.exe'];
+    h.advance(SLOW_POLL_MS);
+    h.loop.pollSlow();
+    expect(h.logs.filter((l) => l.includes('KeePass'))).toEqual([]);
+    expect(h.spoken).toEqual([]);
+  });
+
+  it('an event while quiet is active is logged as quiet', () => {
+    const h = make({ todaySeen: true });
+    h.state.fg = fg('game.exe', 'g', MONITOR);
+    for (let i = 0; i < 3; i++) {
+      h.loop.pollFast();
+      h.advance(1500);
+    }
+    h.loop.pollFast();
+    expect(h.quiet.active).toBe(true);
+    h.loop.emit({ kind: 'download-done', file: 'a.zip' });
+    expect(h.logs).toContain('[director] download-done → quiet');
+    expect(h.spoken).toEqual([]);
+  });
+
+  it.each([3, 4])('notification state %i counts as fullscreen', (n) => {
+    const h = make({ todaySeen: true });
+    h.state.notif = n;
+    h.loop.pollSlow();
+    h.loop.pollFast();
+    expect(h.sampleSpy.at(-1)?.fullscreen).toBe(true);
+  });
+
+  it('an ignored title mid-dwell restarts the dwell', () => {
+    const h = make({ todaySeen: true });
+    h.state.fg = fg('chrome.exe', 'a');
+    h.loop.pollFast();
+    h.state.fg = fg('code.exe', 'b');
+    let t = FAST_POLL_MS;
+    for (; t <= 60_000; t += FAST_POLL_MS) {
+      h.setNow(START + t);
+      h.loop.pollFast();
+    }
+    h.state.fg = fg('code.exe', 'b - InPrivate');
+    h.setNow(START + t);
+    h.loop.pollFast();
+    h.state.fg = fg('code.exe', 'b');
+    for (t += FAST_POLL_MS; t <= 92_000; t += FAST_POLL_MS) {
+      h.setNow(START + t);
+      h.loop.pollFast();
+    }
+    expect(h.spoken).toEqual([]);
+    for (; t <= 160_000; t += FAST_POLL_MS) {
+      h.setNow(START + t);
+      h.loop.pollFast();
+    }
+    expect(h.spoken).toHaveLength(1);
+  });
+
+  it('setChattiness reaches the director', () => {
+    const normal = make({ todaySeen: true });
+    normal.loop.emit({ kind: 'download-done', file: 'a' });
+    normal.advance(240_000);
+    normal.loop.emit({ kind: 'back', awayMs: 400_000 });
+    expect(normal.spoken).toHaveLength(1);
+    expect(normal.logs).toContain('[director] back → gap');
+
+    const chatty = make({ todaySeen: true });
+    chatty.loop.setChattiness('chatty');
+    chatty.loop.emit({ kind: 'download-done', file: 'a' });
+    chatty.advance(240_000);
+    chatty.loop.emit({ kind: 'back', awayMs: 400_000 });
+    expect(chatty.spoken).toHaveLength(2);
+  });
+
+  it('start/stop: no polls after stop, and start twice does not double polling', () => {
+    vi.useFakeTimers();
+    let fgCalls = 0;
+    const h = make({
+      todaySeen: true,
+      probe: {
+        foreground: () => {
+          fgCalls++;
+          return null;
+        },
+        windowApps: () => [],
+        notificationState: () => 5,
+      },
+    });
+    h.loop.start();
+    h.loop.start();
+    fgCalls = 0;
+    vi.advanceTimersByTime(FAST_POLL_MS * 4);
+    expect(fgCalls).toBe(4);
+    h.loop.stop();
+    fgCalls = 0;
+    vi.advanceTimersByTime(60_000);
+    expect(fgCalls).toBe(0);
+  });
+
+  it('a throwing poll is logged once per kind, never thrown', () => {
+    vi.useFakeTimers();
+    const h = make({
+      todaySeen: true,
+      probe: {
+        foreground: () => {
+          throw new Error('dead');
+        },
+        windowApps: () => [],
+        notificationState: () => 5,
+      },
+    });
+    expect(() => h.loop.start()).not.toThrow();
+    vi.advanceTimersByTime(FAST_POLL_MS * 5);
+    h.loop.stop();
+    expect(h.logs.filter((l) => l === '[events] poll failed: dead')).toHaveLength(1);
+  });
+
+  it('a fullscreen game at startup: no greeting before quiet mode', () => {
+    vi.useFakeTimers();
+    const h = make({ games: [] });
+    h.state.fg = fg('game.exe', 'g', MONITOR);
+    h.loop.start();
+    expect(h.spoken).toEqual([]);
+    expect(h.logs).toContain('[director] first-today → quiet');
     h.loop.stop();
   });
 });

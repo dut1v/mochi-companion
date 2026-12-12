@@ -61,6 +61,8 @@ export class EventLoop {
   private snoozedUntil = 0;
   private dozing = false;
   private gameRunning = false;
+  private fullscreenSeen = false;
+  private failed = new Set<string>();
   private _chattiness: Chattiness;
   private fastTimer: ReturnType<typeof setInterval> | null = null;
   private slowTimer: ReturnType<typeof setInterval> | null = null;
@@ -107,8 +109,11 @@ export class EventLoop {
     const trackable =
       fg !== null && !this.ignored(fg.app, fg.title) && !APP_EVENT_EXEMPT.includes(fg.app.toLowerCase());
     const fullscreen = (fg !== null && isFullscreenWindow(fg, this.deps.selfPid)) || isFullscreenState(this.lastState);
+    this.fullscreenSeen = fullscreen;
     this.deps.quiet.sample({ fullscreen, gameRunning: this.gameRunning }, now);
     this.deps.quiet.tick(now);
+    // Mochi's own window (typing to her) must not touch the focus state at all.
+    if (fg !== null && fg.pid === this.deps.selfPid) return;
     const events = this.focus.update(trackable && fg ? { app: fg.app, title: fg.title } : null, now);
     for (const e of events) this.handle(e);
   }
@@ -143,9 +148,11 @@ export class EventLoop {
 
   start(): void {
     this.stop();
-    this.fastTimer = setInterval(() => this.pollFast(), FAST_POLL_MS);
-    this.slowTimer = setInterval(() => this.pollSlow(), SLOW_POLL_MS);
-    this.pollSlow();
+    this.fastTimer = setInterval(() => this.guard('fast', () => this.pollFast()), FAST_POLL_MS);
+    this.slowTimer = setInterval(() => this.guard('slow', () => this.pollSlow()), SLOW_POLL_MS);
+    // Fast first: a fullscreen game is seen before the first greeting can start.
+    this.guard('fast', () => this.pollFast());
+    this.guard('slow', () => this.pollSlow());
   }
 
   stop(): void {
@@ -155,11 +162,25 @@ export class EventLoop {
     this.slowTimer = null;
   }
 
+  private guard(kind: string, fn: () => void): void {
+    try {
+      fn();
+    } catch (err) {
+      if (this.failed.has(kind)) return;
+      this.failed.add(kind);
+      this.deps.log(`[events] poll failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
   private state(): DirectorState {
     return {
       enabled: this.deps.events.enabled,
       chattiness: this._chattiness,
-      quiet: this.deps.quiet.active,
+      // Also true during the 3 s enter window, so no line starts just before quiet mode hides her.
+      quiet:
+        this.deps.quiet.active ||
+        this.gameRunning ||
+        (this.fullscreenSeen && this.deps.quietSettings.autoFullscreen),
       snoozedUntil: this.snoozedUntil,
       doNotDisturb: isDoNotDisturb(this.lastState),
       busy: this.deps.runner.busy,
