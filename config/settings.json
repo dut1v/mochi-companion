@@ -28,6 +28,6 @@
   "quiet": {
     "autoFullscreen": true,
     "games": [],
-    "ignoreFullscreenApps": []
+    "ignoreFullscreenApps": ["zen.exe"]
   }
 }
