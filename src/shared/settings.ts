@@ -29,7 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
     ignoreTitleWords: ['InPrivate', 'Incognito', 'Private Browsing', 'Приватный просмотр', 'Инкогнито', 'KeePass', 'Bitwarden', '1Password', 'LastPass'],
     longSessionHours: 2
   },
-  quiet: { autoFullscreen: true, games: [] }
+  quiet: { autoFullscreen: true, games: [], ignoreFullscreenApps: [] }
 };
 
 function defaults(): Settings {
@@ -39,7 +39,7 @@ function defaults(): Settings {
     ollama: { ...d.ollama },
     voice: { ...d.voice },
     events: { ...d.events, ignoreApps: [...d.events.ignoreApps], ignoreTitleWords: [...d.events.ignoreTitleWords] },
-    quiet: { ...d.quiet, games: [...d.quiet.games] }
+    quiet: { ...d.quiet, games: [...d.quiet.games], ignoreFullscreenApps: [...d.quiet.ignoreFullscreenApps] }
   };
 }
 
@@ -71,9 +71,9 @@ function strings(sec: Record<string, unknown>, name: string, key: string, fallba
     console.warn(`[settings] ${name}.${key} must be a list of strings, using defaults`);
     return [...fallback];
   }
-  const out = v.filter((x): x is string => typeof x === 'string');
-  if (out.length !== v.length) console.warn(`[settings] ${name}.${key}: non-string entries dropped`);
-  return out;
+  const strs = v.filter((x): x is string => typeof x === 'string');
+  if (strs.length !== v.length) console.warn(`[settings] ${name}.${key}: non-string entries dropped`);
+  return strs.map((x) => x.trim()).filter((x) => x !== '');
 }
 
 export function loadSettings(filePath: string): Settings {
@@ -84,7 +84,7 @@ export function loadSettings(filePath: string): Settings {
     return defaults();
   }
   try {
-    const parsed = JSON.parse(raw.replace(/^﻿/, '')) as unknown;
+    const parsed = JSON.parse(raw.replace(/^\uFEFF/, '')) as unknown;
     if (!isObject(parsed)) {
       console.warn(`[settings] ${filePath} is not a JSON object, using defaults`);
       return defaults();
@@ -120,7 +120,8 @@ export function loadSettings(filePath: string): Settings {
     const q = section(parsed, 'quiet');
     const quiet = {
       autoFullscreen: bool(q, 'quiet', 'autoFullscreen', base.quiet.autoFullscreen),
-      games: strings(q, 'quiet', 'games', base.quiet.games)
+      games: strings(q, 'quiet', 'games', base.quiet.games),
+      ignoreFullscreenApps: strings(q, 'quiet', 'ignoreFullscreenApps', base.quiet.ignoreFullscreenApps)
     };
 
     return {

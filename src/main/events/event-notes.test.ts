@@ -30,4 +30,15 @@ describe('eventNote', () => {
       'The user just finished a fullscreen game or video after 45 minutes.',
     );
   });
+  it('a window title is one clean line and capped at 60 characters', () => {
+    expect(eventNote({ kind: 'app-focus', app: 'Code.exe', title: 'a\nb\t c\u0007d\r\n  e' })).toBe(
+      'The user switched to Code ("a b cd e") and has stayed there for a while.',
+    );
+    expect(eventNote({ kind: 'app-focus', app: 'Code.exe', title: 'x'.repeat(100) })).toContain(
+      `("${'x'.repeat(60)}…")`,
+    );
+    expect(eventNote({ kind: 'app-focus', app: 'Code.exe', title: ' \n\t ' })).toBe(
+      'The user switched to Code and has stayed there for a while.',
+    );
+  });
 });

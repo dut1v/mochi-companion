@@ -63,6 +63,8 @@ export interface EventsSettings {
 export interface QuietSettings {
   autoFullscreen: boolean;
   games: string[];
+  /** Exe names whose fullscreen-sized window never counts as fullscreen (e.g. a browser that fills the monitor). */
+  ignoreFullscreenApps: string[];
 }
 export interface Settings {
   vrmPath: string;

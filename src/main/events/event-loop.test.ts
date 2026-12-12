@@ -17,7 +17,7 @@ function fg(app: string, title = 'doc', bounds = WINDOWED, pid = 500): Foregroun
 
 const START = new Date(2026, 5, 10, 14, 0, 0).getTime();
 
-function make(opts: { probe?: Win32Probe | null; todaySeen?: boolean; games?: string[] } = {}) {
+function make(opts: { probe?: Win32Probe | null; todaySeen?: boolean; games?: string[]; ignoreFullscreenApps?: string[] } = {}) {
   let t = START;
   const logs: string[] = [];
   const spoken: PcEvent[] = [];
@@ -26,6 +26,7 @@ function make(opts: { probe?: Win32Probe | null; todaySeen?: boolean; games?: st
   const state = {
     fg: null as ForegroundInfo | null,
     apps: [] as string[],
+    windows: null as Array<{ app: string; title: string }> | null,
     notif: 5,
     idle: 0,
   };
@@ -34,7 +35,8 @@ function make(opts: { probe?: Win32Probe | null; todaySeen?: boolean; games?: st
       ? opts.probe
       : {
           foreground: () => state.fg,
-          windowApps: () => state.apps,
+          windowApps: (skip) =>
+            state.windows ? state.windows.filter((w) => !(skip?.(w.title) ?? false)).map((w) => w.app) : state.apps,
           notificationState: () => state.notif,
         };
   const store = {
@@ -85,7 +87,7 @@ function make(opts: { probe?: Win32Probe | null; todaySeen?: boolean; games?: st
       ignoreTitleWords: ['InPrivate'],
       longSessionHours: 2,
     },
-    quietSettings: { autoFullscreen: true, games: opts.games ?? [] },
+    quietSettings: { autoFullscreen: true, games: opts.games ?? [], ignoreFullscreenApps: opts.ignoreFullscreenApps ?? [] },
     presence: new PresenceTracker({ longSessionHours: 2, store }),
     director: new Director(),
     speaker: {
@@ -312,7 +314,7 @@ describe('EventLoop', () => {
       date: () => new Date(START),
       selfPid: 1,
       events: { enabled: true, chattiness: 'normal', ignoreApps: [], ignoreTitleWords: [], longSessionHours: 2 },
-      quietSettings: { autoFullscreen: true, games: [] },
+      quietSettings: { autoFullscreen: true, games: [], ignoreFullscreenApps: [] },
       presence: new PresenceTracker({ longSessionHours: 2, store: { lastDay: () => null, setLastDay: () => {} } }),
       director: new Director(),
       speaker: { speak: () => Promise.reject(new Error('boom')) },
@@ -491,6 +493,63 @@ describe('EventLoop review fixes', () => {
     expect(h.spoken).toEqual([]);
     expect(h.logs).toContain('[director] first-today → quiet');
     h.loop.stop();
+  });
+});
+
+describe('EventLoop fix wave', () => {
+  it('a private-only browser window produces no app-start and no log of its title', () => {
+    const h = make({ todaySeen: true });
+    h.state.windows = [{ app: 'A.exe', title: 'Notes' }];
+    h.loop.pollSlow();
+    h.advance(SLOW_POLL_MS);
+    h.state.windows = [
+      { app: 'A.exe', title: 'Notes' },
+      { app: 'msedge.exe', title: 'Secret - InPrivate' },
+    ];
+    h.loop.pollSlow();
+    h.advance(SLOW_POLL_MS);
+    h.state.windows = [{ app: 'A.exe', title: 'Notes' }];
+    h.loop.pollSlow();
+    expect(h.spoken).toEqual([]);
+    expect(h.logs.join('\n')).not.toMatch(/msedge|InPrivate/);
+    h.advance(SLOW_POLL_MS);
+    h.state.windows = [
+      { app: 'A.exe', title: 'Notes' },
+      { app: 'msedge.exe', title: 'News' },
+    ];
+    h.loop.pollSlow();
+    expect(h.logs.some((l) => l.includes('app-start msedge.exe'))).toBe(true);
+  });
+
+  it('a listed app that fills the monitor does not count as fullscreen', () => {
+    const h = make({ todaySeen: true, ignoreFullscreenApps: ['zen.exe'] });
+    h.state.fg = fg('Zen.exe', 'Docs', MONITOR);
+    h.loop.pollFast();
+    expect(h.sampleSpy.at(-1)?.fullscreen).toBe(false);
+    h.state.fg = fg('game.exe', 'g', MONITOR);
+    h.loop.pollFast();
+    expect(h.sampleSpy.at(-1)?.fullscreen).toBe(true);
+  });
+
+  it('the notification-state fullscreen still counts for a listed app', () => {
+    const h = make({ todaySeen: true, ignoreFullscreenApps: ['zen.exe'] });
+    h.state.notif = 3;
+    h.loop.pollSlow();
+    h.state.fg = fg('zen.exe', 'Video', MONITOR);
+    h.loop.pollFast();
+    expect(h.sampleSpy.at(-1)?.fullscreen).toBe(true);
+  });
+
+  it('a window with an unreadable exe name is untrackable but still checked for fullscreen', () => {
+    const h = make({ todaySeen: true });
+    h.state.fg = fg('', 'secret game', MONITOR);
+    h.loop.pollFast();
+    expect(h.sampleSpy.at(-1)?.fullscreen).toBe(true);
+    expect(h.loop.activity()).toBeNull();
+    h.state.fg = fg('', 'x', WINDOWED);
+    h.loop.pollFast();
+    expect(h.sampleSpy.at(-1)?.fullscreen).toBe(false);
+    expect(h.loop.activity()).toBeNull();
   });
 });
 

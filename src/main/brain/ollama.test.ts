@@ -37,6 +37,22 @@ describe('isModelLoaded / unloadModel', () => {
     expect(await isModelLoaded({ ...cfg, model: '' }, { ps })).toBe(false);
     expect(await isModelLoaded(cfg, { ps: vi.fn().mockRejectedValue(new Error('down')) })).toBe(false);
   });
+  it('isModelLoaded gives up on a slow ps and says false', async () => {
+    vi.useFakeTimers();
+    try {
+      const ps = vi.fn(() => new Promise<{ models: { name: string; model: string }[] }>(() => {}));
+      const p = isModelLoaded(cfg, { ps });
+      await vi.advanceTimersByTimeAsync(1499);
+      let done = false;
+      void p.then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await p).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('unloadModel sends keep_alive 0', async () => {
     const generate = vi.fn().mockResolvedValue({});
     expect(await unloadModel(cfg, { generate })).toBe(true);

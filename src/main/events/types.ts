@@ -32,5 +32,18 @@ export function appLabel(app: string): string {
   return app.replace(/\.exe$/i, '');
 }
 
+/** Longest window title that reaches the model. */
+export const TITLE_MAX = 60;
+
+/** A window title as one clean line for the model: whitespace collapsed, control characters removed, cut at TITLE_MAX with an ellipsis. */
+export function cleanTitle(t: string): string {
+  const s = t
+    .replace(/\s+/g, ' ')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
+    .trim();
+  return s.length > TITLE_MAX ? `${s.slice(0, TITLE_MAX)}…` : s;
+}
+
 /** Apps that never produce focus/start/exit events (lowercase exe names). */
 export const APP_EVENT_EXEMPT: readonly string[] = [...SHELL_APPS, 'applicationframehost.exe'];

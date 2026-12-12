@@ -10,6 +10,8 @@ export interface MenuState {
   silent: boolean;
   muteLabel: 'Mute sounds' | 'Mute voice';
   muted: boolean;
+  /** Quiet mode is active but she is shown for a moment. */
+  peeking: boolean;
 }
 
 export interface MenuActions {
@@ -51,7 +53,7 @@ export function buildMenu(s: MenuState, a: MenuActions): Electron.MenuItemConstr
     { type: 'separator' }
   ];
   if (s.voiceEnabled && !s.silent) items.push({ label: s.muteLabel, type: 'checkbox', checked: s.muted, click: () => a.toggleMute() });
-  if (s.voiceEnabled) items.push({ label: 'Change hotkey…', click: () => a.changeHotkey() });
+  if (s.voiceEnabled) items.push({ label: 'Change hotkey…', enabled: !s.quietActive || s.peeking, click: () => a.changeHotkey() });
   if (s.voiceEnabled) items.push({ type: 'separator' });
   items.push({ label: 'Quit', click: () => a.quit() });
   return items;

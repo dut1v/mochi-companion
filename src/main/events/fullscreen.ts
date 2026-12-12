@@ -1,6 +1,7 @@
 import type { Rect } from '../../shared/types';
 
 export interface ForegroundInfo {
+  /** Exe base name; '' when it could not be read (such a window is untrackable but still checked for fullscreen). */
   app: string;
   title: string;
   pid: number;

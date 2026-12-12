@@ -3,7 +3,8 @@ import type { ForegroundInfo } from './fullscreen';
 
 export interface Win32Probe {
   foreground(): ForegroundInfo | null;
-  windowApps(): string[];
+  /** Exe names of visible top-level windows. A window whose full title satisfies `skipTitle` is left out; titles never leave the probe. */
+  windowApps(skipTitle?: (title: string) => boolean): string[];
   notificationState(): number;
 }
 
@@ -96,8 +97,8 @@ export function createWin32Probe(log: (line: string) => void, selfPid: number = 
         const hwnd = GetForegroundWindow();
         if (!hwnd) return null;
         const pid = pidOf(hwnd);
-        const app = exeOf(pid);
-        if (!app) return null;
+        // An unreadable exe name gives '': the fullscreen rectangle check does not need the name.
+        const app = exeOf(pid) ?? '';
         const titleBuf = Buffer.alloc(512 * 2 + 2);
         const titleLen = GetWindowTextW(hwnd, titleBuf, 512);
         const title = titleLen > 0 ? utf16(titleBuf) : '';
@@ -121,7 +122,7 @@ export function createWin32Probe(log: (line: string) => void, selfPid: number = 
         return { app, title, pid, className, bounds, monitor };
       }),
 
-      windowApps: () => guard<string[]>('windowApps', [], () => {
+      windowApps: (skipTitle) => guard<string[]>('windowApps', [], () => {
         const seen = new Map<string, string>();
         const cb = koffi.register((hwnd: unknown): number => {
           try {
@@ -134,6 +135,11 @@ export function createWin32Probe(log: (line: string) => void, selfPid: number = 
             if (DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, cloaked, 4) === 0 && cloaked[0] !== 0) return 1;
             const pid = pidOf(hwnd);
             if (pid === selfPid) return 1;
+            if (skipTitle) {
+              const full = Buffer.alloc(512 * 2 + 2);
+              const len = GetWindowTextW(hwnd, full, 512);
+              if (len > 0 && skipTitle(utf16(full))) return 1;
+            }
             const app = exeOf(pid);
             if (app && !seen.has(app.toLowerCase())) seen.set(app.toLowerCase(), app);
           } catch (err) {

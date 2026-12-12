@@ -1,4 +1,4 @@
-import { appLabel, type PcEvent } from './types';
+import { appLabel, cleanTitle, type PcEvent } from './types';
 
 const min = (ms: number): number => Math.round(ms / 60000);
 
@@ -7,7 +7,8 @@ export function eventNote(e: PcEvent): string {
   switch (e.kind) {
     case 'app-focus': {
       const label = appLabel(e.app);
-      const title = e.title ? ` ("${e.title}")` : '';
+      const clean = cleanTitle(e.title);
+      const title = clean ? ` ("${clean}")` : '';
       return `The user switched to ${label}${title} and has stayed there for a while.`;
     }
     case 'app-start':

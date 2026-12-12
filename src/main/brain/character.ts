@@ -1,8 +1,6 @@
 import matter from 'gray-matter';
 import type { Activity } from '../events/focus-tracker';
-import { appLabel } from '../events/types';
-
-const TITLE_MAX = 60;
+import { appLabel, cleanTitle } from '../events/types';
 
 export interface CharacterSheet {
   name: string;
@@ -39,7 +37,7 @@ export function buildSystemPrompt(sheet: CharacterSheet, ctx: { userName: string
   ];
   const { activity } = ctx;
   if (activity) {
-    const title = activity.title.length > TITLE_MAX ? `${activity.title.slice(0, TITLE_MAX)}…` : activity.title;
+    const title = cleanTitle(activity.title);
     lines.push(
       `The user is in ${appLabel(activity.app)}${title ? ` ("${title}")` : ''} for ${Math.floor(activity.sinceMs / 60000)} min.`,
     );

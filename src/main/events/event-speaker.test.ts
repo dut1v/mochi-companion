@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { EventSpeaker } from './event-speaker';
 import { LinePicker } from './event-lines';
 
-const mk = (opts: { loaded: boolean | Error; start?: number; lines?: ConstructorParameters<typeof LinePicker>[0] }) => {
+const mk = (opts: { loaded: boolean | Error; canStart?: () => boolean; start?: number; lines?: ConstructorParameters<typeof LinePicker>[0] }) => {
   const startEvent = vi.fn().mockReturnValue(opts.start ?? 1);
   const log = vi.fn();
   const modelLoaded = vi.fn(async () => {
@@ -10,7 +10,7 @@ const mk = (opts: { loaded: boolean | Error; start?: number; lines?: Constructor
     return opts.loaded;
   });
   const lines = opts.lines ?? { back: [{ emotion: 'sleepy' as const, text: 'Oh. Hi.' }] };
-  const speaker = new EventSpeaker({ runner: { startEvent }, modelLoaded, picker: new LinePicker(lines, () => 0), log });
+  const speaker = new EventSpeaker({ runner: { startEvent }, modelLoaded, picker: new LinePicker(lines, () => 0), log, canStart: opts.canStart });
   return { speaker, startEvent, log };
 };
 const back = { kind: 'back' as const, awayMs: 1_230_000 };
@@ -37,6 +37,22 @@ describe('EventSpeaker', () => {
     expect(await speaker.speak({ kind: 'late-night' })).toBe(false);
     expect(startEvent).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith('[events] no canned line for late-night');
+  });
+  it('quiet mode that begins while waiting for ps drops the line', async () => {
+    let ok = true;
+    const { speaker, startEvent, log } = mk({ loaded: true, canStart: () => ok });
+    ok = false;
+    expect(await speaker.speak(back)).toBe(false);
+    expect(startEvent).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith('[events] line dropped: quiet');
+    const canned = mk({ loaded: false, canStart: () => false });
+    expect(await canned.speaker.speak(back)).toBe(false);
+    expect(canned.startEvent).not.toHaveBeenCalled();
+  });
+  it('starts when canStart allows it', async () => {
+    const { speaker, startEvent } = mk({ loaded: true, canStart: () => true });
+    expect(await speaker.speak(back)).toBe(true);
+    expect(startEvent).toHaveBeenCalled();
   });
   it('false when the runner refuses', async () => {
     expect(await mk({ loaded: true, start: 0 }).speaker.speak(back)).toBe(false);

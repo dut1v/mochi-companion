@@ -9,7 +9,8 @@ const s: MenuState = {
   voiceEnabled: true,
   silent: true,
   muteLabel: 'Mute voice',
-  muted: false
+  muted: false,
+  peeking: false
 };
 function actions(): MenuActions {
   return { setQuiet: vi.fn(), snooze: vi.fn(), setChattiness: vi.fn(), toggleMute: vi.fn(), changeHotkey: vi.fn(), quit: vi.fn() };
@@ -58,6 +59,13 @@ describe('buildMenu', () => {
     const a = actions();
     (buildMenu({ ...s, silent: false }, a)[4].click as () => void)();
     expect(a.toggleMute).toHaveBeenCalled();
+  });
+
+  it('Change hotkey is disabled while she is hidden by quiet mode, and back during a peek', () => {
+    const hk = (st: MenuState) => buildMenu(st, actions()).find((i) => i.label === 'Change hotkey…');
+    expect(hk(s)).toMatchObject({ enabled: true });
+    expect(hk({ ...s, quietActive: true, quietReason: 'manual' })).toMatchObject({ enabled: false });
+    expect(hk({ ...s, quietActive: true, quietReason: 'manual', peeking: true })).toMatchObject({ enabled: true });
   });
 
   it('fullscreen quiet mode cannot be switched off from the menu', () => {

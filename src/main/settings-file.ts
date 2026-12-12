@@ -11,7 +11,7 @@ export function withSetting(raw: string | null, section: string, key: string, va
   } else {
     let parsed: unknown;
     try {
-      parsed = JSON.parse(raw.replace(/^﻿/, ''));
+      parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
     } catch {
       return null;
     }

@@ -43,6 +43,14 @@ describe('character', () => {
     });
     expect(p).toContain(`The user is in Code ("${'x'.repeat(60)}…") for 0 min.`);
   });
+  it('a title with newlines and control characters is one line', () => {
+    const p = buildSystemPrompt(sheet, {
+      userName: '',
+      now,
+      activity: { app: 'Code.exe', title: 'a\nb\t c\u0007d', sinceMs: 120_000 },
+    });
+    expect(p).toContain('The user is in Code ("a b cd") for 2 min.');
+  });
   it('an empty title is left out', () =>
     expect(
       buildSystemPrompt(sheet, { userName: '', now, activity: { app: 'Code.exe', title: '', sinceMs: 120_000 } }),

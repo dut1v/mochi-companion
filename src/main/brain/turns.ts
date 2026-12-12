@@ -68,7 +68,7 @@ const TIMED_OUT = Symbol('timed out');
 export class TurnRunner {
   private id = 0;
   private controller: AbortController | null = null;
-  /** True from start()/startEvent() until the turn's run ends (or interrupt()). */
+  /** True from start()/startEvent() until the turn's speech has ended (speech-end) or interrupt(). */
   busy = false;
   /** When the last user turn started; -Infinity before the first. */
   lastUserTurnAt = -Infinity;

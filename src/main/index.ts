@@ -57,7 +57,8 @@ function loadCharacter(path: string): CharacterSheet {
   }
 }
 
-function startOllamaInBackground(cfg: OllamaSettings): void {
+/** `mayWarm` is asked at the moment the warm-up would run (quiet mode may have started meanwhile). */
+function startOllamaInBackground(cfg: OllamaSettings, mayWarm: () => boolean): void {
   const host = cfg.host;
   void ensureOllama({
     ping: () => pingOllama(host),
@@ -74,6 +75,10 @@ function startOllamaInBackground(cfg: OllamaSettings): void {
     .then(async (ok) => {
       console.log(`[ollama] ensureOllama: ${ok ? 'reachable' : 'NOT reachable'} at ${host}`);
       if (!ok) return;
+      if (!mayWarm()) {
+        console.log('[ollama] warm-up skipped (quiet mode)');
+        return;
+      }
       // Load the model into memory now so the first reply is not a cold start. Never blocks or throws.
       const t0 = Date.now();
       const res = await warmUpModel(cfg);
@@ -117,7 +122,8 @@ app.whenReady().then(() => {
         voiceEnabled: settings.voice.enabled,
         silent,
         muteLabel: settings.voice.mode === 'sounds' ? 'Mute sounds' : 'Mute voice',
-        muted
+        muted,
+        peeking: quiet?.peeking ?? false
       },
       {
         setQuiet: (on) => quiet?.setManual(on, Date.now()),
@@ -162,7 +168,9 @@ app.whenReady().then(() => {
     chat: createOllamaChat(settings.ollama),
     systemPrompt: () => buildSystemPrompt(sheet, { userName: settings.userName, now: new Date(), activity: loop?.activity() ?? null })
   });
-  startOllamaInBackground(settings.ollama);
+  // Quiet mode with no peek: models stay unloaded (startup warm-up and Whisper must not undo the unload).
+  const quietHidden = (): boolean => quiet !== undefined && quiet.active && !quiet.peeking;
+  startOllamaInBackground(settings.ollama, () => !quietHidden());
 
   const noticeChannel = createNoticeChannel((n) => send(IPC.notice, n));
   notices = noticeChannel;
@@ -194,18 +202,22 @@ app.whenReady().then(() => {
     store: createPresenceStore(join(app.getPath('userData'), 'presence.json'), log)
   });
   const picker = new LinePicker(loadEventLines(join(root, 'config', 'event-lines.json'), log));
-  const speaker = new EventSpeaker({ runner, modelLoaded: () => isModelLoaded(settings.ollama), picker, log });
-  // "retry later" (false) and errors are one log line each: no notice, no throw.
-  const background = (what: string, p: Promise<boolean>): void => {
+  const speaker = new EventSpeaker({ runner, modelLoaded: () => isModelLoaded(settings.ollama),
+    canStart: () => !(quiet?.active ?? false),
+    picker,
+    log
+  });
+  // A failure (false) or an error is one log line: no notice, no throw, no retry.
+  const background = (what: string, p: Promise<boolean>, hint = ''): void => {
     p.then((ok) => {
-      if (!ok) log(`[quiet] ${what} failed (helper unavailable?)`);
+      if (!ok) log(`[quiet] ${what} failed${hint}`);
     }).catch((err: unknown) => log(`[quiet] ${what} failed: ${err instanceof Error ? err.message : String(err)}`));
   };
   const loadModels = (): void => {
     void warmUpModel(settings.ollama).then((r) => {
       if (!r.ok && !r.skipped) log(`[quiet] model warm-up failed: ${r.error}`);
     });
-    if (settings.voice.enabled) background('whisper load', helperClient.sttLoad());
+    if (settings.voice.enabled) background('whisper load', helperClient.sttLoad(), ' (helper unavailable?)');
   };
   const quietMode = new QuietMode(
     {
@@ -222,7 +234,7 @@ app.whenReady().then(() => {
       },
       unloadModels: () => {
         background('model unload', unloadModel(settings.ollama));
-        if (settings.voice.enabled) background('whisper unload', helperClient.sttUnload());
+        if (settings.voice.enabled) background('whisper unload', helperClient.sttUnload(), ' (helper unavailable?)');
       },
       loadModels,
       wake: loadModels,
@@ -270,7 +282,12 @@ app.whenReady().then(() => {
     if (e.sender !== win.webContents) return;
     quietMode.rendererIdle(Date.now());
   });
-  const downloads = watchDownloads(app.getPath('downloads'), (file) => eventLoop.emit({ kind: 'download-done', file }), log);
+  const downloads = watchDownloads(app.getPath('downloads'), (file) => {
+      if (!loopStarted) return; // not spoken into a renderer that is not ready yet
+      eventLoop.emit({ kind: 'download-done', file });
+    },
+    log
+  );
   app.on('will-quit', () => downloads.close());
   try {
     const tray = createTray(menu);
@@ -326,6 +343,8 @@ app.whenReady().then(() => {
         const was = voice.sttReady;
         voice.setHealth(h);
         console.log(describeHealth(h));
+        // The helper came up while she is hidden: it loads Whisper itself, so unload it again.
+        if (!was && voice.sttReady && quietHidden()) background('whisper unload', helperClient.sttUnload(), ' (helper unavailable?)');
         if (!was && voice.sttReady && shownNoEars) {
           shownNoEars = false;
           noticeChannel.post(noticeEarsReady(capture?.current ?? null));
@@ -343,6 +362,7 @@ app.whenReady().then(() => {
       .then((h) => {
         voice.setHealth(h);
         console.log(describeHealth(h));
+        if (quietHidden()) background('whisper unload', helperClient.sttUnload(), ' (helper unavailable?)');
         const notice = voice.startupNotice();
         if (notice) {
           shownNoEars = notice === NOTICE_NO_EARS;

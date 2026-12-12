@@ -131,4 +131,10 @@ describe('createPresenceStore', () => {
     expect(() => s.setLastDay('2026-12-12')).not.toThrow();
     expect(log).toHaveBeenCalledTimes(1);
   });
+  it('first-today and late-night come before back in the same poll', () => {
+    const q = new PresenceTracker({ longSessionHours: 2, store: memStore('2026-12-10') });
+    q.update(30 * 60_000, at(12, 1, 30));
+    const both = q.update(0, at(12, 2, 30));
+    expect(both.map((e) => e.kind)).toEqual(['first-today', 'late-night', 'back']);
+  });
 });

@@ -47,7 +47,7 @@ describe('settings', () => {
     expect(s.voice.port).toBe(8765);
   });
   it('reads a file that starts with a UTF-8 BOM', () => {
-    writeFileSync(join(tmp, 's.json'), '﻿' + '{"ollama":{"model":"x"}}');
+    writeFileSync(join(tmp, 's.json'), '\uFEFF' + '{"ollama":{"model":"x"}}');
     expect(loadSettings(join(tmp, 's.json')).ollama.model).toBe('x');
   });
   it('falls back to defaults on invalid JSON', () => {
@@ -65,13 +65,13 @@ describe('settings', () => {
     expect(DEFAULT_SETTINGS.events.chattiness).toBe('normal');
     expect(DEFAULT_SETTINGS.events.ignoreApps).toContain('KeePassXC.exe');
     expect(DEFAULT_SETTINGS.events.ignoreTitleWords).toContain('InPrivate');
-    expect(DEFAULT_SETTINGS.quiet).toEqual({ autoFullscreen: true, games: [] });
+    expect(DEFAULT_SETTINGS.quiet).toEqual({ autoFullscreen: true, games: [], ignoreFullscreenApps: [] });
   });
   it('partial sections merge with defaults', () => {
     const s = load('{"events":{"chattiness":"chatty"},"quiet":{"games":["eldenring.exe"]}}');
     expect(s.events.chattiness).toBe('chatty');
     expect(s.events.enabled).toBe(true);
-    expect(s.quiet).toEqual({ autoFullscreen: true, games: ['eldenring.exe'] });
+    expect(s.quiet).toEqual({ autoFullscreen: true, games: ['eldenring.exe'], ignoreFullscreenApps: [] });
   });
   it('bad values fall back with a warning', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -85,6 +85,18 @@ describe('settings', () => {
     expect(s.quiet.games).toEqual(['a.exe']);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+  it('quiet.ignoreFullscreenApps loads, and bad values fall back', () => {
+    expect(load('{"quiet":{"ignoreFullscreenApps":["zen.exe"]}}').quiet.ignoreFullscreenApps).toEqual(['zen.exe']);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(load('{"quiet":{"ignoreFullscreenApps":"zen.exe"}}').quiet.ignoreFullscreenApps).toEqual([]);
+    warn.mockRestore();
+  });
+  it('list entries are trimmed and empty ones dropped', () => {
+    const s = load('{"events":{"ignoreApps":[" KeePassXC.exe ","  "]},"quiet":{"games":[" a.exe"],"ignoreFullscreenApps":["zen.exe ",""]}}');
+    expect(s.events.ignoreApps).toEqual(['KeePassXC.exe']);
+    expect(s.quiet.games).toEqual(['a.exe']);
+    expect(s.quiet.ignoreFullscreenApps).toEqual(['zen.exe']);
   });
   it('a section that is not an object is replaced by defaults', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

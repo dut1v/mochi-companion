@@ -86,17 +86,25 @@ export async function warmUpModel(
   }
 }
 
-/** Is the configured model resident in Ollama right now? Never throws. */
+/** Is the configured model resident in Ollama right now? Never throws; false if `ps` takes longer than timeoutMs. */
 export async function isModelLoaded(
   cfg: OllamaSettings,
   client: { ps(): Promise<{ models: { name: string; model: string }[] }> } = new Ollama({ host: cfg.host }),
+  timeoutMs = 1500,
 ): Promise<boolean> {
   if (!cfg.model) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const { models } = await client.ps();
-    return models.some((m) => m.name === cfg.model || m.model === cfg.model);
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), timeoutMs);
+    });
+    const res = await Promise.race([client.ps(), timeout]);
+    if (res === null) return false;
+    return res.models.some((m) => m.name === cfg.model || m.model === cfg.model);
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

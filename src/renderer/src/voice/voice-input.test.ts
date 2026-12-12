@@ -78,6 +78,52 @@ describe('VoiceInput', () => {
     expect(s.deps.notice).not.toHaveBeenCalled();
   });
 
+  it('cancel while the recorder is still starting stops it and never shows listening', async () => {
+    const s = setup();
+    let release!: () => void;
+    (s.recorder.start as ReturnType<typeof vi.fn>).mockImplementation(
+      () => new Promise<void>((r) => (release = r))
+    );
+    const p = s.input.toggle();
+    expect(s.input.state).toBe('starting');
+    s.input.cancel();
+    expect(s.input.state).toBe('idle');
+    (s.recorder.cancel as ReturnType<typeof vi.fn>).mockClear();
+    (s.deps.onListening as ReturnType<typeof vi.fn>).mockClear();
+    release();
+    await p;
+    expect(s.recorder.cancel).toHaveBeenCalledTimes(1);
+    expect(s.deps.onListening).not.toHaveBeenCalledWith(true);
+    expect(s.input.state).toBe('idle');
+    expect(s.deps.notice).not.toHaveBeenCalled();
+  });
+
+  it('cancel while stopping does not submit and shows no notice', async () => {
+    const s = setup();
+    await s.input.toggle();
+    let release!: (r: Recording | null) => void;
+    (s.recorder.stop as ReturnType<typeof vi.fn>).mockImplementation(
+      () => new Promise<Recording | null>((r) => (release = r))
+    );
+    s.advance(1000);
+    const p = s.input.toggle();
+    expect(s.input.state).toBe('stopping');
+    s.input.cancel();
+    release(rec);
+    await p;
+    expect(s.deps.submit).not.toHaveBeenCalled();
+    expect(s.deps.notice).not.toHaveBeenCalled();
+    expect(s.deps.onListening).toHaveBeenLastCalledWith(false);
+    expect(s.input.state).toBe('idle');
+    // a later recording submits again
+    (s.recorder.stop as ReturnType<typeof vi.fn>).mockResolvedValue(rec);
+    s.advance(1000);
+    await s.input.toggle();
+    s.advance(1000);
+    await s.input.toggle();
+    expect(s.deps.submit).toHaveBeenCalledWith(rec);
+  });
+
   it('cancel while idle does nothing', () => {
     const s = setup();
     s.input.cancel();

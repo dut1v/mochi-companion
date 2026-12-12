@@ -95,11 +95,12 @@ export class EventLoop {
     return this.focus.activity(this.deps.now());
   }
 
+  private rules() {
+    return { apps: this.deps.events.ignoreApps, titleWords: this.deps.events.ignoreTitleWords };
+  }
+
   private ignored(app: string, title: string): boolean {
-    return isIgnored(app, title, {
-      apps: this.deps.events.ignoreApps,
-      titleWords: this.deps.events.ignoreTitleWords,
-    });
+    return isIgnored(app, title, this.rules());
   }
 
   pollFast(): void {
@@ -107,8 +108,10 @@ export class EventLoop {
     const fg = this.deps.probe?.foreground() ?? null;
     // Privacy: the current app AND current title are checked on every poll.
     const trackable =
-      fg !== null && !this.ignored(fg.app, fg.title) && !APP_EVENT_EXEMPT.includes(fg.app.toLowerCase());
-    const fullscreen = (fg !== null && isFullscreenWindow(fg, this.deps.selfPid)) || isFullscreenState(this.lastState);
+      fg !== null && fg.app !== '' && !this.ignored(fg.app, fg.title) && !APP_EVENT_EXEMPT.includes(fg.app.toLowerCase());
+    const fsIgnored = this.deps.quietSettings.ignoreFullscreenApps.map((a) => a.toLowerCase());
+    const fullscreen =
+      (fg !== null && !fsIgnored.includes(fg.app.toLowerCase()) && isFullscreenWindow(fg, this.deps.selfPid)) || isFullscreenState(this.lastState);
     this.fullscreenSeen = fullscreen;
     this.deps.quiet.sample({ fullscreen, gameRunning: this.gameRunning }, now);
     this.deps.quiet.tick(now);
@@ -122,7 +125,7 @@ export class EventLoop {
     const now = this.deps.now();
     const probe = this.deps.probe;
     this.lastState = probe?.notificationState() ?? 0;
-    const apps = probe?.windowApps() ?? [];
+    const apps = probe?.windowApps((t) => isIgnored('', t, this.rules())) ?? [];
     const games = this.deps.quietSettings.games.map((g) => g.toLowerCase()).filter((g) => g !== '');
     this.gameRunning = apps.some((a) => games.includes(a.toLowerCase()));
 

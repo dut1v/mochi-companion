@@ -8,7 +8,7 @@ describe('withSetting', () => {
   it('creates the section in a missing file', () =>
     expect(JSON.parse(withSetting(null, 'events', 'chattiness', 'quiet')!)).toEqual({ events: { chattiness: 'quiet' } }));
   it('keeps everything else and drops a BOM', () => {
-    const out = withSetting('﻿{"voice":{"hotkey":"F8"},"userName":"x"}', 'events', 'chattiness', 'chatty')!;
+    const out = withSetting('\uFEFF{"voice":{"hotkey":"F8"},"userName":"x"}', 'events', 'chattiness', 'chatty')!;
     expect(out.startsWith('{')).toBe(true);
     expect(out.endsWith('\n')).toBe(true);
     expect(JSON.parse(out)).toEqual({ voice: { hotkey: 'F8' }, userName: 'x', events: { chattiness: 'chatty' } });

@@ -6,6 +6,8 @@ import type { PcEvent } from './types';
 export interface EventSpeakerDeps {
   runner: { startEvent(i: EventTurnInput): number };
   modelLoaded(): Promise<boolean>;
+  /** Checked right before a turn starts, after the (possibly slow) model check; false drops the line. */
+  canStart?(): boolean;
   picker: LinePicker;
   log(line: string): void;
 }
@@ -22,6 +24,10 @@ export class EventSpeaker {
       loaded = await this.deps.modelLoaded();
     } catch {
       loaded = false;
+    }
+    if (this.deps.canStart && !this.deps.canStart()) {
+      this.deps.log('[events] line dropped: quiet');
+      return false;
     }
     if (loaded) return this.deps.runner.startEvent({ note }) !== 0;
     const line = this.deps.picker.pick(e);

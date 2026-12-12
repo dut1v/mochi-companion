@@ -86,8 +86,10 @@ export class PresenceTracker {
     if (idleMs >= ACTIVE_MS) return events;
 
     // Active from here on.
+    // first-today and late-night go before back: when one poll yields several, the director's gap then drops `back`, not the greeting.
+    let back: PcEvent | null = null;
     if (this.awayFrom !== null) {
-      events.push({ kind: 'back', awayMs: t - this.awayFrom });
+      back = { kind: 'back', awayMs: t - this.awayFrom };
       this.awayFrom = null;
       this.sessionStart = t;
     }
@@ -96,13 +98,14 @@ export class PresenceTracker {
       events.push({ kind: 'first-today' });
       this.store.setLastDay(day);
     }
-    if (t - this.sessionStart >= this.longSessionHours * HOUR_MS) {
-      events.push({ kind: 'long-session', hours: this.longSessionHours });
-      this.sessionStart = t;
-    }
     if (isLateNight(now) && this.lateNightDay !== day) {
       events.push({ kind: 'late-night' });
       this.lateNightDay = day;
+    }
+    if (back) events.push(back);
+    if (t - this.sessionStart >= this.longSessionHours * HOUR_MS) {
+      events.push({ kind: 'long-session', hours: this.longSessionHours });
+      this.sessionStart = t;
     }
     return events;
   }

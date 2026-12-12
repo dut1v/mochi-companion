@@ -27,6 +27,7 @@
   },
   "quiet": {
     "autoFullscreen": true,
-    "games": []
+    "games": [],
+    "ignoreFullscreenApps": []
   }
 }
