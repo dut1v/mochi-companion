@@ -63,11 +63,12 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
   let waiting = false; // the "..." placeholder is showing; the first text/error/done replaces it
   let measure: { from: number; label: string } | null = null;
   const turn = new SpeechTurn({
-    enqueue: (seq, wav) => player.enqueue(seq, wav),
+    enqueue: (seq, wav, mouth) => player.enqueue(seq, wav, mouth),
     end: (count) => player.end(count),
     stop: () => player.stop(),
     finish: () => bubble.finish(),
-    finishAfter: (ms) => bubble.finishAfter(ms)
+    finishAfterAudio: () => bubble.finishAfterAudio(),
+    audioDone: (ms) => bubble.audioDone(ms)
   });
 
   player.onStart(() => {
@@ -130,7 +131,7 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
         turn.error(); // stops the voice, ignores the rest of the turn, finishes the bubble (after setText)
         break;
       case 'audio':
-        turn.audio(e.seq, e.wav);
+        turn.audio(e.seq, e.wav, e.mouth !== false);
         break;
       case 'speech-end':
         turn.speechEnd(e.count);

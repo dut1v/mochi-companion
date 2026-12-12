@@ -1,12 +1,15 @@
 export const SPEECH_TAIL_MS = 1500;
 
 export interface SpeechTurnIo {
-  enqueue(seq: number, wav: Uint8Array): void;
+  enqueue(seq: number, wav: Uint8Array, mouth: boolean): void;
   end(count: number): void;
   stop(): void;
-  /** Hide the bubble after the text-length delay. */
+  /** Hide the bubble after the text-length delay (drops any wait for audio). */
   finish(): void;
-  finishAfter(ms: number): void;
+  /** Hide the bubble at the later of the text-length delay and audioDone() + tail. */
+  finishAfterAudio(): void;
+  /** The sound is over: the bubble may hide `tailMs` later (but not before the text delay). */
+  audioDone(tailMs: number): void;
 }
 
 /** Bookkeeping of one turn's speech: what audio / speech-end / idle / error / mute do to the player and bubble. */
@@ -25,9 +28,9 @@ export class SpeechTurn {
     this.io.stop();
   }
 
-  audio(seq: number, wav: Uint8Array): void {
+  audio(seq: number, wav: Uint8Array, mouth: boolean): void {
     if (this.failed || this.silenced) return;
-    this.io.enqueue(seq, wav);
+    this.io.enqueue(seq, wav, mouth);
   }
 
   speechEnd(count: number): void {
@@ -37,6 +40,7 @@ export class SpeechTurn {
       return;
     }
     this.speechPending = true;
+    this.io.finishAfterAudio();
     this.io.end(count);
   }
 
@@ -44,7 +48,7 @@ export class SpeechTurn {
   idle(): void {
     if (!this.speechPending) return;
     this.speechPending = false;
-    this.io.finishAfter(SPEECH_TAIL_MS);
+    this.io.audioDone(SPEECH_TAIL_MS);
   }
 
   error(): void {

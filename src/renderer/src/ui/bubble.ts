@@ -1,3 +1,5 @@
+import { HideSchedule } from './hide-schedule';
+
 const MIN_HIDE_MS = 4000;
 const MAX_HIDE_MS = 15000;
 const MS_PER_CHAR = 60;
@@ -13,6 +15,7 @@ export class SpeechBubble {
   private readonly el: HTMLDivElement;
   private text = '';
   private hideTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly schedule = new HideSchedule(() => performance.now());
 
   constructor(private readonly root: HTMLElement) {
     this.el = document.createElement('div');
@@ -28,6 +31,7 @@ export class SpeechBubble {
   /** Starts a fresh bubble: clears the text and cancels any pending hide. */
   show(): void {
     clearTimeout(this.hideTimer);
+    this.schedule.reset();
     this.text = '';
     this.el.textContent = '';
     this.el.hidden = false;
@@ -45,19 +49,30 @@ export class SpeechBubble {
 
   /** The reply is complete: hide after a delay proportional to its length. */
   finish(): void {
-    clearTimeout(this.hideTimer);
-    this.hideTimer = setTimeout(() => this.hideNow(), bubbleHideDelayMs(this.text));
+    this.arm(this.schedule.textDone(bubbleHideDelayMs(this.text), false));
   }
 
-  /** Hide `ms` from now (replaces any pending hide); used to keep the bubble up while she speaks. */
-  finishAfter(ms: number): void {
-    clearTimeout(this.hideTimer);
-    this.hideTimer = setTimeout(() => this.hideNow(), ms);
+  /** The reply is complete but a sound is still coming: hide only after both the text delay and the sound (audioDone). */
+  finishAfterAudio(): void {
+    this.arm(this.schedule.textDone(bubbleHideDelayMs(this.text), true));
+  }
+
+  /** The sound is over: hide at the later of the text delay and `ms` from now. */
+  audioDone(ms: number): void {
+    const delay = this.schedule.audioDone(ms);
+    if (delay !== null) this.arm(delay);
   }
 
   hideNow(): void {
     clearTimeout(this.hideTimer);
+    this.schedule.reset();
     this.el.hidden = true;
+  }
+
+  /** Replaces any pending hide timer; null (waiting for the sound) leaves none. */
+  private arm(delayMs: number | null): void {
+    clearTimeout(this.hideTimer);
+    this.hideTimer = delayMs === null ? undefined : setTimeout(() => this.hideNow(), delayMs);
   }
 
   /** Centers the bubble horizontally on `x` with its bottom edge at `y`, clamped inside the root. */
