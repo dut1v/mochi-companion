@@ -230,13 +230,81 @@ describe('TurnRunner', () => {
     expect(out.find((e) => e.type === 'done')).toMatchObject({ text: 'Hi.' });
   });
   it('an event turn never interrupts a running turn', async () => {
-    const { runner, out, react } = setup({ gen: hang });
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const { runner, out, react, cancel } = setup({
+      gen: async function* () {
+        await gate;
+        yield* reply('Mine.');
+      }
+    });
     expect(runner.start({ text: 'a' })).toBe(1);
     expect(runner.busy).toBe(true);
+    cancel.mockClear();
     expect(runner.startEvent({ note: 'n' })).toBe(0);
+    expect(react).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+    release();
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(out.every((e) => e.requestId === 1)).toBe(true);
+    expect(out.find((e) => e.type === 'done')).toMatchObject({ text: 'Mine.' });
+  });
+  it('a blank event note without a line starts nothing', async () => {
+    const { runner, out, react } = setup();
+    expect(runner.startEvent({ note: '  ' })).toBe(0);
     await settle();
     expect(react).not.toHaveBeenCalled();
     expect(out).toEqual([]);
+    expect(runner.busy).toBe(false);
+  });
+  it('a synchronous throw from react still ends an event turn quietly', async () => {
+    const { runner, out, logs, timers } = setup({
+      reactGen: () => {
+        throw new Error('sync');
+      }
+    });
+    runner.startEvent({ note: 'n' });
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(out.map((e) => e.type)).toEqual(['start', 'done', 'speech-end']);
+    expect(logs).toContain('[turn] event line failed: sync');
+    expect(timers.every((t) => t.cancelled)).toBe(true);
+  });
+  it('busy lasts until speech-end and interrupt/start abort the speech tail after done', async () => {
+    for (const abort of ['interrupt', 'start'] as const) {
+      const ttsCalls: string[] = [];
+      const { runner, out } = setup({
+        events: reply('One. Two. Three.'),
+        tts: async (t: string, s: AbortSignal) => {
+          ttsCalls.push(t);
+          await new Promise((r) => setTimeout(r, 40));
+          if (s.aborted) throw new Error('aborted');
+          return new Uint8Array([1]);
+        }
+      });
+      runner.start({ text: 'hi' });
+      await vi.waitFor(() => expect(out.some((e) => e.type === 'done')).toBe(true));
+      await settle();
+      expect(runner.busy).toBe(true);
+      expect(out.some((e) => e.type === 'speech-end')).toBe(false);
+      const before = out.length;
+      if (abort === 'interrupt') runner.interrupt();
+      else runner.start({ text: 'again' });
+      await new Promise((r) => setTimeout(r, 300));
+      // The old turn's remaining sentences are never synthesized or delivered.
+      expect(ttsCalls.filter((t) => t === 'Three.').length).toBe(abort === 'interrupt' ? 0 : 1);
+      expect(out.slice(before).some((e) => e.requestId === 1)).toBe(false);
+      if (abort === 'interrupt') {
+        expect(out.length).toBe(before);
+        expect(runner.busy).toBe(false);
+      }
+    }
+  });
+  it('busy stays true until speech-end, then startEvent works again', async () => {
+    const { runner, out } = setup();
+    runner.start({ text: 'hi' });
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(runner.busy).toBe(false);
+    expect(runner.startEvent({ note: 'n' })).toBe(2);
   });
   it('a user turn aborts an event turn and cancels the conversation first', async () => {
     let release: () => void = () => {};
@@ -322,9 +390,10 @@ describe('TurnRunner', () => {
     runner.start({ text: 'hi' });
     await vi.waitFor(() => expect(timers.length).toBe(1));
     expect(timers[0].ms).toBe(FIRST_REPLY_TIMEOUT_MS);
+    cancel.mockClear();
     timers[0].cb();
     await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
-    expect(cancel).toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledTimes(1);
     expect(out.map((e) => e.type)).toEqual(['error', 'speech-end']);
     expect(out[0]).toMatchObject({ type: 'error', message: SLOW_BRAIN });
     expect(runner.busy).toBe(false);

@@ -43,7 +43,7 @@ export class Conversation {
 
   /** Mochi reacts to something that happened on the PC (the user said nothing). */
   react(note: string): AsyncGenerator<ConversationEvent> {
-    return this.turn(note.trim() === '' ? '' : eventMessage(note));
+    return this.turn(note.trim() === '' ? '' : eventMessage(note), true);
   }
 
   /** Records a canned reaction in the history as if the model had said it. Never calls the model. */
@@ -53,7 +53,8 @@ export class Conversation {
     this.trim();
   }
 
-  private async *turn(text: string): AsyncGenerator<ConversationEvent> {
+  /** `dropIfUnanswered`: an aborted or failed turn takes its (event) message back out of the history. */
+  private async *turn(text: string, dropIfUnanswered = false): AsyncGenerator<ConversationEvent> {
     if (text === '') return;
 
     this.controller?.abort();
@@ -69,6 +70,7 @@ export class Conversation {
     let emotion = 'neutral';
     let reply = '';
     let completed = false;
+    let answered = false;
     const handle = (pieces: ParsedPiece[]): ConversationEvent[] => {
       for (const p of pieces) {
         if (p.type === 'emotion') emotion = p.emotion;
@@ -95,6 +97,7 @@ export class Conversation {
       this.messages.push({ role: 'assistant', content: `[${emotion}] ${reply}` });
       this.trim();
       completed = true;
+      answered = true;
       yield { type: 'done', text: reply };
     } catch (err) {
       completed = true;
@@ -105,6 +108,10 @@ export class Conversation {
     } finally {
       // Early return() by the consumer counts as an abort: release the chat stream.
       if (!completed) controller.abort();
+      if (dropIfUnanswered && !answered) {
+        const idx = this.messages.indexOf(userMsg);
+        if (idx >= 0) this.messages.splice(idx, 1);
+      }
       if (this.controller === controller) this.controller = null;
     }
   }

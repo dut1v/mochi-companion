@@ -88,6 +88,7 @@ export class TurnRunner {
   /** Mochi's own reaction. Never interrupts a running turn: returns 0 when busy. */
   startEvent(input: EventTurnInput): number {
     if (this.busy) return 0;
+    if (!input.line && input.note.trim() === '') return 0;
     return this.launch({ event: input });
   }
 
@@ -103,20 +104,22 @@ export class TurnRunner {
     this.controller = controller;
     this.busy = true;
     const id = ++this.id;
-    void this.run(id, controller.signal, input)
-      .catch((err) => {
-        this.deps.log?.(`[turn] failed: ${rawMessage(err)}`);
-      })
-      .finally(() => {
-        if (this.controller === controller) {
-          this.controller = null;
-          this.busy = false;
-        }
-      });
+    // The turn (and busy) lasts until its speech ends, not until run() settles: the pipeline keeps
+    // synthesizing after `done`, and interrupt()/start() must still be able to abort that tail.
+    const release = (): void => {
+      if (this.controller === controller) {
+        this.controller = null;
+        this.busy = false;
+      }
+    };
+    void this.run(id, controller.signal, input, release).catch((err) => {
+      this.deps.log?.(`[turn] failed: ${rawMessage(err)}`);
+      release();
+    });
     return id;
   }
 
-  private async run(id: number, signal: AbortSignal, input: RunInput): Promise<void> {
+  private async run(id: number, signal: AbortSignal, input: RunInput, release: () => void): Promise<void> {
     const { deps } = this;
     const isEvent = 'event' in input;
     const emit = (e: ConversationEvent | SpeechEvent | TurnStartEvent): void => {
@@ -132,7 +135,10 @@ export class TurnRunner {
             emit({ type: 'audio', seq, wav: clip.data, mouth: clip.mouth });
             deps.log?.(`[sounds] ${cue}: ${clip.name}`);
           },
-          onEnd: (count) => emit({ type: 'speech-end', count })
+          onEnd: (count) => {
+            release();
+            emit({ type: 'speech-end', count });
+          }
         })
       : new SpeechPipeline({
           synthesize: async (text, s) => {
@@ -144,7 +150,10 @@ export class TurnRunner {
           canSpeak: () => deps.voice.ttsReady && !deps.isMuted(),
           signal,
           onAudio: (seq, wav) => emit({ type: 'audio', seq, wav }),
-          onEnd: (count) => emit({ type: 'speech-end', count }),
+          onEnd: (count) => {
+            release();
+            emit({ type: 'speech-end', count });
+          },
           onError: (err) => deps.log?.(`[voice] tts failed: ${rawMessage(err)}`)
         });
     let ended = false;
@@ -209,11 +218,12 @@ export class TurnRunner {
       // The first-reply timer starts with the call and is cleared on the first event.
       let timedOut: () => void = () => {};
       const timeout = new Promise<typeof TIMED_OUT>((resolve) => (timedOut = () => resolve(TIMED_OUT)));
-      const clearTimer = (deps.setTimer ?? defaultSetTimer)(FIRST_REPLY_TIMEOUT_MS, () => timedOut());
-      const stream = isEvent ? deps.conversation.react(text) : deps.conversation.send(text);
-      const iterator = stream[Symbol.asyncIterator]();
+      let clearTimer: () => void = () => {};
       let first = true;
       try {
+        clearTimer = (deps.setTimer ?? defaultSetTimer)(FIRST_REPLY_TIMEOUT_MS, () => timedOut());
+        const stream = isEvent ? deps.conversation.react(text) : deps.conversation.send(text);
+        const iterator = stream[Symbol.asyncIterator]();
         for (;;) {
           const next = await (first ? Promise.race([iterator.next(), timeout]) : iterator.next());
           if (first) {

@@ -149,6 +149,27 @@ describe('Conversation event turns', () => {
     expect(events).toEqual([{ type: 'error', message: expect.any(String) }]);
     expect(c.history).toEqual([]);
   });
+  it('an aborted react drops its event message, an aborted send keeps the user message', async () => {
+    for (const kind of ['react', 'send'] as const) {
+      let release: () => void = () => {};
+      const gate = new Promise<void>((r) => (release = r));
+      const chat: ChatFn = async function* () {
+        yield '[happy] Hi';
+        await gate;
+        yield ' there.';
+      };
+      const c = new Conversation({ chat, systemPrompt: () => 'SYS' });
+      const events: ConversationEvent[] = [];
+      const run = (async () => {
+        for await (const e of kind === 'react' ? c.react('note') : c.send('hello')) events.push(e);
+      })();
+      await vi.waitFor(() => expect(events.length).toBeGreaterThan(0));
+      c.cancel();
+      release();
+      await run;
+      expect(c.history.length).toBe(kind === 'react' ? 0 : 1);
+    }
+  });
   it('remember stores a canned line without calling the model', () => {
     const chat = vi.fn(chatOf(['[neutral] never']));
     const c = new Conversation({ chat, systemPrompt: () => 'SYS' });
