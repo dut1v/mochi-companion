@@ -10,6 +10,18 @@ describe('settings', () => {
     tmp = mkdtempSync(join(tmpdir(), 'neko-'));
   });
 
+  it('mode defaults to sounds; speech is kept; junk falls back to sounds', () => {
+    const load = (json: string) => {
+      writeFileSync(join(tmp, 'm.json'), json);
+      return loadSettings(join(tmp, 'm.json'));
+    };
+    expect(DEFAULT_SETTINGS.voice.mode).toBe('sounds');
+    expect(load('{"voice":{"mode":"speech"}}').voice.mode).toBe('speech');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(load('{"voice":{"mode":"loud"}}').voice.mode).toBe('sounds');
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
   it('returns defaults when the file is missing', () => {
     expect(loadSettings(join(tmp, 'nope.json'))).toEqual(DEFAULT_SETTINGS);
   });

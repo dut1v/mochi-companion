@@ -16,8 +16,12 @@ export function buildHelperCommand(voice: VoiceSettings, root: string): HelperCo
     cwd: join(root, 'helper'),
     args: [
       '-m', 'neko_helper', '--port', String(voice.port),
-      '--kokoro-model', join(root, 'resources', 'voice', 'kokoro-v1.0.onnx'),
-      '--kokoro-voices', join(root, 'resources', 'voice', 'voices-v1.0.bin'),
+      ...(voice.mode === 'speech'
+        ? [
+            '--kokoro-model', join(root, 'resources', 'voice', 'kokoro-v1.0.onnx'),
+            '--kokoro-voices', join(root, 'resources', 'voice', 'voices-v1.0.bin')
+          ]
+        : []),
       '--whisper-model', voice.whisperModel,
       '--whisper-dir', join(root, 'resources', 'whisper')
     ]

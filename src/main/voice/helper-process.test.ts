@@ -11,8 +11,8 @@ const H: HelperHealth = {
 };
 
 describe('helper process', () => {
-  it('builds the helper command', () => {
-    const cmd = buildHelperCommand({ ...DEFAULT_SETTINGS.voice, port: 8765, whisperModel: 'medium' }, 'C:\\app');
+  it('builds the helper command (speech mode passes the Kokoro files)', () => {
+    const cmd = buildHelperCommand({ ...DEFAULT_SETTINGS.voice, mode: 'speech', port: 8765, whisperModel: 'medium' }, 'C:\\app');
     expect(cmd.command).toBe('C:\\app\\helper\\.venv\\Scripts\\python.exe');
     expect(cmd.cwd).toBe('C:\\app\\helper');
     expect(cmd.args).toEqual([
@@ -22,6 +22,12 @@ describe('helper process', () => {
       '--whisper-model', 'medium',
       '--whisper-dir', 'C:\\app\\resources\\whisper'
     ]);
+  });
+  it('sounds mode starts the helper without Kokoro', () => {
+    const { args } = buildHelperCommand({ ...DEFAULT_SETTINGS.voice, mode: 'sounds' }, 'C:\\app');
+    expect(args).not.toContain('--kokoro-model');
+    expect(args).not.toContain('--kokoro-voices');
+    expect(args).toContain('--whisper-model');
   });
   it('waitForHealth resolves when the helper answers', async () => {
     const answers = [null, null, H];

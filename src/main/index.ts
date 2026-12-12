@@ -16,6 +16,8 @@ import { createHelperClient } from './voice/helper-client';
 import { startHelper } from './voice/helper-process';
 import { VoiceService } from './voice/voice-service';
 import { hotkeyAction, registerVoiceHotkey } from './voice/hotkey';
+import { loadSoundLibrary, SOUND_FOLDERS } from './sounds/sound-library';
+import { SoundPicker } from './sounds/sound-picker';
 import { isAllowedPermission } from './permissions';
 import { NOTICE_EARS_WAKING, NOTICE_NO_EARS, noticeHotkeyTaken } from '../shared/notices';
 
@@ -72,7 +74,7 @@ app.whenReady().then(() => {
       settings.voice.enabled
         ? [
             {
-              label: 'Mute voice',
+              label: settings.voice.mode === 'sounds' ? 'Mute sounds' : 'Mute voice',
               type: 'checkbox',
               checked: muted,
               click: () => {
@@ -106,9 +108,15 @@ app.whenReady().then(() => {
 
   const helperClient = createHelperClient(`http://127.0.0.1:${settings.voice.port}`);
   const voice = new VoiceService(helperClient, settings.voice);
+  let sounds: SoundPicker | undefined;
+  if (settings.voice.enabled && settings.voice.mode === 'sounds') {
+    const library = loadSoundLibrary(join(root, 'resources', 'sounds'), (line) => console.log(line));
+    console.log(`[sounds] loaded: ${SOUND_FOLDERS.map((f) => `${f} ${library.get(f)?.length ?? 0}`).join(', ')}`);
+    sounds = new SoundPicker(library);
+  }
   registerBrainIpc(
     win,
-    (emit) => new TurnRunner({ conversation, voice, isMuted: () => muted, emit, log: (line) => console.log(line) })
+    (emit) => new TurnRunner({ conversation, voice, sounds, isMuted: () => muted, emit, log: (line) => console.log(line) })
   );
   if (settings.voice.enabled) {
     const hotkey = settings.voice.hotkey;

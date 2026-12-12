@@ -1,6 +1,6 @@
-# Sets up the Python voice helper: venv, packages, Kokoro files, Whisper models.
-# Usage: powershell -ExecutionPolicy Bypass -File scripts\setup-voice.ps1 [-Yes]
-param([switch]$Yes)
+# Sets up the Python voice helper: venv, packages, Whisper models (Kokoro files only with -Speech).
+# Usage: powershell -ExecutionPolicy Bypass -File scripts\setup-voice.ps1 [-Yes] [-Speech]
+param([switch]$Yes, [switch]$Speech)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -97,11 +97,15 @@ try {
     Invoke-Native { & $venvPy -m pip install --upgrade pip }
     Invoke-Native { & $venvPy -m pip install -r helper\requirements.txt }
 
-    # 4. Kokoro files
-    $voiceDir = Join-Path $root 'resources\voice'
-    $base = 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1'
-    Get-RemoteFile "$base/kokoro-v1.0.onnx" (Join-Path $voiceDir 'kokoro-v1.0.onnx') 325
-    Get-RemoteFile "$base/voices-v1.0.bin" (Join-Path $voiceDir 'voices-v1.0.bin') 28
+    # 4. Kokoro files (speech mode only)
+    if ($Speech) {
+        $voiceDir = Join-Path $root 'resources\voice'
+        $base = 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1'
+        Get-RemoteFile "$base/kokoro-v1.0.onnx" (Join-Path $voiceDir 'kokoro-v1.0.onnx') 325
+        Get-RemoteFile "$base/voices-v1.0.bin" (Join-Path $voiceDir 'voices-v1.0.bin') 28
+    } else {
+        Write-Host 'Skipping Kokoro (sounds mode; use -Speech for speech)'
+    }
 
     # 5. Whisper models
     $whisperDir = Join-Path $root 'resources\whisper'

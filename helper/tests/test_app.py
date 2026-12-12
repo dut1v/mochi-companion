@@ -87,3 +87,8 @@ def test_stt_rejects():
     unavailable = post_stt(TestClient(create_app(FakeTts(), None)), b'webm')
     assert unavailable.status_code == 503
     assert unavailable.json() == {'error': 'stt not available'}
+
+
+def test_health_with_tts_off_has_no_error():
+    body = TestClient(create_app(None, FakeStt())).get('/health').json()
+    assert body['tts'] == {'ready': False, 'error': None}

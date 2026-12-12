@@ -9,6 +9,7 @@
   },
   "voice": {
     "enabled": true,
+    "mode": "sounds",
     "port": 8765,
     "voice": "af_heart",
     "speed": 1.0,

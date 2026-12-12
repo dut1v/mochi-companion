@@ -18,12 +18,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def load_engines(args: argparse.Namespace) -> tuple[TtsEngine | None, SttEngine | None, dict[str, str]]:
     errors: dict[str, str] = {}
     tts: TtsEngine | None = None
-    try:
-        from .tts import KokoroTts
+    if args.kokoro_model:
+        try:
+            from .tts import KokoroTts
 
-        tts = KokoroTts(args.kokoro_model, args.kokoro_voices)
-    except Exception as e:  # noqa: BLE001 - reported to the client via /health
-        errors['tts'] = str(e) or type(e).__name__
+            tts = KokoroTts(args.kokoro_model, args.kokoro_voices)
+        except Exception as e:  # noqa: BLE001 - reported to the client via /health
+            errors['tts'] = str(e) or type(e).__name__
     stt: SttEngine | None = None
     try:
         from .stt import WhisperStt
@@ -37,7 +38,7 @@ def load_engines(args: argparse.Namespace) -> tuple[TtsEngine | None, SttEngine 
 def main() -> None:
     args = parse_args()
     tts, stt, errors = load_engines(args)
-    print(f"[helper] tts: {'ready' if tts else errors.get('tts', 'unavailable')}", flush=True)
+    print(f"[helper] tts: {'ready' if tts else errors.get('tts', 'off')}", flush=True)
     print(f"[helper] stt: {f'{stt.device}/{stt.model}' if stt else errors.get('stt', 'unavailable')}", flush=True)
     uvicorn.run(create_app(tts, stt, errors), host='127.0.0.1', port=args.port, log_level='warning')
 

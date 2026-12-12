@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   voice: {
     enabled: true,
+    mode: 'sounds',
     port: 8765,
     voice: 'af_heart',
     speed: 1.0,
@@ -37,11 +38,16 @@ export function loadSettings(filePath: string): Settings {
   try {
     const parsed = JSON.parse(raw.replace(/^\uFEFF/, '')) as Partial<Settings>;
     const base = defaults();
+    const voice = { ...base.voice, ...(parsed.voice ?? {}) };
+    if (voice.mode !== 'sounds' && voice.mode !== 'speech') {
+      console.warn(`[settings] unknown voice.mode ${JSON.stringify(voice.mode)}, using 'sounds'`);
+      voice.mode = 'sounds';
+    }
     return {
       ...base,
       ...parsed,
       ollama: { ...base.ollama, ...(parsed.ollama ?? {}) },
-      voice: { ...base.voice, ...(parsed.voice ?? {}) }
+      voice
     };
   } catch (err) {
     console.warn(`[settings] invalid JSON in ${filePath}, using defaults:`, err);

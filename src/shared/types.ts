@@ -32,8 +32,10 @@ export interface OllamaSettings {
   keepAlive: string;
   disableThinking: boolean;
 }
+export type VoiceMode = 'sounds' | 'speech';
 export interface VoiceSettings {
   enabled: boolean;
+  mode: VoiceMode;
   port: number;
   voice: string;
   speed: number;

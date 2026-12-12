@@ -1,4 +1,4 @@
-import { NOTICE_NO_VOICE } from '../../shared/notices';
+import { NOTICE_NO_EARS, NOTICE_NO_VOICE } from '../../shared/notices';
 import type { HelperHealth, Notice, SttResult, VoiceSettings } from '../../shared/types';
 import type { HelperClient } from './helper-client';
 
@@ -38,6 +38,9 @@ export class VoiceService {
   }
 
   startupNotice(): Notice | null {
+    if (this.settings.mode === 'sounds') {
+      return this.state === 'failed' || (this.state === 'ready' && !this.sttReady) ? NOTICE_NO_EARS : null;
+    }
     if (this.state === 'failed' || (this.state === 'ready' && !this.ttsReady)) return NOTICE_NO_VOICE;
     return null;
   }
