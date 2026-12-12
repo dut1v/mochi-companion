@@ -124,10 +124,11 @@ describe('TurnRunner', () => {
     }
   });
   it('conversation error ends with error then speech-end', async () => {
-    const { runner, out } = setup({ events: [{ type: 'error', message: 'bad' }] });
+    const { runner, out, logs } = setup({ events: [{ type: 'error', message: 'bad' }] });
     runner.start({ text: 'hi' });
     await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
     expect(out.map((e) => e.type)).toEqual(['error', 'speech-end']);
+    expect(logs).toContain('[turn] error: bad');
   });
   it('voice turn sends the transcript to the conversation', async () => {
     const { runner, send, out, logs } = setup({ stt: async () => ({ text: 'привет', language: 'ru', ms: 5 }) });

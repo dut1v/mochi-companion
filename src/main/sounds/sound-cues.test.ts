@@ -36,6 +36,13 @@ describe('SoundCues', () => {
     cues.push('a~ ok');
     expect(calls).toEqual(['audio 0 meow.wav nya']);
   });
+  it('nyah split across deltas meows once', () => {
+    const { cues, calls } = setup();
+    cues.push('ny');
+    cues.push('ah~ ok');
+    cues.end();
+    expect(calls).toEqual(['audio 0 meow.wav nya', 'end 1']);
+  });
   it('a nya at the very end plays at end(), before the end event', () => {
     const { cues, calls } = setup();
     cues.push('Okay nya');

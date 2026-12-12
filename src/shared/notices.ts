@@ -18,6 +18,12 @@ export const NOTICE_HOTKEY_UNSUPPORTED: Notice = {
 export function noticeHotkeySet(hotkey: string): Notice {
   return { emotion: 'happy', text: `Fine. Press ${hotkey} when you want me to listen.` };
 }
+export function noticeHotkeySetUnsaved(hotkey: string): Notice {
+  return {
+    emotion: 'annoyed',
+    text: `Fine, ${hotkey} works for now, but I couldn't save it. Check config/settings.json, dummy.`
+  };
+}
 export function noticeHotkeyBusy(wanted: string, kept: string | null): Notice {
   return {
     emotion: 'annoyed',

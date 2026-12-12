@@ -89,6 +89,16 @@ def test_stt_rejects():
     assert unavailable.json() == {'error': 'stt not available'}
 
 
+def test_requests_with_an_origin_header_are_rejected():
+    client = TestClient(create_app(FakeTts(), FakeStt()))
+    evil = {'origin': 'http://evil.example'}
+    stt = client.post('/stt', content=b'webm', headers={**evil, 'content-type': 'text/plain'})
+    assert stt.status_code == 403
+    assert client.post('/tts', json=tts_body(), headers=evil).status_code == 403
+    assert client.get('/health', headers=evil).status_code == 403
+    assert client.get('/health').status_code == 200
+
+
 def test_health_with_tts_off_has_no_error():
     body = TestClient(create_app(None, FakeStt())).get('/health').json()
     assert body['tts'] == {'ready': False, 'error': None}

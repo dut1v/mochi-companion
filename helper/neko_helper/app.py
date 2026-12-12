@@ -50,6 +50,14 @@ def create_app(
     errors = errors or {}
     app = FastAPI(title='neko-helper')
 
+    @app.middleware('http')
+    async def reject_browser_requests(request: Request, call_next):
+        # Browsers always attach Origin to cross-origin POSTs; the Electron main process
+        # (Node fetch) does not. Refuse them so a web page cannot make us run Whisper.
+        if 'origin' in request.headers:
+            return _error(403, 'browser requests are not allowed')
+        return await call_next(request)
+
     @app.get('/health')
     def health():
         return {

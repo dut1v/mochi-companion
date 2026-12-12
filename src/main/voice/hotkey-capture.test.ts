@@ -15,6 +15,7 @@ import {
   noticeHotkeyFallback,
   noticeHotkeyKept,
   noticeHotkeySet,
+  noticeHotkeySetUnsaved,
   noticeHotkeyTaken
 } from '../../shared/notices';
 import type { Notice } from '../../shared/types';
@@ -35,7 +36,14 @@ describe('inputToKey', () => {
     expect(inputToKey(k('F24'))).toEqual({ kind: 'key', accelerator: 'F24' });
     expect(inputToKey(k('NumpadAdd'))).toEqual({ kind: 'key', accelerator: 'numadd' });
     expect(inputToKey(k('PageUp'))).toEqual({ kind: 'key', accelerator: 'PageUp' });
-    expect(inputToKey(k('Slash'))).toEqual({ kind: 'key', accelerator: '/' });
+    expect(inputToKey(k('Slash', { alt: true }))).toEqual({ kind: 'key', accelerator: 'Alt+/' });
+    expect(inputToKey(k('BracketLeft', { control: true }))).toEqual({ kind: 'key', accelerator: 'Control+[' });
+  });
+  it('bare punctuation other than Backquote is unsupported (letters on the Russian layout)', () => {
+    for (const code of ['Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Backslash', 'Semicolon', 'Quote', 'Comma', 'Period', 'Slash'])
+      expect(inputToKey(k(code)).kind).toBe('unsupported');
+    expect(inputToKey(k('BracketLeft', { shift: true })).kind).toBe('unsupported');
+    expect(inputToKey(k('Backquote'))).toEqual({ kind: 'key', accelerator: '`' });
   });
   it('rejects bare letters, the Windows key and unknown codes', () => {
     for (const bad of [
@@ -61,10 +69,10 @@ describe('inputToKey', () => {
 describe('withHotkey', () => {
   it('keeps every other field, strips BOM, 2-space JSON + newline', () => {
     const out = withHotkey(
-      '﻿' + JSON.stringify({ ollama: { model: 'ornith-1.5:9b' }, voice: { mode: 'sounds', hotkey: 'Control+Alt+N' } }),
+      '\uFEFF' + JSON.stringify({ ollama: { model: 'ornith-1.5:9b' }, voice: { mode: 'sounds', hotkey: 'Control+Alt+N' } }),
       '`'
     )!;
-    expect(out.startsWith('﻿')).toBe(false);
+    expect(out.startsWith('\uFEFF')).toBe(false);
     expect(out.endsWith('}\n')).toBe(true);
     expect(out).toContain('\n  "ollama"');
     expect(JSON.parse(out)).toEqual({ ollama: { model: 'ornith-1.5:9b' }, voice: { mode: 'sounds', hotkey: '`' } });
@@ -196,7 +204,8 @@ describe('HotkeyCapture', () => {
     clear(calls);
     capture.key(k('F8'));
     expect(calls).toContain('save F8');
-    expect(calls).toContainEqual(noticeHotkeySet('F8'));
+    expect(calls).toContainEqual(noticeHotkeySetUnsaved('F8'));
+    expect(calls).not.toContainEqual(noticeHotkeySet('F8'));
     expect(capture.current).toBe('F8');
     expect(logs.join(' ')).toContain('disk full');
   });

@@ -11,7 +11,7 @@ export const SOUND_CHANCE: Record<Emotion, number> = {
   neutral: 0.05,
 };
 
-const NYA = /\bnya+n?\b/i;
+const NYA = /\bnya+(?:n|h+)?\b/i;
 
 export function hasNya(text: string): boolean {
   return NYA.test(text);

@@ -124,11 +124,13 @@ export class TurnRunner {
         for await (const e of deps.conversation.send(text)) {
           if (signal.aborted) return;
           emit(e);
+          if (e.type === 'error') deps.log?.(`[turn] error: ${e.message}`);
           if (e.type === 'emotion') pipeline.emotion(e.emotion);
           else if (e.type === 'text') pipeline.push(e.delta);
           else if (e.type === 'done' || e.type === 'error') finish();
         }
       } catch (err) {
+        deps.log?.(`[turn] error: ${rawMessage(err)}`);
         emit({ type: 'error', message: errorMessage(err) });
       }
     } finally {

@@ -57,6 +57,11 @@ export interface HelperHandle {
   stop(): void;
 }
 
+/** The helper's own lines already start with "[helper]"; uvicorn's do not. */
+function tagged(line: string): string {
+  return line.startsWith('[helper]') ? line : `[helper] ${line}`;
+}
+
 function pipeLines(stream: NodeJS.ReadableStream | null): void {
   if (!stream) return;
   let rest = '';
@@ -65,10 +70,10 @@ function pipeLines(stream: NodeJS.ReadableStream | null): void {
     rest += chunk;
     const lines = rest.split(/\r?\n/);
     rest = lines.pop() ?? '';
-    for (const line of lines) console.log(`[helper] ${line}`);
+    for (const line of lines) console.log(tagged(line));
   });
   stream.on('end', () => {
-    if (rest) console.log(`[helper] ${rest}`);
+    if (rest) console.log(tagged(rest));
   });
 }
 

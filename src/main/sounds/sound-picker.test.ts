@@ -48,7 +48,7 @@ describe('SoundPicker', () => {
 
 describe('hasNya', () => {
   it('matches real nya', () => {
-    for (const t of ['Nya!', 'nyaa~', 'nyan', 'Fine... nya.', 'NYAAA']) expect(hasNya(t)).toBe(true);
+    for (const t of ['Nya!', 'nyaa~', 'nyan', 'Fine... nya.', 'NYAAA', 'nyah', 'nyah~', 'Nyahh!', 'Good job, nyah.']) expect(hasNya(t)).toBe(true);
   });
   it('ignores nya inside other words', () => {
     for (const t of ['Kenya', 'nyanko', 'any', 'banya', '']) expect(hasNya(t)).toBe(false);

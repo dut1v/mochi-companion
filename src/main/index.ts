@@ -154,8 +154,7 @@ app.whenReady().then(() => {
           }
           const text = withHotkey(raw, acc);
           if (text === null) {
-            console.warn('[voice] config/settings.json is not a JSON object, hotkey not saved');
-            return;
+            throw new Error('config/settings.json is not a JSON object, hotkey not saved');
           }
           writeFileSync(settingsPath, text, 'utf8');
           settings.voice.hotkey = acc;
@@ -181,7 +180,7 @@ app.whenReady().then(() => {
       voice.setHealth(h);
       console.log(
         h
-          ? `[voice] helper: tts ${h.tts.ready ? 'ok' : h.tts.error ?? 'error'}, stt ${h.stt.ready ? `${h.stt.device}/${h.stt.model}` : h.stt.error ?? 'error'}`
+          ? `[voice] helper: tts ${h.tts.ready ? 'ok' : h.tts.error ?? 'off'}, stt ${h.stt.ready ? `${h.stt.device}/${h.stt.model}` : h.stt.error ?? 'error'}`
           : '[voice] helper: not available'
       );
       const notice = voice.startupNotice();

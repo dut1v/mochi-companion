@@ -5,6 +5,7 @@ import {
   noticeHotkeyFallback,
   noticeHotkeyKept,
   noticeHotkeySet,
+  noticeHotkeySetUnsaved,
   noticeHotkeyTaken
 } from '../../shared/notices';
 import type { Notice } from '../../shared/types';
@@ -67,7 +68,8 @@ function keyName(code: string): { name: string; needsModifier: boolean } | null 
   m = /^Digit([0-9])$/.exec(code);
   if (m) return { name: m[1], needsModifier: true };
   if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return { name: code, needsModifier: false };
-  if (PUNCTUATION[code]) return { name: PUNCTUATION[code], needsModifier: false };
+  // Only the backquote may be bare; the other punctuation keys are letters on the Russian layout.
+  if (PUNCTUATION[code]) return { name: PUNCTUATION[code], needsModifier: code !== 'Backquote' };
   m = /^Numpad([0-9])$/.exec(code);
   if (m) return { name: `num${m[1]}`, needsModifier: false };
   if (NUMPAD[code]) return { name: NUMPAD[code], needsModifier: false };
@@ -103,7 +105,7 @@ export function withHotkey(raw: string | null, hotkey: string): string | null {
   } else {
     let parsed: unknown;
     try {
-      parsed = JSON.parse(raw.replace(/^﻿/, ''));
+      parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
     } catch {
       return null;
     }
@@ -182,13 +184,15 @@ export class HotkeyCapture {
       if (this.deps.register(acc)) this.deps.notify(noticeHotkeySet(acc));
       else this.lost(acc);
     } else if (this.deps.register(acc)) {
+      let saved = true;
       try {
         this.deps.save(acc);
       } catch (err) {
+        saved = false;
         this.deps.log?.(`[voice] could not save hotkey: ${err instanceof Error ? err.message : String(err)}`);
       }
       this._current = acc;
-      this.deps.notify(noticeHotkeySet(acc));
+      this.deps.notify(saved ? noticeHotkeySet(acc) : noticeHotkeySetUnsaved(acc));
     } else if (old === null) {
       this.deps.notify(noticeHotkeyBusy(acc, null));
     } else if (this.restore(old)) {
