@@ -40,29 +40,31 @@ export function createWin32Probe(log: (line: string) => void, selfPid: number = 
     const GetWindowThreadProcessId = user32.func('__stdcall', 'GetWindowThreadProcessId', 'uint32_t', ['void *', 'void *']);
     const GetWindowTextW = user32.func('__stdcall', 'GetWindowTextW', 'int', ['void *', 'void *', 'int']);
     const GetClassNameW = user32.func('__stdcall', 'GetClassNameW', 'int', ['void *', 'void *', 'int']);
-    const GetWindowRect = user32.func('__stdcall', 'GetWindowRect', 'bool', ['void *', 'void *']);
+    const GetWindowRect = user32.func('__stdcall', 'GetWindowRect', 'int', ['void *', 'void *']);
     const MonitorFromWindow = user32.func('__stdcall', 'MonitorFromWindow', 'void *', ['void *', 'uint32_t']);
-    const GetMonitorInfoW = user32.func('__stdcall', 'GetMonitorInfoW', 'bool', ['void *', 'void *']);
-    const IsWindowVisible = user32.func('__stdcall', 'IsWindowVisible', 'bool', ['void *']);
+    const GetMonitorInfoW = user32.func('__stdcall', 'GetMonitorInfoW', 'int', ['void *', 'void *']);
+    const IsWindowVisible = user32.func('__stdcall', 'IsWindowVisible', 'int', ['void *']);
     const GetWindow = user32.func('__stdcall', 'GetWindow', 'void *', ['void *', 'uint32_t']);
     const GetWindowLongPtrW = user32.func('__stdcall', 'GetWindowLongPtrW', 'intptr_t', ['void *', 'int']);
-    const EnumWindowsProto = koffi.proto('__stdcall', 'EnumWindowsProc', 'bool', ['void *', 'intptr_t']);
-    const EnumWindows = user32.func('__stdcall', 'EnumWindows', 'bool', [koffi.pointer(EnumWindowsProto), 'intptr_t']);
-    const OpenProcess = kernel32.func('__stdcall', 'OpenProcess', 'void *', ['uint32_t', 'bool', 'uint32_t']);
-    const CloseHandle = kernel32.func('__stdcall', 'CloseHandle', 'bool', ['void *']);
-    const QueryFullProcessImageNameW = kernel32.func('__stdcall', 'QueryFullProcessImageNameW', 'bool', ['void *', 'uint32_t', 'void *', 'void *']);
+    const EnumWindowsProto = koffi.proto('__stdcall', null, 'int', ['void *', 'intptr_t']);
+    const EnumWindows = user32.func('__stdcall', 'EnumWindows', 'int', [koffi.pointer(EnumWindowsProto), 'intptr_t']);
+    const OpenProcess = kernel32.func('__stdcall', 'OpenProcess', 'void *', ['uint32_t', 'int', 'uint32_t']);
+    const CloseHandle = kernel32.func('__stdcall', 'CloseHandle', 'int', ['void *']);
+    const QueryFullProcessImageNameW = kernel32.func('__stdcall', 'QueryFullProcessImageNameW', 'int', ['void *', 'uint32_t', 'void *', 'void *']);
     const DwmGetWindowAttribute = dwmapi.func('__stdcall', 'DwmGetWindowAttribute', 'int32_t', ['void *', 'uint32_t', 'void *', 'uint32_t']);
     const SHQueryUserNotificationState = shell32.func('__stdcall', 'SHQueryUserNotificationState', 'int32_t', ['void *']);
 
     const reported = new Set<string>();
+    const reportOnce = (name: string, err: unknown): void => {
+      if (reported.has(name)) return;
+      reported.add(name);
+      log(`[events] win32 ${name} failed: ${(err as Error).message}`);
+    };
     const guard = <T>(name: string, fallback: T, fn: () => T): T => {
       try {
         return fn();
       } catch (err) {
-        if (!reported.has(name)) {
-          reported.add(name);
-          log(`[events] win32 ${name} failed: ${(err as Error).message}`);
-        }
+        reportOnce(name, err);
         return fallback;
       }
     };
@@ -74,7 +76,7 @@ export function createWin32Probe(log: (line: string) => void, selfPid: number = 
     };
 
     const exeOf = (pid: number): string | null => {
-      const h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+      const h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
       if (!h) return null;
       try {
         const buf = Buffer.alloc(520 * 2);
@@ -121,23 +123,24 @@ export function createWin32Probe(log: (line: string) => void, selfPid: number = 
 
       windowApps: () => guard<string[]>('windowApps', [], () => {
         const seen = new Map<string, string>();
-        const cb = koffi.register((hwnd: unknown): boolean => {
+        const cb = koffi.register((hwnd: unknown): number => {
           try {
-            if (!IsWindowVisible(hwnd)) return true;
-            if (GetWindow(hwnd, GW_OWNER)) return true;
-            if ((Number(GetWindowLongPtrW(hwnd, GWL_EXSTYLE)) & WS_EX_TOOLWINDOW) !== 0) return true;
+            if (!IsWindowVisible(hwnd)) return 1;
+            if (GetWindow(hwnd, GW_OWNER)) return 1;
+            if ((Number(GetWindowLongPtrW(hwnd, GWL_EXSTYLE)) & WS_EX_TOOLWINDOW) !== 0) return 1;
             const titleBuf = Buffer.alloc(8);
-            if (GetWindowTextW(hwnd, titleBuf, 3) <= 0) return true;
+            if (GetWindowTextW(hwnd, titleBuf, 3) <= 0) return 1;
             const cloaked = new Uint32Array(1);
-            if (DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, cloaked, 4) === 0 && cloaked[0] !== 0) return true;
+            if (DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, cloaked, 4) === 0 && cloaked[0] !== 0) return 1;
             const pid = pidOf(hwnd);
-            if (pid === selfPid) return true;
+            if (pid === selfPid) return 1;
             const app = exeOf(pid);
             if (app && !seen.has(app.toLowerCase())) seen.set(app.toLowerCase(), app);
-          } catch {
-            // one bad window must not abort the enumeration
+          } catch (err) {
+            // one bad window must not abort the enumeration; log the first error only
+            reportOnce('windowApps', err);
           }
-          return true;
+          return 1;
         }, koffi.pointer(EnumWindowsProto));
         try {
           EnumWindows(cb, 0);
