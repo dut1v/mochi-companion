@@ -86,6 +86,36 @@ export async function warmUpModel(
   }
 }
 
+/** Is the configured model resident in Ollama right now? Never throws. */
+export async function isModelLoaded(
+  cfg: OllamaSettings,
+  client: { ps(): Promise<{ models: { name: string; model: string }[] }> } = new Ollama({ host: cfg.host }),
+): Promise<boolean> {
+  if (!cfg.model) return false;
+  try {
+    const { models } = await client.ps();
+    return models.some((m) => m.name === cfg.model || m.model === cfg.model);
+  } catch {
+    return false;
+  }
+}
+
+/** Frees the model's memory (keep_alive 0). Never throws; true if Ollama accepted it. */
+export async function unloadModel(
+  cfg: OllamaSettings,
+  client: { generate(req: { model: string; prompt: string; keep_alive?: string | number }): Promise<unknown> } = new Ollama({
+    host: cfg.host,
+  }),
+): Promise<boolean> {
+  if (!cfg.model) return false;
+  try {
+    await client.generate({ model: cfg.model, prompt: '', keep_alive: 0 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function pingOllama(host: string): Promise<boolean> {
   try {
     const res = await fetch(`${host}/api/version`, { signal: AbortSignal.timeout(1500) });

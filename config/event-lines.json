@@ -1,0 +1,12 @@
+{
+  "app-focus": ["[neutral] Back to {app}? Don't break anything, dummy.", "[annoyed] {app} again? Hmph. Fine, I'll watch."],
+  "app-start": ["[annoyed] {app} again? ...Fine. Whatever.", "[surprised] Oh, {app}? Don't let me distract you. Not that I would."],
+  "app-exit": ["[neutral] Done with {app}? Finally.", "[happy] Bye, {app}. I won't miss it."],
+  "back": ["[annoyed] Where were you?! N-not that I was waiting.", "[sleepy] Oh, you're back... I was just resting my eyes, nya."],
+  "first-today": ["[happy] Hmph, you're finally here. Good morning, I guess.", "[neutral] Oh, it's you. ...Hi. Don't make it weird."],
+  "late-night": ["[annoyed] It's way past one, you idiot. Go to sleep.", "[sleepy] It's so late... Bed. Now. Nya."],
+  "long-session": ["[annoyed] {hours} hours straight, dummy. Stand up and stretch.", "[neutral] You've been sitting for {hours} hours. Drink some water. N-not for me."],
+  "high-load": ["[surprised] Your PC is wheezing. What are you doing to it?", "[annoyed] Everything is so slow. Close something, baka."],
+  "download-done": ["[neutral] Your download finished: {file}. You're welcome.", "[happy] {file} is done downloading. Hmph, I kept an eye on it."],
+  "quiet-end": ["[annoyed] {minutes} minutes of that? Finally you remember I exist.", "[neutral] Done already? I was napping anyway."]
+}

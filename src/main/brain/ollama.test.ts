@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { ensureOllama, createOllamaChat, warmUpModel } from './ollama';
+import { ensureOllama, createOllamaChat, warmUpModel, isModelLoaded, unloadModel } from './ollama';
 import { loadSettings } from '../../shared/settings';
 
 const collect = async <T>(it: AsyncIterable<T>) => {
@@ -25,6 +25,26 @@ describe('warmUpModel', () => {
   it('reports a failure instead of throwing', async () => {
     const generate = vi.fn().mockRejectedValue(new Error('boom'));
     expect(await warmUpModel(cfg, { generate })).toEqual({ ok: false, error: 'boom' });
+  });
+});
+
+describe('isModelLoaded / unloadModel', () => {
+  const cfg = { host: 'http://127.0.0.1:11434', model: 'ornith-1.5:9b', keepAlive: '30m', disableThinking: true };
+  it('isModelLoaded asks ollama ps', async () => {
+    const ps = vi.fn().mockResolvedValue({ models: [{ name: 'ornith-1.5:9b', model: 'ornith-1.5:9b' }] });
+    expect(await isModelLoaded(cfg, { ps })).toBe(true);
+    expect(await isModelLoaded({ ...cfg, model: 'other:1b' }, { ps })).toBe(false);
+    expect(await isModelLoaded({ ...cfg, model: '' }, { ps })).toBe(false);
+    expect(await isModelLoaded(cfg, { ps: vi.fn().mockRejectedValue(new Error('down')) })).toBe(false);
+  });
+  it('unloadModel sends keep_alive 0', async () => {
+    const generate = vi.fn().mockResolvedValue({});
+    expect(await unloadModel(cfg, { generate })).toBe(true);
+    expect(generate).toHaveBeenCalledWith({ model: 'ornith-1.5:9b', prompt: '', keep_alive: 0 });
+    expect(await unloadModel(cfg, { generate: vi.fn().mockRejectedValue(new Error('x')) })).toBe(false);
+    const never = vi.fn();
+    expect(await unloadModel({ ...cfg, model: '' }, { generate: never })).toBe(false);
+    expect(never).not.toHaveBeenCalled();
   });
 });
 

@@ -1,0 +1,33 @@
+import { describe, it, expect } from 'vitest';
+import { eventNote } from './event-notes';
+
+describe('eventNote', () => {
+  it('notes for every kind', () => {
+    expect(eventNote({ kind: 'app-start', app: 'steam.exe' })).toBe('The user just opened steam.');
+    expect(eventNote({ kind: 'app-exit', app: 'Code.exe' })).toBe('The user just closed Code.');
+    expect(eventNote({ kind: 'app-focus', app: 'Code.exe', title: '' })).toBe(
+      'The user switched to Code and has stayed there for a while.',
+    );
+    expect(eventNote({ kind: 'app-focus', app: 'Code.exe', title: 'neko - main.ts' })).toBe(
+      'The user switched to Code ("neko - main.ts") and has stayed there for a while.',
+    );
+    expect(eventNote({ kind: 'back', awayMs: 1_230_000 })).toBe(
+      'The user came back to the computer after 21 minutes away.',
+    );
+    expect(eventNote({ kind: 'first-today' })).toBe(
+      'The user just sat down at the computer for the first time today. Greet them.',
+    );
+    expect(eventNote({ kind: 'late-night' })).toBe('It is late at night and the user is still at the computer.');
+    expect(eventNote({ kind: 'long-session', hours: 4 })).toBe(
+      'The user has been at the computer for 4 hours without a break.',
+    );
+    expect(eventNote({ kind: 'high-load', what: 'cpu' })).toBe(
+      "The computer's processor has been at full load for over a minute.",
+    );
+    expect(eventNote({ kind: 'high-load', what: 'ram' })).toBe('The computer is almost out of memory.');
+    expect(eventNote({ kind: 'download-done', file: 'setup.exe' })).toBe('A download just finished: "setup.exe".');
+    expect(eventNote({ kind: 'quiet-end', ms: 2_700_000 })).toBe(
+      'The user just finished a fullscreen game or video after 45 minutes.',
+    );
+  });
+});
