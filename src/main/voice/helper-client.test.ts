@@ -70,4 +70,27 @@ describe('helper client', () => {
     expect((init?.headers as Record<string, string>)['content-type']).toBe('application/octet-stream');
     expect(init?.body).toBe(audio);
   });
+  it('sttUnload posts without an Origin header', async () => {
+    const f = fakeFetch(json({ loaded: false }));
+    expect(await createHelperClient('http://127.0.0.1:8765', f.fn).sttUnload()).toBe(true);
+    const { url, init } = f.calls[0];
+    expect(url).toBe('http://127.0.0.1:8765/stt/unload');
+    expect(init?.method).toBe('POST');
+    const headers = Object.keys((init?.headers as Record<string, string> | undefined) ?? {}).map((h) => h.toLowerCase());
+    expect(headers).not.toContain('origin');
+  });
+  it('sttLoad posts to /stt/load', async () => {
+    const f = fakeFetch(json({ loaded: true }));
+    expect(await createHelperClient('http://127.0.0.1:8765', f.fn).sttLoad()).toBe(true);
+    expect(f.calls[0].url).toBe('http://127.0.0.1:8765/stt/load');
+    expect(f.calls[0].init?.method).toBe('POST');
+  });
+  it('sttLoad is false on 503 or a network error', async () => {
+    const c503 = createHelperClient('http://127.0.0.1:8765', fakeFetch(json({ error: 'stt not available' }, 503)).fn);
+    expect(await c503.sttLoad()).toBe(false);
+    expect(await c503.sttUnload()).toBe(false);
+    const down = createHelperClient('http://127.0.0.1:8765', fakeFetch(new Error('ECONNREFUSED')).fn);
+    expect(await down.sttLoad()).toBe(false);
+    expect(await down.sttUnload()).toBe(false);
+  });
 });

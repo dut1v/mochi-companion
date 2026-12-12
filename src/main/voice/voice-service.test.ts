@@ -14,7 +14,9 @@ const health = (ttsReady: boolean, sttReady = true): HelperHealth => ({
 const client = (): HelperClient => ({
   health: vi.fn(),
   tts: vi.fn(async () => new Uint8Array([1])),
-  stt: vi.fn()
+  stt: vi.fn(),
+  sttUnload: vi.fn(async () => true),
+  sttLoad: vi.fn(async () => true)
 });
 
 const speech = { ...DEFAULT_SETTINGS.voice, mode: 'speech' as const };

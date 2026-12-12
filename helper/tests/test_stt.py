@@ -63,6 +63,9 @@ class FakeModel:
             raise RuntimeError('cudnn failed')
         return iter([]), None
 
+    def detect_language(self, audio):
+        return None, None, [('en', 0.9)]
+
 
 def test_load_whisper_falls_back_to_cpu(capsys):
     calls = []
@@ -105,6 +108,54 @@ def test_load_whisper_cuda_ok():
     assert len(calls) == 1
     assert calls[0][1]['compute_type'] == 'float16'
     assert calls[0][1]['local_files_only'] is True
+
+
+class CountingFactory:
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, *args, **kwargs):
+        self.calls += 1
+        return FakeModel()
+
+
+def make_stt():
+    factory = CountingFactory()
+    return WhisperStt('medium', 'root', factory), factory
+
+
+def test_unload_drops_the_model():
+    stt, _ = make_stt()
+    assert stt.loaded is True
+    stt.unload()
+    assert stt.loaded is False
+
+
+def test_load_twice_builds_once():
+    stt, factory = make_stt()
+    stt.unload()
+    stt.load()
+    stt.load()
+    assert stt.loaded is True
+    assert factory.calls == 2  # initial + one reload
+
+
+def test_load_when_already_loaded_does_nothing():
+    stt, factory = make_stt()
+    stt.load()
+    assert factory.calls == 1
+
+
+def test_transcribe_reloads_after_unload(monkeypatch):
+    import neko_helper.stt as mod
+
+    monkeypatch.setattr(mod, 'decode_audio', lambda *a, **k: np.zeros(16000, np.float32))
+    stt, factory = make_stt()
+    stt.unload()
+    result = stt.transcribe(b'x')
+    assert factory.calls == 2
+    assert stt.loaded is True
+    assert result.text == ''
 
 
 @pytest.mark.models

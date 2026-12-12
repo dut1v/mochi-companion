@@ -3,6 +3,9 @@ import type { Notice } from './types';
 export const NOTICE_NO_VOICE: Notice = { emotion: 'sad', text: "My voice isn't working right now... I'll just type, okay?" };
 export const NOTICE_NO_EARS: Notice = { emotion: 'sad', text: "My ears aren't working right now. Type to me instead, dummy." };
 export const NOTICE_EARS_WAKING: Notice = { emotion: 'sleepy', text: 'Hold on, my ears are still waking up...' };
+export function noticeEarsReady(hotkey: string | null): Notice {
+  return { emotion: 'happy', text: hotkey ? `My ears work now. Press ${hotkey} and talk.` : 'My ears work now.' };
+}
 export const NOTICE_MIC: Notice = { emotion: 'sad', text: "I can't hear you... Is the microphone allowed in Windows settings?" };
 export function noticeHotkeyTaken(hotkey: string): Notice {
   return {

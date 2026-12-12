@@ -20,9 +20,15 @@ export interface HelperClient {
   health(): Promise<HelperHealth | null>;
   tts(req: TtsRequest, signal: AbortSignal): Promise<Uint8Array>;
   stt(audio: Uint8Array, signal: AbortSignal): Promise<SttResult>;
+  /** Frees Whisper's VRAM. false on any error. */
+  sttUnload(): Promise<boolean>;
+  /** Loads Whisper again. false on any error. */
+  sttLoad(): Promise<boolean>;
 }
 
 const HEALTH_TIMEOUT_MS = 1500;
+const STT_UNLOAD_TIMEOUT_MS = 10_000;
+const STT_LOAD_TIMEOUT_MS = 60_000;
 
 async function failure(res: Response): Promise<HelperError> {
   let message = `helper returned HTTP ${res.status}`;
@@ -36,7 +42,17 @@ async function failure(res: Response): Promise<HelperError> {
 }
 
 export function createHelperClient(baseUrl: string, fetchFn: typeof fetch = fetch): HelperClient {
+  async function post(path: string, timeoutMs: number): Promise<boolean> {
+    try {
+      const res = await fetchFn(`${baseUrl}${path}`, { method: 'POST', signal: AbortSignal.timeout(timeoutMs) });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
   return {
+    sttUnload: () => post('/stt/unload', STT_UNLOAD_TIMEOUT_MS),
+    sttLoad: () => post('/stt/load', STT_LOAD_TIMEOUT_MS),
     async health() {
       try {
         const res = await fetchFn(`${baseUrl}/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });

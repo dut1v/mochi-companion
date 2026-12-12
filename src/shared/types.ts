@@ -82,7 +82,7 @@ export interface HelperHealth {
   service: 'neko-helper';
   version: number;
   tts: { ready: boolean; error: string | null };
-  stt: { ready: boolean; device: string | null; model: string | null; error: string | null };
+  stt: { ready: boolean; device: string | null; model: string | null; loaded?: boolean; error: string | null };
 }
 export interface Notice {
   text: string;

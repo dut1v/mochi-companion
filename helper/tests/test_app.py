@@ -17,6 +17,18 @@ class FakeTts:
 class FakeStt:
     device, model = 'cuda', 'medium'
 
+    def __init__(self, fail_load=False):
+        self.loaded = True
+        self.fail_load = fail_load
+
+    def unload(self):
+        self.loaded = False
+
+    def load(self):
+        if self.fail_load:
+            raise RuntimeError('out of memory')
+        self.loaded = True
+
     def transcribe(self, audio):
         if audio == b'garbage':
             raise ValueError('cannot decode audio')
@@ -37,13 +49,13 @@ def test_health_reports_engines():
     body = TestClient(create_app(FakeTts(), FakeStt())).get('/health').json()
     assert body == {'service': 'neko-helper', 'version': 1,
                     'tts': {'ready': True, 'error': None},
-                    'stt': {'ready': True, 'device': 'cuda', 'model': 'medium', 'error': None}}
+                    'stt': {'ready': True, 'device': 'cuda', 'model': 'medium', 'loaded': True, 'error': None}}
 
 
 def test_health_without_engines():
     body = TestClient(create_app(None, None, {'tts': 'no model file', 'stt': 'cuda failed'})).get('/health').json()
     assert body['tts'] == {'ready': False, 'error': 'no model file'}
-    assert body['stt'] == {'ready': False, 'device': None, 'model': None, 'error': 'cuda failed'}
+    assert body['stt'] == {'ready': False, 'device': None, 'model': None, 'loaded': False, 'error': 'cuda failed'}
 
 
 def test_tts_returns_wav():
@@ -97,6 +109,35 @@ def test_requests_with_an_origin_header_are_rejected():
     assert client.post('/tts', json=tts_body(), headers=evil).status_code == 403
     assert client.get('/health', headers=evil).status_code == 403
     assert client.get('/health').status_code == 200
+
+
+def test_stt_unload_and_load():
+    client = TestClient(create_app(FakeTts(), FakeStt()))
+    assert client.post('/stt/unload').json() == {'loaded': False}
+    assert client.get('/health').json()['stt']['loaded'] is False
+    assert client.post('/stt/load').json() == {'loaded': True}
+    assert client.get('/health').json()['stt']['loaded'] is True
+
+
+def test_stt_load_failure_is_500():
+    client = TestClient(create_app(FakeTts(), FakeStt(fail_load=True)))
+    client.post('/stt/unload')
+    res = client.post('/stt/load')
+    assert res.status_code == 500
+    assert res.json() == {'error': 'out of memory'}
+
+
+def test_unload_without_stt_is_503():
+    client = TestClient(create_app(FakeTts(), None))
+    assert client.post('/stt/unload').status_code == 503
+    assert client.post('/stt/load').status_code == 503
+
+
+def test_unload_from_a_browser_is_403():
+    client = TestClient(create_app(FakeTts(), FakeStt()))
+    evil = {'origin': 'http://evil.example'}
+    assert client.post('/stt/unload', headers=evil).status_code == 403
+    assert client.post('/stt/load', headers=evil).status_code == 403
 
 
 def test_health_with_tts_off_has_no_error():

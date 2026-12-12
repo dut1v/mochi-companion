@@ -1,3 +1,4 @@
+import gc
 import glob
 import io
 import os
@@ -72,8 +73,23 @@ def load_whisper(
 
 class WhisperStt:
     def __init__(self, model: str, download_root: str, factory: Callable[..., Any] = WhisperModel) -> None:
+        self._requested = (model, download_root, factory)
         self._model, self.device, self.model = load_whisper(model, download_root, factory)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+
+    @property
+    def loaded(self) -> bool:
+        return self._model is not None
+
+    def unload(self) -> None:
+        with self._lock:
+            self._model = None
+            gc.collect()
+
+    def load(self) -> None:
+        with self._lock:
+            if self._model is None:
+                self._model, self.device, self.model = load_whisper(*self._requested)
 
     def transcribe(self, audio: bytes):
         from .app import SttResult
@@ -90,6 +106,7 @@ class WhisperStt:
         if len(arr) < 1600:
             return SttResult('', 'en', ms())
         with self._lock:
+            self.load()
             lang = pick_language(self._model.detect_language(arr)[2])
             segments, _ = self._model.transcribe(
                 arr,

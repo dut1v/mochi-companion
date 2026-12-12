@@ -27,6 +27,17 @@ class SttEngine(Protocol):
     device: str  # 'cuda' | 'cpu'
     model: str  # 'small' | 'medium'
 
+    @property
+    def loaded(self) -> bool: ...
+
+    def unload(self) -> None:
+        """Frees the model (VRAM)."""
+        ...
+
+    def load(self) -> None:
+        """Loads the model again; does nothing when already loaded."""
+        ...
+
     def transcribe(self, audio: bytes) -> SttResult:
         """Raises ValueError on undecodable audio."""
         ...
@@ -68,6 +79,7 @@ def create_app(
                 'ready': stt is not None,
                 'device': stt.device if stt else None,
                 'model': stt.model if stt else None,
+                'loaded': stt.loaded if stt else False,
                 'error': errors.get('stt'),
             },
         }
@@ -99,5 +111,22 @@ def create_app(
         except ValueError as e:
             return _error(400, str(e))
         return {'text': result.text, 'language': result.language, 'ms': result.ms}
+
+    @app.post('/stt/unload')
+    def stt_unload():
+        if stt is None:
+            return _error(503, 'stt not available')
+        stt.unload()
+        return {'loaded': False}
+
+    @app.post('/stt/load')
+    def stt_load():  # sync def: FastAPI runs it in the threadpool (loading takes seconds)
+        if stt is None:
+            return _error(503, 'stt not available')
+        try:
+            stt.load()
+        except Exception as e:  # noqa: BLE001
+            return _error(500, str(e))
+        return {'loaded': True}
 
     return app
