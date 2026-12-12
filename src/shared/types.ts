@@ -87,6 +87,8 @@ export interface HelperHealth {
 export interface Notice {
   text: string;
   emotion: Emotion;
+  /** Stay on screen at least this long (ms). */
+  holdMs?: number;
 }
 export interface VoiceConfig {
   enabled: boolean;

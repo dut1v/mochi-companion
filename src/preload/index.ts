@@ -11,6 +11,7 @@ export interface NekoApi {
   showContextMenu(): void;
   onCursor(cb: (cursor: Point, win: Rect) => void): () => void;
   focusWindow(): void;
+  reportIdle(): void;
   sendMessage(text: string): Promise<number>;
   sendVoice(audio: Uint8Array): Promise<number>;
   interrupt(): void;
@@ -37,6 +38,7 @@ const api: NekoApi = {
   showContextMenu: () => ipcRenderer.send(IPC.contextMenu),
   onCursor: (cb) => subscribe<[Point, Rect]>(IPC.cursor, cb),
   focusWindow: () => ipcRenderer.send(IPC.focusWindow),
+  reportIdle: () => ipcRenderer.send(IPC.overlayIdle),
   sendMessage: (text) => ipcRenderer.invoke(IPC.brainSend, text),
   sendVoice: (audio) => ipcRenderer.invoke(IPC.voiceSend, audio),
   interrupt: () => ipcRenderer.send(IPC.interrupt),

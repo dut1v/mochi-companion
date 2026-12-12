@@ -7,6 +7,7 @@ export const IPC = {
   contextMenu: 'overlay:context-menu',
   cursor: 'overlay:cursor',
   focusWindow: 'overlay:focus',
+  overlayIdle: 'overlay:idle', // renderer -> main, no data: bubble hid and nothing is going on
   brainSend: 'brain:send',
   brainEvent: 'brain:event',
   voiceSend: 'voice:send',

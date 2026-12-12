@@ -134,7 +134,10 @@ async function init(): Promise<void> {
       submit: (rec) =>
         chat.submit(() => window.neko.sendVoice(rec.audio), { measureFrom: rec.speechEndAt, label: 'end of speech' }),
       notice: (n) => chat.notice(n),
-      onListening: (on) => badge.set(on)
+      onListening: (on) => {
+        badge.set(on);
+        chat.setListening(on);
+      }
     });
     window.neko.onVoiceHotkey(() => void voiceInput.toggle());
   }

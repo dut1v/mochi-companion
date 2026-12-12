@@ -7,6 +7,7 @@ import { blendExpressions, disableMouthOverrides, EMOTION_EXPRESSIONS } from '..
 import { MouthFollower } from '../voice/mouth';
 import { SpeechPlayer } from '../voice/player';
 import { SpeechBubble } from './bubble';
+import { NoticeQueue } from './notice-queue';
 import { ChatInput } from './chat-input';
 import { SPEECH_TAIL_MS, SpeechTurn } from './speech-turn';
 
@@ -29,6 +30,10 @@ export interface Chat {
   notice(n: Notice): void;
   /** Per-frame: blends emotion expressions, drives the mouth and keeps the bubble above the head. Call before vrm.update. */
   update(dt: number): void;
+  /** True while the speech bubble is on screen. */
+  readonly bubbleVisible: boolean;
+  /** The microphone is listening (counts as busy: main's event lines are not shown). */
+  setListening(on: boolean): void;
   /** Cuts the voice and the current reply short (the user spoke over her). */
   interrupt(): void;
   /** Starts a turn: `start` sends it and returns the turn id. `measureFrom` (performance.now) logs time to first sound. */
@@ -58,7 +63,40 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
   const mouth = new MouthFollower();
   disableMouthOverrides(vrm.expressionManager ?? { getExpression: () => null }, EMOTION_KEYS);
 
-  input.onClose(() => setWindowForced(false));
+  const queue = new NoticeQueue();
+  let showing: 'none' | 'reply' | 'notice' = 'none';
+  let listening = false;
+  let eventPending = false; // a turn started by main is accepted, but its first text has not arrived (no bubble yet)
+
+  /** Input open, recording, or bubble on screen: main's event lines must not interrupt. */
+  const busy = (): boolean => input.isOpen || listening || bubble.visible;
+
+  function showNotice(n: Notice): void {
+    waiting = false;
+    eventPending = false;
+    bubble.show();
+    bubble.setText(n.text);
+    targetEmotion = n.emotion;
+    bubble.finish(n.holdMs);
+    showing = 'notice';
+  }
+
+  /** Nothing is on screen: show the next queued notice, or tell main we are free. */
+  function settle(): void {
+    showing = 'none';
+    const next = queue.next();
+    if (next) {
+      showNotice(next);
+      return;
+    }
+    if (!busy() && !eventPending) window.neko.reportIdle();
+  }
+
+  input.onClose((submitted) => {
+    setWindowForced(false);
+    if (!submitted && showing === 'none' && !busy() && !eventPending) window.neko.reportIdle();
+  });
+  bubble.onHide(settle);
   let latestTicket = 0;
   let waiting = false; // the "..." placeholder is showing; the first text/error/done replaces it
   let measure: { from: number; label: string } | null = null;
@@ -80,6 +118,8 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
 
   function submit(start: () => Promise<number>, opts?: { measureFrom?: number; label?: string }): void {
     turn.begin();
+    eventPending = false;
+    showing = 'reply';
     measure = opts?.measureFrom !== undefined ? { from: opts.measureFrom, label: opts.label ?? 'submit' } : null;
     bubble.show();
     bubble.setText(THINKING_PLACEHOLDER);
@@ -100,7 +140,20 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
     submit(() => window.neko.sendMessage(text), { measureFrom: performance.now(), label: 'send' })
   );
 
-  window.neko.onBrainEvent((e) => gate.accept(e).forEach(handleEvent));
+  function startMainTurn(id: number): void {
+    if (busy() || !gate.beginMain(id)) return; // the user is doing something: the event line is not shown
+    turn.begin();
+    measure = null;
+    waiting = false;
+    targetEmotion = 'neutral';
+    showing = 'reply';
+    eventPending = true;
+  }
+
+  window.neko.onBrainEvent((e) => {
+    if (e.type === 'start') startMainTurn(e.requestId);
+    else gate.accept(e).forEach(handleEvent);
+  });
   window.neko.onVoiceMuted((muted) => {
     if (muted) turn.mute(); // silences the rest of this turn; idle hides the bubble if the reply was done
   });
@@ -111,6 +164,10 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
         targetEmotion = e.emotion;
         break;
       case 'text':
+        if (eventPending) {
+          eventPending = false;
+          bubble.show();
+        }
         if (waiting) {
           waiting = false;
           bubble.setText('');
@@ -118,6 +175,11 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
         bubble.append(e.delta);
         break;
       case 'done':
+        if (eventPending) {
+          eventPending = false; // an empty event turn shows nothing
+          settle();
+          break;
+        }
         if (waiting) {
           waiting = false;
           bubble.setText(''); // empty reply: an empty bubble is hidden by CSS
@@ -125,6 +187,12 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
         // The bubble stays until the voice is done (speech-end / player idle decide when it hides).
         break;
       case 'error':
+        if (eventPending) {
+          eventPending = false; // errors of event turns are only logged by main
+          turn.error();
+          settle();
+          break;
+        }
         waiting = false;
         bubble.setText(e.message);
         targetEmotion = 'sad';
@@ -134,6 +202,7 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
         turn.audio(e.seq, e.wav, e.mouth !== false);
         break;
       case 'speech-end':
+        if (!bubble.visible) break; // an empty event turn: nothing to hide
         turn.speechEnd(e.count);
         break;
     }
@@ -147,21 +216,29 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
       input.open();
     },
     submit,
+    get bubbleVisible() {
+      return bubble.visible;
+    },
+    setListening(on) {
+      listening = on;
+    },
     interrupt() {
       turn.interrupt();
       bubble.hideNow();
       gate.cancel();
+      waiting = false;
+      eventPending = false;
+      showing = 'none';
       window.neko.interrupt();
+      const next = queue.next(); // notices that waited behind the cut reply
+      if (next) showNotice(next);
     },
     notice(n) {
-      waiting = false;
-      bubble.show();
-      bubble.setText(n.text);
-      targetEmotion = n.emotion;
-      bubble.finish();
+      const now = queue.post(n, showing === 'reply');
+      if (now) showNotice(now);
     },
     update(dt) {
-      if (!bubble.visible) targetEmotion = 'neutral';
+      if (!bubble.visible && !eventPending) targetEmotion = 'neutral';
 
       const next = blendExpressions(current, EMOTION_EXPRESSIONS[targetEmotion], dt);
       const manager = vrm.expressionManager;

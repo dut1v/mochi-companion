@@ -13,7 +13,7 @@ export function noticeHotkeyTaken(hotkey: string): Notice {
     text: `Something else took ${hotkey}, so I can't listen. Right-click me and pick Change hotkey…, dummy.`
   };
 }
-export const NOTICE_HOTKEY_PROMPT: Notice = { emotion: 'neutral', text: 'Press the new key… (Esc to cancel)' };
+export const NOTICE_HOTKEY_PROMPT: Notice = { emotion: 'neutral', text: 'Press the new key… (Esc to cancel)', holdMs: 15000 };
 export const NOTICE_HOTKEY_UNSUPPORTED: Notice = {
   emotion: 'annoyed',
   text: "I can't use that one. Try an F-key, ` or Ctrl/Alt + a key. (Esc to cancel)"

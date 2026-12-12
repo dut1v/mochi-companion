@@ -2,7 +2,7 @@
 export class ChatInput {
   private readonly input: HTMLInputElement;
   private submitCb: (text: string) => void = () => {};
-  private closeCb: () => void = () => {};
+  private closeCb: (submitted: boolean) => void = () => {};
 
   constructor(root: HTMLElement) {
     this.input = document.createElement('input');
@@ -20,7 +20,7 @@ export class ChatInput {
         e.preventDefault();
         const text = this.input.value.trim();
         if (text === '') return;
-        this.close();
+        this.close(true);
         this.submitCb(text);
       } else if (e.key === 'Escape') {
         e.preventDefault();
@@ -41,18 +41,19 @@ export class ChatInput {
     this.input.focus();
   }
 
-  close(): void {
+  close(submitted = false): void {
     if (this.input.hidden) return;
     this.input.hidden = true;
     this.input.value = '';
-    this.closeCb();
+    this.closeCb(submitted);
   }
 
   onSubmit(cb: (text: string) => void): void {
     this.submitCb = cb;
   }
 
-  onClose(cb: () => void): void {
+  /** Called when the field closes; `submitted` is true when it closed because Enter sent the text. */
+  onClose(cb: (submitted: boolean) => void): void {
     this.closeCb = cb;
   }
 }

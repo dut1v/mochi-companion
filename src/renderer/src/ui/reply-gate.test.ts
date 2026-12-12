@@ -67,3 +67,27 @@ describe('ReplyGate', () => {
     expect(new ReplyGate().accept(text(1, 'a'))).toEqual([]);
   });
 });
+
+describe('ReplyGate.beginMain', () => {
+  it('beginMain takes the turn when nothing is pending', () => {
+    const g = new ReplyGate();
+    expect(g.beginMain(5)).toBe(true);
+    expect(g.accept(text(5, 'x'))).toHaveLength(1);
+    expect(g.accept(text(4, 'y'))).toHaveLength(0);
+  });
+  it('a pending submit wins over a main turn', () => {
+    const g = new ReplyGate();
+    const t = g.beginSubmit();
+    expect(g.beginMain(7)).toBe(false);
+    expect(g.accept(text(7, 'x'))).toEqual([]);
+    expect(g.resolve(t, 8)).toEqual([]);
+    expect(g.accept(text(8, 'z'))).toEqual([text(8, 'z')]);
+    expect(g.accept(text(7, 'late'))).toEqual([]);
+  });
+  it('a submit drops the main turn', () => {
+    const g = new ReplyGate();
+    g.beginMain(5);
+    g.beginSubmit();
+    expect(g.accept(text(5, 'x'))).toEqual([]);
+  });
+});

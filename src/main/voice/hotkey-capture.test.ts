@@ -234,3 +234,7 @@ describe('HotkeyCapture', () => {
     expect(capture.current).toBeNull();
   });
 });
+
+describe('hotkey prompt notice', () => {
+  it('the prompt stays as long as the capture waits', () => expect(NOTICE_HOTKEY_PROMPT.holdMs).toBe(CAPTURE_TIMEOUT_MS));
+});

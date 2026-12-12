@@ -33,6 +33,15 @@ export class ReplyGate {
     return ready;
   }
 
+  /** A turn started by main (event line). Taken only when no submit is in flight; returns whether it was taken. */
+  beginMain(id: number): boolean {
+    this.knownMax = Math.max(this.knownMax, id);
+    if (this.pendingTicket !== null) return false;
+    this.currentId = id;
+    this.buffer = [];
+    return true;
+  }
+
   /** Drops the current turn: nothing is delivered (even a late `resolve`) until the next `beginSubmit`. */
   cancel(): void {
     this.pendingTicket = null;

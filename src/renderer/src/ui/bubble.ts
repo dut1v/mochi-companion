@@ -10,12 +10,18 @@ export function bubbleHideDelayMs(text: string): number {
   return Math.min(MAX_HIDE_MS, Math.max(MIN_HIDE_MS, MS_PER_CHAR * text.length));
 }
 
+/** Like bubbleHideDelayMs, but a notice may ask to stay at least `holdMs`. */
+export function noticeHideDelayMs(text: string, holdMs?: number): number {
+  return Math.max(bubbleHideDelayMs(text), holdMs ?? 0);
+}
+
 /** Speech bubble drawn as DOM over the canvas. Size limits (360 px wide, 5 lines) live in CSS (.bubble). */
 export class SpeechBubble {
   private readonly el: HTMLDivElement;
   private text = '';
   private hideTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly schedule = new HideSchedule(() => performance.now());
+  private hideCb: () => void = () => {};
 
   constructor(private readonly root: HTMLElement) {
     this.el = document.createElement('div');
@@ -47,9 +53,14 @@ export class SpeechBubble {
     this.el.scrollTop = this.el.scrollHeight; // overflow: keep the newest lines in view
   }
 
-  /** The reply is complete: hide after a delay proportional to its length. */
-  finish(): void {
-    this.arm(this.schedule.textDone(bubbleHideDelayMs(this.text), false));
+  /** The reply is complete: hide after a delay proportional to its length (at least `minMs` for notices). */
+  finish(minMs?: number): void {
+    this.arm(this.schedule.textDone(noticeHideDelayMs(this.text, minMs), false));
+  }
+
+  /** Called when the bubble hides by its own timer (not by hideNow()). */
+  onHide(cb: () => void): void {
+    this.hideCb = cb;
   }
 
   /** The reply is complete but a sound is still coming: hide only after both the text delay and the sound (audioDone). */
@@ -72,7 +83,13 @@ export class SpeechBubble {
   /** Replaces any pending hide timer; null (waiting for the sound) leaves none. */
   private arm(delayMs: number | null): void {
     clearTimeout(this.hideTimer);
-    this.hideTimer = delayMs === null ? undefined : setTimeout(() => this.hideNow(), delayMs);
+    this.hideTimer =
+      delayMs === null
+        ? undefined
+        : setTimeout(() => {
+            this.hideNow();
+            this.hideCb();
+          }, delayMs);
   }
 
   /** Centers the bubble horizontally on `x` with its bottom edge at `y`, clamped inside the root. */
