@@ -2,6 +2,8 @@
 node_modules/
 out/
 resources/models/*.vrm
+models/*.vrm
+models/*.vroid
 helper/.venv/
 resources/voice/
 resources/whisper/
