@@ -5,6 +5,10 @@ export const HISTORY_LOAD = 20;
 export const SUMMARY_TRIGGER = 40;
 export const SUMMARIES_IN_PROMPT = 3;
 const SUMMARY_MAX = 600;
+/** A summary request that takes longer than this is given up (and retried at the next record). */
+export const SUMMARY_TIMEOUT_MS = 90_000;
+/** One summary run covers at most this many of the oldest unsummarized messages, so failures do not grow the request. */
+export const SUMMARY_BATCH_MAX = 40;
 
 export const SUMMARY_PROMPT =
   'Summarize this chat between the user and Mochi in at most 80 words, in English, third person. Keep facts about the user, plans, promises and ongoing topics. No quotes, no lists.';
@@ -21,11 +25,13 @@ export interface MemoryKeeperDeps {
   chat: ChatFn;
   now(): number;
   canSummarize(): boolean;
+  summaryTimeoutMs?: number; // tests only; defaults to SUMMARY_TIMEOUT_MS
   log(line: string): void;
 }
 
 export class MemoryKeeper {
   private summarizing = false;
+  private promptFailed = false;
 
   constructor(private readonly deps: MemoryKeeperDeps) {}
 
@@ -35,8 +41,7 @@ export class MemoryKeeper {
 
   record(user: string, assistant: string): void {
     const { store, now } = this.deps;
-    store.addMessage('user', user, now());
-    store.addMessage('assistant', assistant, now());
+    store.addExchange(user, assistant, now());
     void this.maybeSummarize().catch((e) => this.fail(e));
   }
 
@@ -44,7 +49,7 @@ export class MemoryKeeper {
     if (this.summarizing || !this.deps.canSummarize()) return;
     const pending = this.deps.store.unsummarized();
     if (pending.length <= SUMMARY_TRIGGER) return;
-    const old = pending.slice(0, pending.length - HISTORY_LOAD);
+    const old = pending.slice(0, pending.length - HISTORY_LOAD).slice(0, SUMMARY_BATCH_MAX);
     this.summarizing = true;
     try {
       const transcript = old
@@ -55,9 +60,12 @@ export class MemoryKeeper {
         { role: 'user', content: transcript },
       ];
       let text = '';
-      for await (const c of this.deps.chat(messages, new AbortController().signal)) {
+      // The chat layer returns quietly when aborted: a timeout must not leave a half summary that looks complete.
+      const signal = AbortSignal.timeout(this.deps.summaryTimeoutMs ?? SUMMARY_TIMEOUT_MS);
+      for await (const c of this.deps.chat(messages, signal)) {
         if (c.type === 'text') text += c.delta;
       }
+      if (signal.aborted) throw new Error('summary timed out');
       const summary = cleanSummary(text);
       if (!summary) throw new Error('empty summary');
       this.deps.store.addSummary(summary, old[old.length - 1].id, this.deps.now());
@@ -68,11 +76,20 @@ export class MemoryKeeper {
     }
   }
 
+  /** Never throws: a broken store means a turn without memory, not a failed turn. */
   promptMemory(): { facts: string[]; summaries: string[] } {
-    return {
-      facts: this.deps.store.facts().map((f) => f.text),
-      summaries: this.deps.store.recentSummaries(SUMMARIES_IN_PROMPT).map((s) => s.text),
-    };
+    try {
+      return {
+        facts: this.deps.store.facts().map((f) => f.text),
+        summaries: this.deps.store.recentSummaries(SUMMARIES_IN_PROMPT).map((s) => s.text),
+      };
+    } catch (e) {
+      if (!this.promptFailed) {
+        this.promptFailed = true;
+        this.deps.log(`[memory] prompt memory unavailable: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      return { facts: [], summaries: [] };
+    }
   }
 
   private fail(e: unknown): void {

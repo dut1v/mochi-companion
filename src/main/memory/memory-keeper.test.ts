@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatChunk, ChatFn, ChatMessage } from '../../shared/types';
 import { openMemoryStore, type MemoryStore } from './memory-store';
-import { MemoryKeeper, SUMMARY_PROMPT } from './memory-keeper';
+import { MemoryKeeper, SUMMARY_BATCH_MAX, SUMMARY_PROMPT, SUMMARY_TIMEOUT_MS } from './memory-keeper';
 
 function chatReturning(reply: string | Error, calls: { messages: ChatMessage[]; opts?: unknown }[] = []): ChatFn {
   return async function* (messages, _signal, opts): AsyncIterable<ChatChunk> {
@@ -12,8 +12,8 @@ function chatReturning(reply: string | Error, calls: { messages: ChatMessage[]; 
   };
 }
 
-function make(store: MemoryStore, chat: ChatFn, can = true, logs: string[] = []) {
-  return new MemoryKeeper({ store, chat, now: () => 5, canSummarize: () => can, log: (l) => logs.push(l) });
+function make(store: MemoryStore, chat: ChatFn, can = true, logs: string[] = [], summaryTimeoutMs?: number) {
+  return new MemoryKeeper({ store, chat, now: () => 5, canSummarize: () => can, log: (l) => logs.push(l), summaryTimeoutMs });
 }
 
 function fill(store: MemoryStore, n: number) {
@@ -131,5 +131,63 @@ describe('MemoryKeeper', () => {
     store.addFact('Likes tea', 1);
     for (let i = 1; i <= 4; i++) store.addSummary(`s${i}`, i, i);
     expect(make(store, chatReturning('x')).promptMemory()).toEqual({ facts: ['Likes tea'], summaries: ['s2', 's3', 's4'] });
+  });
+  it('exports the agreed limits', () => {
+    expect(SUMMARY_TIMEOUT_MS).toBe(90_000);
+    expect(SUMMARY_BATCH_MAX).toBe(40);
+  });
+
+  it('a timed-out stream (ends quietly on abort) stores no summary, logs, and is retried', async () => {
+    const store = openMemoryStore(':memory:', () => {});
+    fill(store, 42);
+    const logs: string[] = [];
+    let stall = true;
+    let calls = 0;
+    const chat: ChatFn = async function* (_m, signal) {
+      calls++;
+      if (stall) {
+        yield { type: 'text', delta: 'Half a summ' };
+        await new Promise<void>((r) => signal.addEventListener('abort', () => r()));
+        return; // like createOllamaChat: returns normally on abort
+      }
+      yield { type: 'text', delta: 'Whole.' };
+    };
+    const k = make(store, chat, true, logs, 20);
+    await k.maybeSummarize();
+    expect(store.recentSummaries(3)).toHaveLength(0);
+    expect(logs).toEqual(['[memory] summary failed: summary timed out']);
+    stall = false;
+    await k.maybeSummarize(); // `summarizing` was reset
+    expect(calls).toBe(2);
+    expect(store.recentSummaries(3).map((x) => x.text)).toEqual(['Whole.']);
+  });
+
+  it('one summary run covers at most the oldest 40 messages beyond the last 20', async () => {
+    const store = openMemoryStore(':memory:', () => {});
+    fill(store, 100);
+    const calls: { messages: ChatMessage[] }[] = [];
+    await make(store, chatReturning('S', calls)).maybeSummarize();
+    expect(calls[0].messages[1].content.split('\n')).toHaveLength(SUMMARY_BATCH_MAX);
+    expect(calls[0].messages[1].content.startsWith('User: u0')).toBe(true);
+    expect(store.unsummarized()).toHaveLength(60);
+  });
+
+  it('record writes both messages in one transaction', () => {
+    const store = openMemoryStore(':memory:', () => {});
+    const k = make(store, chatReturning('x'));
+    expect(() => k.record('a', null as unknown as string)).toThrow(); // the second insert fails: neither message may stay
+    expect(store.recentMessages(10)).toEqual([]);
+  });
+
+  it('promptMemory failing returns an empty memory and logs once', () => {
+    const store = openMemoryStore(':memory:', () => {});
+    store.facts = () => {
+      throw new Error('SQLITE_BUSY');
+    };
+    const logs: string[] = [];
+    const k = make(store, chatReturning('x'), true, logs);
+    expect(k.promptMemory()).toEqual({ facts: [], summaries: [] });
+    expect(k.promptMemory()).toEqual({ facts: [], summaries: [] });
+    expect(logs).toEqual(['[memory] prompt memory unavailable: SQLITE_BUSY']);
   });
 });

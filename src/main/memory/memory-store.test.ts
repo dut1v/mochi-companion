@@ -91,4 +91,14 @@ describe('memory store', () => {
     expect(s.recentMessages(5)[0].content).toBe(text);
     s.close();
   });
+  it('addExchange stores both messages, or none when one insert fails', () => {
+    const s = openMemoryStore(file, log);
+    s.addExchange('hi', '[happy] hey', 5);
+    expect(s.recentMessages(5).map((m) => m.content)).toEqual(['hi', '[happy] hey']);
+    expect(() => s.addExchange('lost', null as unknown as string, 6)).toThrow();
+    expect(s.recentMessages(5)).toHaveLength(2);
+    s.addExchange('again', 'ok', 7); // the connection is usable after the rollback
+    expect(s.recentMessages(5)).toHaveLength(4);
+    s.close();
+  });
 });

@@ -9,6 +9,8 @@ export interface Reminder { id: number; kind: ReminderKind; text: string; dueAt:
 export interface MemoryStore {
   readonly persistent: boolean; // false: working in memory only
   addMessage(role: 'user' | 'assistant', content: string, at: number): number;
+  /** The user line and the assistant line in one transaction: both or neither. */
+  addExchange(user: string, assistant: string, at: number): void;
   recentMessages(limit: number): StoredMessage[]; // ascending id
   unsummarized(): StoredMessage[]; // id > uptoId of the last summary
   addSummary(text: string, uptoId: number, at: number): void;
@@ -104,6 +106,17 @@ function build(db: DatabaseSync, persistent: boolean): MemoryStore {
     persistent,
     addMessage(role, content, at) {
       return Number(insMsg.run(role, content, at).lastInsertRowid);
+    },
+    addExchange(user, assistant, at) {
+      db.exec('BEGIN');
+      try {
+        insMsg.run('user', user, at);
+        insMsg.run('assistant', assistant, at);
+        db.exec('COMMIT');
+      } catch (e) {
+        try { db.exec('ROLLBACK'); } catch { /* nothing to roll back */ }
+        throw e;
+      }
     },
     recentMessages(limit) {
       return (recent.all(limit) as Row[]).map(msg);
