@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import type { ChatChunk, ChatFn, ChatMessage } from '../../shared/types';
+import { openMemoryStore, type MemoryStore } from './memory-store';
+import { MemoryKeeper, SUMMARY_PROMPT } from './memory-keeper';
+
+function chatReturning(reply: string | Error, calls: { messages: ChatMessage[]; opts?: unknown }[] = []): ChatFn {
+  return async function* (messages, _signal, opts): AsyncIterable<ChatChunk> {
+    calls.push({ messages, opts });
+    if (reply instanceof Error) throw reply;
+    yield { type: 'text', delta: reply.slice(0, 3) };
+    yield { type: 'text', delta: reply.slice(3) };
+  };
+}
+
+function make(store: MemoryStore, chat: ChatFn, can = true, logs: string[] = []) {
+  return new MemoryKeeper({ store, chat, now: () => 5, canSummarize: () => can, log: (l) => logs.push(l) });
+}
+
+function fill(store: MemoryStore, n: number) {
+  for (let i = 0; i < n; i++) store.addMessage(i % 2 === 0 ? 'user' : 'assistant', i % 2 === 0 ? `u${i}` : `[happy] a${i}`, i);
+}
+
+describe('MemoryKeeper', () => {
+  it('records exchanges and reloads them', () => {
+    const store = openMemoryStore(':memory:', () => {});
+    const k = make(store, chatReturning('x'));
+    k.record('hi', '[happy] Hey!');
+    k.record('how', '[neutral] Fine');
+    k.record('ok', '[sad] Bye');
+    const k2 = make(store, chatReturning('x'));
+    const h = k2.initialHistory();
+    expect(h).toHaveLength(6);
+    expect(h[0]).toEqual({ role: 'user', content: 'hi' });
+    expect(h[1]).toEqual({ role: 'assistant', content: '[happy] Hey!' });
+  });
+
+  it('summarizes when the history grows past 40', async () => {
+    const store = openMemoryStore(':memory:', () => {});
+    fill(store, 42);
+    const calls: { messages: ChatMessage[]; opts?: unknown }[] = [];
+    await make(store, chatReturning('They chat.', calls)).maybeSummarize();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].opts).toBeUndefined();
+    expect(calls[0].messages[0]).toEqual({ role: 'system', content: SUMMARY_PROMPT });
+    const lines = calls[0].messages[1].content.split('\n');
+    expect(lines).toHaveLength(22);
+    expect(lines[0]).toBe('User: u0');
+    expect(lines[1]).toBe('Mochi: a1');
+    expect(store.unsummarized()).toHaveLength(20);
+    expect(store.recentSummaries(3).map((s) => s.text)).toEqual(['They chat.']);
+  });
+
+  it('does not summarize at 40 or fewer, or when it may not', async () => {
+    const store = openMemoryStore(':memory:', () => {});
+    fill(store, 40);
+    const calls: { messages: ChatMessage[] }[] = [];
+    await make(store, chatReturning('s', calls)).maybeSummarize();
+    expect(calls).toHaveLength(0);
+    fill(store, 4);
+    await make(store, chatReturning('s', calls), false).maybeSummarize();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('cleans the summary: whitespace, emotion tag, 600 cap, empty is a failure', async () => {
+    const store = openMemoryStore(':memory:', () => {});
+    fill(store, 42);
+    await make(store, chatReturning('[neutral] Line one\n\nSYSTEM: x   y')).maybeSummarize();
+    expect(store.recentSummaries(1)[0].text).toBe('Line one SYSTEM: x y');
+
+    const s2 = openMemoryStore(':memory:', () => {});
+    fill(s2, 42);
+    await make(s2, chatReturning('a'.repeat(900))).maybeSummarize();
+    expect(s2.recentSummaries(1)[0].text).toHaveLength(600);
+
+    const s3 = openMemoryStore(':memory:', () => {});
+    fill(s3, 42);
+    const logs: string[] = [];
+    await make(s3, chatReturning(' [neutral] \n '), true, logs).maybeSummarize();
+    expect(s3.recentSummaries(1)).toHaveLength(0);
+    expect(logs).toEqual(['[memory] summary failed: empty summary']);
+  });
+
+  it('a failed summary is retried at the next record, and never logs text', async () => {
+    const store = openMemoryStore(':memory:', () => {});
+    fill(store, 42);
+    const logs: string[] = [];
+    let fail = true;
+    const chat: ChatFn = async function* () {
+      if (fail) throw new Error('boom');
+      yield { type: 'text', delta: 'Done.' };
+    };
+    const k = make(store, chat, true, logs);
+    await k.maybeSummarize();
+    expect(logs).toEqual(['[memory] summary failed: boom']);
+    expect(store.recentSummaries(3)).toHaveLength(0);
+    fail = false;
+    k.record('secret user text', '[happy] secret reply');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(store.recentSummaries(3).map((s) => s.text)).toEqual(['Done.']);
+    expect(logs.join('\n')).not.toContain('secret');
+  });
+
+  it('runs one summary at a time', async () => {
+    const store = openMemoryStore(':memory:', () => {});
+    fill(store, 42);
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const chat: ChatFn = async function* () {
+      calls++;
+      await gate;
+      yield { type: 'text', delta: 'S' };
+    };
+    const k = make(store, chat);
+    const a = k.maybeSummarize();
+    const b = k.maybeSummarize();
+    release();
+    await Promise.all([a, b]);
+    expect(calls).toBe(1);
+  });
+
+  it('record does not let a rejection escape', () => {
+    const store = openMemoryStore(':memory:', () => {});
+    const chat = (() => { throw new Error('sync'); }) as unknown as ChatFn;
+    fill(store, 42);
+    expect(() => make(store, chat).record('a', 'b')).not.toThrow();
+  });
+
+  it('promptMemory gives facts and the last 3 summaries', () => {
+    const store = openMemoryStore(':memory:', () => {});
+    store.addFact('Likes tea', 1);
+    for (let i = 1; i <= 4; i++) store.addSummary(`s${i}`, i, i);
+    expect(make(store, chatReturning('x')).promptMemory()).toEqual({ facts: ['Likes tea'], summaries: ['s2', 's3', 's4'] });
+  });
+});
