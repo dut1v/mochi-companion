@@ -1,10 +1,12 @@
-import { app, globalShortcut, ipcMain, powerMonitor, session, shell } from 'electron';
+import { app, globalShortcut, ipcMain, Menu, powerMonitor, session, shell } from 'electron';
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { IPC } from '../shared/ipc';
 import { loadSettings } from '../shared/settings';
-import { buildSystemPrompt, parseCharacter, type CharacterSheet } from './brain/character';
+import { buildSystemPrompt } from './brain/character';
+import { CharacterFile } from './brain/character-file';
+import { createFileLog, teeConsole } from './file-log';
 import { Conversation } from './brain/conversation';
 import { TurnRunner } from './brain/turns';
 import { registerBrainIpc } from './brain/brain-ipc';
@@ -22,9 +24,11 @@ import { isAllowedPermission } from './permissions';
 import { HotkeyCapture, chooseStartupHotkey } from './voice/hotkey-capture';
 import { saveSetting } from './settings-file';
 import {
+  NOTICE_CHARACTER_BROKEN,
   NOTICE_EARS_WAKING,
   NOTICE_MEMORY_BROKEN,
   NOTICE_NO_EARS,
+  NOTICE_NO_MODEL,
   NOTICE_SNOOZE_OFF,
   NOTICE_SNOOZE_ON,
   noticeChattiness,
@@ -53,15 +57,6 @@ function describeHealth(h: HelperHealth | null): string {
   return h
     ? `[voice] helper: tts ${h.tts.ready ? 'ok' : h.tts.error ?? 'off'}, stt ${h.stt.ready ? `${h.stt.device}/${h.stt.model}` : h.stt.error ?? 'error'}`
     : '[voice] helper: not available';
-}
-
-function loadCharacter(path: string): CharacterSheet {
-  try {
-    return parseCharacter(readFileSync(path, 'utf8'));
-  } catch (err) {
-    console.error(`[brain] can't load ${path}, using fallback character:`, err);
-    return { name: 'Mochi', body: '' };
-  }
 }
 
 /** `mayWarm` is asked at the moment the warm-up would run (quiet mode may have started meanwhile). */
@@ -105,15 +100,42 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   console.log('[app] another Mochi is already running, quitting');
   app.quit();
+} else {
+  // Without a console window (shortcut launch) the log file is the only place to see what happened.
+  teeConsole(createFileLog(join(app.getPath('userData'), 'logs')));
 }
 
 app.whenReady().then(() => {
   if (!gotLock) return;
+  Menu.setApplicationMenu(null);
   const appStartedAt = Date.now(); // reminders due before this came due while the app was off
   const root = app.getAppPath();
   const settings = loadSettings(join(root, 'config', 'settings.json'));
-  const sheet = loadCharacter(join(root, 'config', 'character.md'));
-  if (!settings.ollama.model) console.warn('[brain] ollama.model is empty in config/settings.json; chat will fail');
+  const noModel = !settings.ollama.model;
+  if (noModel) console.warn('[brain] ollama.model is empty in config/settings.json; chat will fail');
+  // Config problems are shown in the bubble, but only once the renderer can show them.
+  let rendererSeen = false;
+  let characterBrokenPending = false;
+  const postCharacterBroken = (): void => {
+    if (!rendererSeen) {
+      characterBrokenPending = true;
+      return;
+    }
+    noticeChannel.post(NOTICE_CHARACTER_BROKEN);
+  };
+  const characterFile = new CharacterFile(join(root, 'config', 'character.md'), {
+    read: (p) => readFileSync(p, 'utf8'),
+    mtime: (p) => {
+      try {
+        return statSync(p).mtimeMs;
+      } catch {
+        return null;
+      }
+    },
+    onBroken: postCharacterBroken,
+    log: (l) => console.error(l)
+  });
+  characterFile.get(); // detect a broken file at startup
 
   const settingsPath = join(root, 'config', 'settings.json');
   const log = (line: string): void => console.log(line);
@@ -228,7 +250,7 @@ app.whenReady().then(() => {
   const conversation = new Conversation({
     chat: createOllamaChat(settings.ollama),
     systemPrompt: () =>
-      buildSystemPrompt(sheet, {
+      buildSystemPrompt(characterFile.get(), {
         userName: settings.userName,
         now: new Date(),
         activity: loop?.activity() ?? null,
@@ -354,6 +376,10 @@ app.whenReady().then(() => {
     if (dozing) send(IPC.doze, true);
     if (loopStarted) return;
     loopStarted = true;
+    rendererSeen = true;
+    if (characterBrokenPending) noticeChannel.post(NOTICE_CHARACTER_BROKEN);
+    characterBrokenPending = false;
+    if (noModel) noticeChannel.post(NOTICE_NO_MODEL);
     eventLoop.start();
     assistant.scheduler.start(appStartedAt);
     if (!store.persistent) noticeChannel.post(NOTICE_MEMORY_BROKEN); // reminders and memory will not survive a restart

@@ -10,6 +10,14 @@ export const NOTICE_MEMORY_BROKEN: Notice = {
   emotion: 'annoyed',
   text: "My memory notebook is broken. I'll forget everything when I close, dummy."
 };
+export const NOTICE_CHARACTER_BROKEN: Notice = {
+  emotion: 'annoyed',
+  text: "My character file is broken, so I'm acting on autopilot. Fix config/character.md, dummy."
+};
+export const NOTICE_NO_MODEL: Notice = {
+  emotion: 'sad',
+  text: 'No brain model is set in my settings. Run the setup again, okay?'
+};
 export const NOTICE_MIC: Notice = { emotion: 'sad', text: "I can't hear you... Is the microphone allowed in Windows settings?" };
 export function noticeHotkeyTaken(hotkey: string): Notice {
   return {

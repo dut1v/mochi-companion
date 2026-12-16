@@ -143,12 +143,13 @@ describe('TurnRunner', () => {
     expect(out.map((e) => e.type)).toEqual(['error', 'speech-end']);
     expect(logs).toContain('[turn] error: bad');
   });
-  it('voice turn sends the transcript to the conversation', async () => {
+  it('voice turn sends the transcript to the conversation and logs without the words', async () => {
     const { runner, send, out, logs } = setup({ stt: async () => ({ text: 'привет', language: 'ru', ms: 5 }) });
     expect(runner.start({ audio: new Uint8Array([1]) })).toBe(1);
     await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
     expect(send).toHaveBeenCalledWith('привет');
-    expect(logs).toContain('[voice] heard (ru, 5 ms): "привет"');
+    expect(logs).toContain('[voice] heard (ru, 5 ms, 6 chars)');
+    expect(logs.join('\n')).not.toContain('привет');
   });
   it('voice turn with nothing heard answers DIDNT_CATCH', async () => {
     const { runner, send, out } = setup({ stt: async () => ({ text: '  ', language: 'en', ms: 1 }) });

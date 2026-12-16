@@ -198,7 +198,7 @@ export class TurnRunner {
         try {
           const heard = await deps.voice.stt(input.audio, signal);
           if (signal.aborted) return;
-          deps.log?.(`[voice] heard (${heard.language}, ${heard.ms} ms): "${heard.text}"`);
+          deps.log?.(`[voice] heard (${heard.language}, ${heard.ms} ms, ${heard.text.length} chars)`);
           text = heard.text;
         } catch (err) {
           if (signal.aborted) return;
