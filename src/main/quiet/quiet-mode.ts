@@ -92,6 +92,7 @@ export class QuietMode {
       this.noticePeek = false
       this.deps.wake()
       this.peekStart = now
+      this.unloadAt = null
       return true
     }
     this.deps.show(true)
@@ -109,7 +110,6 @@ export class QuietMode {
     this._peeking = true
     this.noticePeek = true
     this.peekStart = now
-    this.unloadAt = null
     return true
   }
 
@@ -129,7 +129,7 @@ export class QuietMode {
     this.deps.hide()
     this._peeking = false
     // a notice peek never loaded anything, so there is nothing to unload
-    this.unloadAt = this.noticePeek ? null : now + PEEK_UNLOAD_MS
+    if (!this.noticePeek) this.unloadAt = now + PEEK_UNLOAD_MS
     this.noticePeek = false
   }
 

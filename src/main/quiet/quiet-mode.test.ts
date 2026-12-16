@@ -295,4 +295,27 @@ describe('QuietMode', () => {
     expect(q.peeking).toBe(false)
     expect(calls).toEqual(['show(true)', 'hide'])
   })
+  it('a notice peek keeps a pending model unload', () => {
+    const { q, calls } = make()
+    q.setManual(true, 0)
+    calls.length = 0
+    q.hotkey(0)
+    q.rendererIdle(10_000)
+    q.showForNotice(60_000)
+    q.rendererIdle(65_000)
+    q.tick(10_000 + PEEK_UNLOAD_MS)
+    expect(calls).toEqual(['show(true)', 'wake', 'hide', 'show(true)', 'hide', 'unloadModels'])
+  })
+
+  it('upgrading a notice peek cancels a pending unload like a normal hotkey peek', () => {
+    const { q, calls } = make()
+    q.setManual(true, 0)
+    calls.length = 0
+    q.hotkey(0)
+    q.rendererIdle(10_000)
+    q.showForNotice(60_000)
+    expect(q.hotkey(70_000)).toBe(true)
+    q.tick(10_000 + PEEK_UNLOAD_MS)
+    expect(calls).not.toContain('unloadModels')
+  })
 })
