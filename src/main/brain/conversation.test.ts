@@ -402,6 +402,23 @@ describe('Conversation tool rounds', () => {
     expect(events.some((e) => e.type === 'done' || e.type === 'error')).toBe(false);
   });
 
+  it('a throwing onExchange still finishes the turn and logs one safe line', async () => {
+    const { chat } = scripted([[t('[happy] Secret reply.')]]);
+    const log = vi.fn();
+    const onExchange = vi.fn(() => {
+      throw new Error('disk full');
+    });
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', onExchange, log });
+    const events = await collect(c.send('secret question'));
+    expect(events.at(-1)).toEqual({ type: 'done', text: 'Secret reply.' });
+    expect(c.history).toHaveLength(2);
+    expect(log).toHaveBeenCalledTimes(1);
+    const line = log.mock.calls[0][0] as string;
+    expect(line.startsWith('[memory] saving the exchange failed:')).toBe(true);
+    expect(line).not.toContain('secret question');
+    expect(line).not.toContain('Secret reply');
+  });
+
   it('initialHistory is loaded and trimmed', () => {
     const initial: ChatMessage[] = [
       { role: 'user', content: 'a' },

@@ -210,8 +210,9 @@ export class Conversation {
       if (isSend) {
         try {
           this.onExchange?.(text, assistantContent);
-        } catch {
-          // memory keeping must never break a turn
+        } catch (e) {
+          // memory keeping must never break a turn; log the message only, never the exchange
+          this.log(`[memory] saving the exchange failed: ${errorMessage(e)}`);
         }
       }
       yield { type: 'done', text: reply };
