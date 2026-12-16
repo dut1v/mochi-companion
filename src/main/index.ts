@@ -192,7 +192,13 @@ app.whenReady().then(() => {
     nvidiaSmi: runNvidiaSmi,
     // Not runner.busy: it stays true until speech ends, and the exchange is recorded inside the turn.
     canSummarize: () => !(quiet?.active ?? false),
-    canDeliver: () => canDeliverReminder({ busy: runner.busy, away: presence.away, notificationState: probe?.notificationState() ?? 0 }),
+    canDeliver: () =>
+      canDeliverReminder({
+        busy: runner.busy,
+        away: presence.away,
+        notificationState: probe?.notificationState() ?? 0,
+        quietAuto: (quiet?.active ?? false) && quiet?.reason === 'auto'
+      }),
     deliver: (n, r) => {
       quietMode.showForNotice(Date.now());
       noticeChannel.post(n);

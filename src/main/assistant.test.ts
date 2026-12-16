@@ -130,11 +130,23 @@ describe('createAssistant', () => {
   });
 
   describe('canDeliverReminder', () => {
-    const clear = { busy: false, away: false, notificationState: 0 };
+    const clear = { busy: false, away: false, notificationState: 0, quietAuto: false };
     it('delivers when nothing is in the way', () => expect(canDeliverReminder(clear)).toBe(true));
     it('holds during a user turn', () => expect(canDeliverReminder({ ...clear, busy: true })).toBe(false));
     it('holds while the user is away', () => expect(canDeliverReminder({ ...clear, away: true })).toBe(false));
     it('holds on a locked screen (QUNS 1)', () => expect(canDeliverReminder({ ...clear, notificationState: QUNS.notPresent })).toBe(false));
+    it('away does not hold while quiet mode is on for a fullscreen app (she shows up for the notice)', () =>
+      expect(canDeliverReminder({ ...clear, away: true, quietAuto: true })).toBe(true));
+    it.each([
+      ['busy (QUNS 2)', QUNS.busy],
+      ['D3D fullscreen (QUNS 3)', QUNS.d3dFullscreen],
+      ['presentation (QUNS 4)', QUNS.presentation]
+    ])('away does not hold in %s: passive in front of a film or a game', (_n, state) =>
+      expect(canDeliverReminder({ ...clear, away: true, notificationState: state })).toBe(true));
+    it('away still holds in plain idle (QUNS 5)', () => expect(canDeliverReminder({ ...clear, away: true, notificationState: QUNS.acceptsNotifications })).toBe(false));
+    it('a locked screen still holds even in auto quiet mode', () =>
+      expect(canDeliverReminder({ ...clear, away: true, quietAuto: true, notificationState: QUNS.notPresent })).toBe(false));
+    it('a running turn still holds in quiet mode', () => expect(canDeliverReminder({ ...clear, busy: true, quietAuto: true })).toBe(false));
     it('does not hold for Windows quiet time (QUNS 6)', () => expect(canDeliverReminder({ ...clear, notificationState: QUNS.quietTime })).toBe(true));
   });
 });

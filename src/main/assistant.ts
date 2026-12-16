@@ -15,9 +15,19 @@ import { lookAtScreenTool } from './tools/screen';
 import { systemStatusTool } from './tools/status';
 import { openUrlTool, webSearchTool } from './tools/web';
 
-/** A locked screen (QUNS 1) holds reminders; Windows quiet time does not ("be quiet for an hour" must not silence them). */
-export function canDeliverReminder(s: { busy: boolean; away: boolean; notificationState: number }): boolean {
-  return !s.busy && !s.away && s.notificationState !== QUNS.notPresent;
+/**
+ * A locked screen (QUNS 1) holds reminders; Windows quiet time does not ("be quiet for an hour" must not silence them).
+ * "Away" is only "no keyboard or mouse for a while": watching a film or playing with a gamepad is not away,
+ * so a fullscreen app (automatic quiet mode, or QUNS busy / D3D fullscreen / presentation) overrides it.
+ */
+export function canDeliverReminder(s: { busy: boolean; away: boolean; notificationState: number; quietAuto: boolean }): boolean {
+  if (s.busy || s.notificationState === QUNS.notPresent) return false;
+  const watching =
+    s.quietAuto ||
+    s.notificationState === QUNS.busy ||
+    s.notificationState === QUNS.d3dFullscreen ||
+    s.notificationState === QUNS.presentation;
+  return !s.away || watching;
 }
 
 export interface Assistant {
