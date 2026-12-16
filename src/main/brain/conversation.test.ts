@@ -363,6 +363,16 @@ describe('Conversation tool rounds', () => {
     expect(c.history[1].toolCalls).toHaveLength(3);
   });
 
+  it('a long tool result is cut to 300 characters in history and in the record', async () => {
+    const long = 'x'.repeat(1000);
+    const { chat } = scripted([[t('[happy] Here.'), calls(open)]]);
+    const onExchange = vi.fn();
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools: registry({ ok: true, text: long, followUp: false }), onExchange });
+    await collect(c.send('open foo'));
+    expect(c.history[2]).toEqual({ role: 'tool', toolName: 'open_app', content: 'x'.repeat(300) });
+    expect(onExchange.mock.calls[0][2][0].result).toBe('x'.repeat(300));
+  });
+
   it('a turn without tools reports an empty tool list', async () => {
     const { chat } = scripted([[t('[happy] Hi.')]]);
     const onExchange = vi.fn();
@@ -384,10 +394,10 @@ describe('Conversation tool rounds', () => {
       const c = new Conversation({ chat: chatOf([]), systemPrompt: () => 'SYS', maxHistory: 5, initialHistory: initial });
       expect(c.history).toEqual(exchange(1).concat(exchange(2)));
     });
-    it('keeps everything that fits and never starts with a non-user message', () => {
+    it('a history that starts mid-exchange is cut to the next user message', () => {
       const initial = [0, 1].flatMap(exchange);
-      const c = new Conversation({ chat: chatOf([]), systemPrompt: () => 'SYS', maxHistory: 4, initialHistory: [...initial.slice(3), ]});
-      expect(c.history[0].role).toBe('user');
+      const c = new Conversation({ chat: chatOf([]), systemPrompt: () => 'SYS', maxHistory: 4, initialHistory: initial.slice(3) });
+      expect(c.history).toEqual(exchange(1));
     });
     it('a tool turn on a full history still never splits a block', async () => {
       const { chat } = scripted([[t('[happy] ok'), calls(open)]]);

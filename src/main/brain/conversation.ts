@@ -10,6 +10,8 @@ export function eventMessage(note: string): string {
 
 /** Tool rounds per user turn; the round after them is asked without tools. */
 export const MAX_TOOL_ROUNDS = 2;
+/** A tool result kept in history (in session and saved) is cut to this many characters; the model saw it whole in its own turn. */
+export const TOOL_RESULT_MAX = 300;
 
 /** The line used when a tool already did its work but the model failed or said nothing afterwards. */
 export const GLITCH_LINE = 'I did it, but my head glitched on the rest.';
@@ -296,7 +298,7 @@ export class Conversation {
             if (r.image) sawImage = true;
           }
           results.push(r);
-          records.push({ name: call.name, args: call.args ?? {}, result: r.text });
+          records.push({ name: call.name, args: call.args ?? {}, result: r.text.slice(0, TOOL_RESULT_MAX) });
           if (signal.aborted) return;
         }
         if (!results.some((r) => r.followUp) && result.text.trim() !== '') break;
