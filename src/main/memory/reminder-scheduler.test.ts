@@ -4,6 +4,7 @@ import { openMemoryStore, type Reminder } from './memory-store';
 import {
   MISSED_AFTER_MS,
   REMINDER_RETRY_MS,
+  SCHEDULER_ERROR_BACKOFF_MS,
   ReminderScheduler,
   SCHEDULER_MAX_WAIT_MS,
 } from './reminder-scheduler';
@@ -245,5 +246,68 @@ describe('ReminderScheduler', () => {
     sch.start(s.now());
     sch.stop();
     expect(s.live()).toHaveLength(0);
+  });
+  describe('store failures', () => {
+    it('an activeReminders error is logged once, re-armed at 60 s, and works again after recovery', () => {
+      const s = setup();
+      s.store.addReminder('timer', 'tea', s.now() + 1000, s.now());
+      const real = s.store.activeReminders.bind(s.store);
+      let broken = true;
+      s.store.activeReminders = () => {
+        if (broken) throw new Error('SQLITE_BUSY: database is locked');
+        return real();
+      };
+      const sch = s.make();
+      expect(() => sch.start(s.now())).not.toThrow();
+      expect(SCHEDULER_ERROR_BACKOFF_MS).toBe(60_000);
+      expect(s.live().at(-1)!.ms).toBe(SCHEDULER_ERROR_BACKOFF_MS);
+      s.wake(SCHEDULER_ERROR_BACKOFF_MS);
+      s.wake(SCHEDULER_ERROR_BACKOFF_MS);
+      expect(s.logs).toEqual(['[reminder] scheduler error: SQLITE_BUSY: database is locked']);
+      broken = false;
+      s.wake(SCHEDULER_ERROR_BACKOFF_MS);
+      expect(s.delivered).toHaveLength(1);
+    });
+
+    it('a completeReminder error: delivered exactly once across several wakes', () => {
+      const s = setup();
+      s.store.addReminder('reminder', 'call mom', s.now() + 1000, s.now());
+      s.store.completeReminder = () => {
+        throw new Error('attempt to write a readonly database');
+      };
+      const sch = s.make();
+      sch.start(s.now());
+      s.wake(1000);
+      expect(s.live().at(-1)!.ms).toBe(SCHEDULER_ERROR_BACKOFF_MS);
+      s.wake(SCHEDULER_ERROR_BACKOFF_MS); // the retry skips the already delivered reminder
+      sch.changed();
+      s.advance(SCHEDULER_ERROR_BACKOFF_MS);
+      sch.start(s.now()); // even a restart of the scheduler in the same session
+      expect(s.delivered).toHaveLength(1);
+      expect(s.logs.filter((l) => l.startsWith('[reminder] scheduler error'))).toHaveLength(1);
+    });
+
+    it('a canDeliver error does not escape the timer', () => {
+      const s = setup({
+        can: () => {
+          throw new Error('probe died');
+        },
+      });
+      s.store.addReminder('timer', 'x', s.now() + 1000, s.now());
+      const sch = s.make();
+      sch.start(s.now());
+      expect(() => s.wake(1000)).not.toThrow();
+      expect(s.live().at(-1)!.ms).toBe(SCHEDULER_ERROR_BACKOFF_MS);
+    });
+
+    it('changed() with a failing store does not throw', () => {
+      const s = setup();
+      const sch = s.make();
+      sch.start(s.now());
+      s.store.activeReminders = () => {
+        throw new Error('disk full');
+      };
+      expect(() => sch.changed()).not.toThrow();
+    });
   });
 });
