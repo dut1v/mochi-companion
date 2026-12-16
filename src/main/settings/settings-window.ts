@@ -39,8 +39,8 @@ export function createSettingsWindow(opts: SettingsWindowOptions): { open(): voi
     w.on('closed', () => {
       if (win === w) win = null;
     });
-    if (opts.devUrl) void w.loadURL(`${opts.devUrl}/settings.html`);
-    else void w.loadFile(opts.file);
+    const loaded = opts.devUrl ? w.loadURL(`${opts.devUrl}/settings.html`) : w.loadFile(opts.file);
+    loaded.catch((err: unknown) => console.log(`[settings] window failed to load: ${err instanceof Error ? err.message : String(err)}`));
   };
 
   return { open, current: () => (win && !win.isDestroyed() ? win : null) };

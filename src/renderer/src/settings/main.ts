@@ -16,6 +16,7 @@ const pickable = ['ignoreApps', 'games', 'ignoreFullscreenApps'] as const;
 
 let baseline: SettingsForm;
 let canRestart = false;
+let restartPending = false;
 let vrmPath = '';
 
 function setStatus(message: string, isError = false): void {
@@ -72,6 +73,7 @@ function readForm(): { form: SettingsForm; badLines: number[] } {
 
 function showCounts(m: { messages: number; facts: number; persistent: boolean }): void {
   const base = `${m.messages} messages and ${m.facts} facts saved.`;
+  (el('forgetFacts') as HTMLButtonElement).disabled = m.facts === 0;
   el('memoryCounts').textContent = m.persistent ? base : `${base} (memory is not saved to disk)`;
 }
 
@@ -108,7 +110,7 @@ async function refreshPicker(select: HTMLSelectElement): Promise<void> {
 async function save(): Promise<void> {
   clearErrors();
   el('warning').textContent = '';
-  el('restart').hidden = true;
+  el('restart').hidden = !restartPending;
   const { form, badLines } = readForm();
   if (badLines.length > 0) {
     setFieldError('extraApps', `Line ${badLines[0]}: use Name = C:\\full\\path\\app.exe`);
@@ -122,13 +124,15 @@ async function save(): Promise<void> {
   }
   if (result.ok) {
     baseline = form;
-    if (result.restartNeeded) {
-      if (canRestart) {
-        setStatus('Saved. Some changes apply after restart.');
-        el('restart').hidden = false;
-      } else {
-        setStatus('Saved. Restart Mochi to apply the rest.');
-      }
+    if (result.restartNeeded && canRestart) restartPending = true;
+    el('restart').hidden = !restartPending;
+    if (badLines.length > 0) {
+      const where = badLines.length === 1 ? `line ${badLines[0]}` : `lines ${badLines.join(', ')}`;
+      setStatus(`Saved, except Extra apps: fix ${where} and save again.`, true);
+    } else if (result.restartNeeded) {
+      setStatus(canRestart ? 'Saved. Some changes apply after restart.' : 'Saved. Restart Mochi to apply the rest.');
+    } else if (restartPending) {
+      setStatus('Saved. Some changes still apply after restart.');
     } else {
       setStatus('Saved.');
     }

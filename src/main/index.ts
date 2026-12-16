@@ -372,7 +372,7 @@ app.whenReady().then(async () => {
         now: new Date(),
         activity: loop?.activity() ?? null,
         ...assistant.keeper.promptMemory(),
-        tools: settings.tools.enabled
+        tools: assistant.registry !== null
       }),
     tools: assistant.registry ?? undefined,
     onExchange: (u, a, t) => assistant.keeper.record(u, a, t),
@@ -571,7 +571,7 @@ app.whenReady().then(async () => {
         }
       : {
           message: 'Forget everything Mochi knows about you?',
-          detail: `All ${store.counts().facts} facts will be deleted. This can't be undone.`
+          detail: `All ${store.counts().facts} ${store.counts().facts === 1 ? 'fact' : 'facts'} will be deleted. This can't be undone.`
         })
   });
   registerSettingsIpc(ipcMain, () => settingsWindow.current()?.webContents ?? null, {

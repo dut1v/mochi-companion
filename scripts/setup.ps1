@@ -179,6 +179,8 @@ try {
             Write-Host 'Would run scripts\setup-voice.ps1 (venv, Python packages, Whisper models)'
             Write-Host "  venv: $(if (Test-Path $venvPy) { 'found' } else { 'missing' }); Whisper small: $(if (Test-Path (Join-Path $whisperDir 'models--Systran--faster-whisper-small')) { 'found' } else { 'missing' }); medium: $(if (Test-Path (Join-Path $whisperDir 'models--Systran--faster-whisper-medium')) { 'found' } else { 'missing' })"
         }
+    } elseif ($voiceReady) {
+        Write-Host 'OK: voice helper (venv and Whisper models found)'
     } else {
         try {
             $voiceScript = Join-Path $PSScriptRoot 'setup-voice.ps1'

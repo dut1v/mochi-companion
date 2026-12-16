@@ -147,7 +147,7 @@ export class TurnRunner {
           synthesize: async (text, s) => {
             const t0 = Date.now();
             const wav = await deps.voice.tts(text, s);
-            deps.log?.(`[voice] tts #${sequence++} ${Date.now() - t0} ms: "${text}"`);
+            deps.log?.(`[voice] tts #${sequence++} ${Date.now() - t0} ms: ${text.length} chars`);
             return wav;
           },
           canSpeak: () => deps.voice.ttsReady && !deps.isMuted(),

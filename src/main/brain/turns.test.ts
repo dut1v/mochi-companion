@@ -124,7 +124,8 @@ describe('TurnRunner', () => {
     const { runner, out, logs } = setup({ events: reply('Hello there.') });
     runner.start({ text: 'hi' });
     await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
-    expect(logs.some((l) => /^\[voice\] tts #0 \d+ ms: "Hello there\."$/.test(l))).toBe(true);
+    expect(logs.some((l) => /^\[voice\] tts #0 \d+ ms: 12 chars$/.test(l))).toBe(true);
+    expect(logs.some((l) => l.includes('Hello there'))).toBe(false);
   });
   it('muted or tts not ready: no audio', async () => {
     for (const o of [{ muted: true }, { ttsReady: false }]) {
