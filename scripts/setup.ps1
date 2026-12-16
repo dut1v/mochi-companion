@@ -111,6 +111,7 @@ try {
     } else {
         Confirm-Step 'Install npm packages (~500 MB)'
         Invoke-Native { npm.cmd install }
+        Write-Host 'OK: npm packages installed'
     }
 
     # 3. Ollama
@@ -158,6 +159,7 @@ try {
             } else {
                 Confirm-Step "Download model $model (several GB)"
                 Invoke-Native { & $ollamaExe pull $model }
+                Write-Host "OK: model $model pulled"
             }
         } else {
             Write-Host "Would check the language model $model after the server starts"
