@@ -1,0 +1,148 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:" />
+    <title>Mochi settings</title>
+    <style>
+      html, body { margin: 0; background: #faf7fb; color: #2a2430; font: 14px sans-serif; }
+      body { padding: 16px 20px 24px; }
+      h2 { margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 2px solid #c58ad6; font-size: 15px; color: #8a4fa0; }
+      h2:first-child { margin-top: 0; }
+      .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 8px 0; }
+      .row > label.name { flex: 0 0 210px; }
+      .col { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+      .col > label.name { font-weight: 600; }
+      input[type='text'], input[type='number'], textarea, select { box-sizing: border-box; padding: 6px 8px; border: 1px solid #d9c5e0;
+        border-radius: 8px; background: #fff; color: inherit; font: inherit; }
+      input[type='text'] { flex: 1 1 260px; min-width: 0; }
+      input[type='number'] { width: 60px; }
+      textarea { width: 100%; height: 72px; resize: vertical; }
+      select { align-self: flex-start; }
+      input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px solid #c58ad6; outline-offset: 1px; }
+      button { padding: 6px 14px; border: 1px solid #c58ad6; border-radius: 8px; background: #fff; color: #8a4fa0; font: inherit; cursor: pointer; }
+      button:hover { background: #f3e6f7; }
+      button.primary { background: #c58ad6; color: #fff; }
+      button.primary:hover { background: #b676c8; }
+      .value { flex: 1 1 200px; overflow-wrap: anywhere; }
+      .hint { color: #6d6376; font-size: 12px; }
+      .error { color: #c0392b; font-size: 12px; }
+      .error:empty { display: none; }
+      #footer { margin-top: 20px; }
+      #status { margin-top: 10px; }
+      #warning { margin-top: 4px; color: #8a5a00; }
+      #warning:empty { display: none; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <h2>Mochi</h2>
+    <div class="row">
+      <label class="name" for="userName">What she calls you</label>
+      <input id="userName" type="text" />
+      <span class="error" data-error="userName"></span>
+    </div>
+    <div class="row">
+      <span class="name" style="flex: 0 0 210px">Chattiness</span>
+      <label><input type="radio" name="chattiness" value="quiet" /> Quiet</label>
+      <label><input type="radio" name="chattiness" value="normal" /> Normal</label>
+      <label><input type="radio" name="chattiness" value="chatty" /> Chatty</label>
+      <span class="error" data-error="chattiness"></span>
+    </div>
+    <div class="row">
+      <label><input id="eventsEnabled" type="checkbox" /> Comment on what I do</label>
+      <span class="error" data-error="eventsEnabled"></span>
+    </div>
+    <div class="row">
+      <span class="name" style="flex: 0 0 210px">Model (VRM)</span>
+      <span id="vrmPath" class="value"></span>
+      <button id="browse" type="button">Browse…</button>
+      <span class="error" data-error="vrmPath"></span>
+    </div>
+    <div class="row">
+      <span class="name" style="flex: 0 0 210px">Character</span>
+      <button id="openCharacter" type="button">Open character file</button>
+    </div>
+
+    <h2>Voice input</h2>
+    <div class="row">
+      <span class="name" style="flex: 0 0 210px">Push-to-talk key</span>
+      <span id="hotkey" class="value"></span>
+      <button id="changeHotkey" type="button">Change…</button>
+    </div>
+    <div id="hotkeyHint" class="hint" hidden>Press the new key while Mochi is focused.</div>
+
+    <h2>Privacy: she ignores these</h2>
+    <div class="col">
+      <label class="name" for="ignoreApps">Apps (one .exe per line)</label>
+      <textarea id="ignoreApps" spellcheck="false"></textarea>
+      <select data-pick="ignoreApps"></select>
+      <span class="error" data-error="ignoreApps"></span>
+    </div>
+    <div class="col">
+      <label class="name" for="ignoreTitleWords">Window title words (one per line)</label>
+      <textarea id="ignoreTitleWords" spellcheck="false"></textarea>
+      <span class="error" data-error="ignoreTitleWords"></span>
+    </div>
+
+    <h2>Quiet mode</h2>
+    <div class="row">
+      <label><input id="autoFullscreen" type="checkbox" /> Hide when an app is fullscreen</label>
+      <span class="error" data-error="autoFullscreen"></span>
+    </div>
+    <div class="col">
+      <label class="name" for="games">Games (one .exe per line)</label>
+      <textarea id="games" spellcheck="false"></textarea>
+      <select data-pick="games"></select>
+      <span class="error" data-error="games"></span>
+    </div>
+    <div class="col">
+      <label class="name" for="ignoreFullscreenApps">Fullscreen apps that don't count</label>
+      <textarea id="ignoreFullscreenApps" spellcheck="false"></textarea>
+      <select data-pick="ignoreFullscreenApps"></select>
+      <span class="error" data-error="ignoreFullscreenApps"></span>
+    </div>
+
+    <h2>Tools (apply after restart)</h2>
+    <div class="row">
+      <label><input id="toolsEnabled" type="checkbox" /> Let her open apps, sites and control music</label>
+      <span class="error" data-error="toolsEnabled"></span>
+    </div>
+    <div class="row">
+      <label class="name" for="searchUrl">Search address</label>
+      <input id="searchUrl" type="text" spellcheck="false" />
+      <span class="error" data-error="searchUrl"></span>
+    </div>
+    <div class="col">
+      <label class="name" for="extraApps">Extra apps (Name = C:\path\app.exe)</label>
+      <textarea id="extraApps" spellcheck="false"></textarea>
+      <span class="error" data-error="extraApps"></span>
+    </div>
+    <div class="row">
+      <label for="longSessionHours">Long-session nudge after</label>
+      <input id="longSessionHours" type="number" min="0" step="0.5" />
+      <span>hours</span>
+      <span class="error" data-error="longSessionHours"></span>
+    </div>
+
+    <h2>Memory</h2>
+    <div class="row">
+      <span id="memoryCounts" class="value"></span>
+      <button id="forgetConversations" type="button">Forget conversations</button>
+      <button id="forgetFacts" type="button">Forget facts</button>
+    </div>
+
+    <h2>Startup</h2>
+    <div class="row">
+      <label><input id="autostart" type="checkbox" /> Start with Windows</label>
+      <span class="error" data-error="autostart"></span>
+    </div>
+
+    <div id="footer">
+      <div class="row" style="justify-content: flex-end"><button id="save" type="button" class="primary">Save</button></div>
+      <div id="status" class="row"><span id="statusText"></span><button id="restart" type="button" hidden>Restart now</button></div>
+      <div id="warning"></div>
+    </div>
+    <script type="module" src="./src/settings/main.ts"></script>
+  </body>
+</html>
