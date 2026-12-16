@@ -336,6 +336,7 @@ export class Conversation {
           return;
         }
       }
+      if (signal.aborted) return; // cleared or cancelled while paused at a yield: nothing is committed
       const assistantContent = `[${emotion}] ${reply}`;
       if (records.length > 0) {
         this.messages.push({ role: 'assistant', content: '', toolCalls: records.map((r) => ({ name: r.name, args: r.args })) });

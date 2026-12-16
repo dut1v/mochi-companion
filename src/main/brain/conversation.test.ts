@@ -676,6 +676,30 @@ describe('Conversation.clearHistory', () => {
     expect(c.history).toEqual([]);
   });
 
+  it('a turn paused before its commit saves nothing after the clear', async () => {
+    // A tool ran, the model said nothing: the glitch line path yields before the commit.
+    const chat: ChatFn = async function* (_m, _s, opts) {
+      if (opts?.tools) yield { type: 'tool-calls', calls: [{ name: 'open_app', args: { name: 'Foo' } }] };
+    };
+    const tools = {
+      schemas: () => [{ name: 'open_app', description: 'd', parameters: {} }],
+      call: vi.fn(async () => ({ ok: true, text: 'Opened.', followUp: false }) as ToolResult),
+    };
+    const onExchange = vi.fn();
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools, onExchange });
+    const gen = c.send('open foo');
+    for (;;) { // stop at the glitch line's emotion: the generator is suspended just before the commit
+      const e = await gen.next();
+      if (e.done || (e.value.type === 'emotion' && e.value.emotion === 'embarrassed')) break;
+    }
+    c.clearHistory();
+    const rest: ConversationEvent[] = [];
+    for await (const e of gen) rest.push(e);
+    expect(rest.some((e) => e.type === 'done')).toBe(false);
+    expect(onExchange).not.toHaveBeenCalled();
+    expect(c.history).toEqual([]);
+  });
+
   it('empties the history when idle', async () => {
     const c = new Conversation({ chat: chatOf(['[happy] Hi']), systemPrompt: () => 'SYS' });
     await collect(c.send('hello'));
