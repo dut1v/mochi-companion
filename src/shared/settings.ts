@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+import { DEFAULT_SEARCH_URL, safeUrl } from '../main/tools/web';
 import type { Settings } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -29,7 +30,8 @@ export const DEFAULT_SETTINGS: Settings = {
     ignoreTitleWords: ['InPrivate', 'Incognito', 'Private Browsing', 'Приватный просмотр', 'Инкогнито', 'KeePass', 'Bitwarden', '1Password', 'LastPass'],
     longSessionHours: 2
   },
-  quiet: { autoFullscreen: true, games: [], ignoreFullscreenApps: [] }
+  quiet: { autoFullscreen: true, games: [], ignoreFullscreenApps: [] },
+  tools: { enabled: true, searchUrl: DEFAULT_SEARCH_URL, extraApps: {} }
 };
 
 function defaults(): Settings {
@@ -39,7 +41,8 @@ function defaults(): Settings {
     ollama: { ...d.ollama },
     voice: { ...d.voice },
     events: { ...d.events, ignoreApps: [...d.events.ignoreApps], ignoreTitleWords: [...d.events.ignoreTitleWords] },
-    quiet: { ...d.quiet, games: [...d.quiet.games], ignoreFullscreenApps: [...d.quiet.ignoreFullscreenApps] }
+    quiet: { ...d.quiet, games: [...d.quiet.games], ignoreFullscreenApps: [...d.quiet.ignoreFullscreenApps] },
+    tools: { ...d.tools, extraApps: { ...d.tools.extraApps } }
   };
 }
 
@@ -74,6 +77,23 @@ function strings(sec: Record<string, unknown>, name: string, key: string, fallba
   const strs = v.filter((x): x is string => typeof x === 'string');
   if (strs.length !== v.length) console.warn(`[settings] ${name}.${key}: non-string entries dropped`);
   return strs.map((x) => x.trim()).filter((x) => x !== '');
+}
+
+const ABSOLUTE_WINDOWS_PATH = /^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/])/i;
+
+function extraApps(sec: Record<string, unknown>): Record<string, string> {
+  const v = sec['extraApps'];
+  if (v === undefined) return {};
+  if (!isObject(v)) {
+    console.warn('[settings] tools.extraApps must be an object of name: path, using none');
+    return {};
+  }
+  const out: Record<string, string> = {};
+  for (const [name, path] of Object.entries(v)) {
+    if (name.trim() !== '' && typeof path === 'string' && ABSOLUTE_WINDOWS_PATH.test(path) && /\.(exe|lnk)$/i.test(path)) out[name] = path;
+    else console.warn('[settings] tools.extraApps: an entry that is not an absolute .exe or .lnk path was dropped');
+  }
+  return out;
 }
 
 export function loadSettings(filePath: string): Settings {
@@ -124,13 +144,23 @@ export function loadSettings(filePath: string): Settings {
       ignoreFullscreenApps: strings(q, 'quiet', 'ignoreFullscreenApps', base.quiet.ignoreFullscreenApps)
     };
 
+    const t = section(parsed, 'tools');
+    let searchUrl = base.tools.searchUrl;
+    if (t['searchUrl'] !== undefined) {
+      const u = typeof t['searchUrl'] === 'string' ? safeUrl(t['searchUrl']) : null;
+      if (u) searchUrl = u;
+      else console.warn('[settings] tools.searchUrl must be an http(s) address, using the default');
+    }
+    const tools = { enabled: bool(t, 'tools', 'enabled', base.tools.enabled), searchUrl, extraApps: extraApps(t) };
+
     return {
       ...base,
       ...(parsed as Partial<Settings>),
       ollama: { ...base.ollama, ...section(parsed, 'ollama') },
       voice,
       events,
-      quiet
+      quiet,
+      tools
     };
   } catch (err) {
     console.warn(`[settings] invalid JSON in ${filePath}, using defaults:`, err);

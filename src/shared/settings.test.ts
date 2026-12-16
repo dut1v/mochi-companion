@@ -107,6 +107,42 @@ describe('settings', () => {
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
+  it('tools settings default and validate', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const def = { enabled: true, searchUrl: 'https://www.google.com/search?q=', extraApps: {} };
+    expect(DEFAULT_SETTINGS.tools).toEqual(def);
+    expect(load('{}').tools).toEqual(def);
+    expect(load('{"tools":"x"}').tools).toEqual(def);
+    expect(load('{"tools":{"enabled":false}}').tools.enabled).toBe(false);
+    expect(load('{"tools":{"enabled":"no"}}').tools.enabled).toBe(true);
+    expect(load('{"tools":{"searchUrl":"javascript:x"}}').tools.searchUrl).toBe(def.searchUrl);
+    expect(load('{"tools":{"searchUrl":"file:///c:/x"}}').tools.searchUrl).toBe(def.searchUrl);
+    expect(load('{"tools":{"searchUrl":"https://duckduckgo.com/?q="}}').tools.searchUrl).toBe('https://duckduckgo.com/?q=');
+    warn.mockRestore();
+  });
+  it('tools.extraApps keeps only absolute .exe and .lnk paths', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const apps = load(
+      JSON.stringify({
+        tools: {
+          extraApps: {
+            Game: 'C:\\Games\\game.EXE',
+            Link: 'D:\\x\\y.lnk',
+            Num: 5,
+            Bat: 'C:\\x\\run.bat',
+            Rel: 'game.exe',
+            Rel2: '..\\game.exe',
+            Url: 'https://example.com/a.exe',
+            Empty: '',
+            '': 'C:\\a.exe'
+          }
+        }
+      })
+    ).tools.extraApps;
+    expect(apps).toEqual({ Game: 'C:\\Games\\game.EXE', Link: 'D:\\x\\y.lnk' });
+    expect(load('{"tools":{"extraApps":["a"]}}').tools.extraApps).toEqual({});
+    warn.mockRestore();
+  });
   it('resolves relative paths from the root and keeps absolute ones', () => {
     expect(resolveFromRoot('C:\\root', 'resources\\a.vrm')).toBe('C:\\root\\resources\\a.vrm');
     expect(resolveFromRoot('C:\\root', 'D:\\models\\b.vrm')).toBe('D:\\models\\b.vrm');

@@ -83,6 +83,12 @@ export interface QuietSettings {
   /** Exe names whose fullscreen-sized window never counts as fullscreen (e.g. a browser that fills the monitor). */
   ignoreFullscreenApps: string[];
 }
+export interface ToolsSettings {
+  enabled: boolean;
+  searchUrl: string;
+  /** Display name -> absolute path of an .exe or .lnk. */
+  extraApps: Record<string, string>;
+}
 export interface Settings {
   vrmPath: string;
   userName: string;
@@ -90,6 +96,7 @@ export interface Settings {
   voice: VoiceSettings;
   events: EventsSettings;
   quiet: QuietSettings;
+  tools: ToolsSettings;
 }
 
 export interface SttResult {

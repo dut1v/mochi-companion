@@ -1,4 +1,4 @@
-import { app, globalShortcut, ipcMain, powerMonitor, session } from 'electron';
+import { app, globalShortcut, ipcMain, powerMonitor, session, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -31,6 +31,13 @@ import {
 } from '../shared/notices';
 import type { Chattiness, HelperHealth } from '../shared/types';
 import { createWin32Probe } from './events/win32';
+import { QUNS } from './events/fullscreen';
+import { createAssistant } from './assistant';
+import { openMemoryStore } from './memory/memory-store';
+import { createAppLauncher } from './tools/apps';
+import { createKeyPresser } from './tools/media';
+import { runNvidiaSmi } from './tools/status';
+import { captureScreen } from './tools/screen';
 import { createPresenceStore, PresenceTracker } from './events/presence-tracker';
 import { Director } from './director/director';
 import { loadEventLines, LinePicker } from './events/event-lines';
@@ -93,6 +100,7 @@ function startOllamaInBackground(cfg: OllamaSettings, mayWarm: () => boolean, on
 }
 
 app.whenReady().then(() => {
+  const appStartedAt = Date.now(); // reminders due before this came due while the app was off
   const root = app.getAppPath();
   const settings = loadSettings(join(root, 'config', 'settings.json'));
   const sheet = loadCharacter(join(root, 'config', 'character.md'));
@@ -165,9 +173,57 @@ app.whenReady().then(() => {
     callback(isAllowedPermission(permission, (details as { mediaTypes?: string[] }).mediaTypes, wc === win.webContents))
   );
   session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === 'media' && wc === win.webContents);
+  // --- Stage 6: tools, memory, reminders ---
+  const probe = createWin32Probe(log);
+  const store = openMemoryStore(join(app.getPath('userData'), 'memory.sqlite'), log);
+  const launcher = createAppLauncher(settings.tools.extraApps, log);
+  void launcher.list().catch(() => {}); // warm the Start-menu list so the first "open X" is fast
+  // The closures below run long after startup, so they may use the objects created further down.
+  const assistant = createAssistant({
+    settings,
+    store,
+    chat: createOllamaChat(settings.ollama),
+    probe,
+    launcher,
+    keys: createKeyPresser(log),
+    open: (url) => shell.openExternal(url),
+    capture: captureScreen,
+    load: createLoadSampler(),
+    nvidiaSmi: runNvidiaSmi,
+    // Not runner.busy: it stays true until speech ends, and the exchange is recorded inside the turn.
+    canSummarize: () => !(quiet?.active ?? false),
+    // A locked screen holds reminders; Windows quiet time does not ("be quiet for an hour" must not silence them).
+    canDeliver: () => !runner.busy && !presence.away && (probe?.notificationState() ?? 0) !== QUNS.notPresent,
+    deliver: (n, r) => {
+      quietMode.showForNotice(Date.now());
+      noticeChannel.post(n);
+      conversation.remember(`Reminder: ${r.text}`, { emotion: n.emotion, text: n.text });
+    },
+    now: () => Date.now(),
+    setTimer: (ms, cb) => {
+      const t = setTimeout(cb, ms);
+      return () => clearTimeout(t);
+    },
+    log
+  });
+  app.on('will-quit', () => {
+    assistant.close();
+    store.close();
+  });
   const conversation = new Conversation({
     chat: createOllamaChat(settings.ollama),
-    systemPrompt: () => buildSystemPrompt(sheet, { userName: settings.userName, now: new Date(), activity: loop?.activity() ?? null })
+    systemPrompt: () =>
+      buildSystemPrompt(sheet, {
+        userName: settings.userName,
+        now: new Date(),
+        activity: loop?.activity() ?? null,
+        ...assistant.keeper.promptMemory(),
+        tools: settings.tools.enabled
+      }),
+    tools: assistant.registry ?? undefined,
+    onExchange: (u, a) => assistant.keeper.record(u, a),
+    initialHistory: assistant.keeper.initialHistory(),
+    log
   });
   // Quiet mode with no peek: models stay unloaded (startup warm-up and Whisper must not undo the unload).
   const quietHidden = (): boolean => quiet !== undefined && quiet.active && !quiet.peeking;
@@ -206,7 +262,6 @@ app.whenReady().then(() => {
   );
 
   // --- Stage 5: events, director, quiet mode ---
-  const probe = createWin32Probe(log);
   const presence = new PresenceTracker({
     longSessionHours: settings.events.longSessionHours,
     store: createPresenceStore(join(app.getPath('userData'), 'presence.json'), log)
@@ -285,6 +340,7 @@ app.whenReady().then(() => {
     if (loopStarted) return;
     loopStarted = true;
     eventLoop.start();
+    assistant.scheduler.start(appStartedAt);
   });
   app.on('will-quit', () => eventLoop.stop());
   // Windows can demote her below a normal window although she is still WS_EX_TOPMOST: re-assert only after detecting it
