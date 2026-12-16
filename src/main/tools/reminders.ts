@@ -41,11 +41,11 @@ export function reminderTools(store: MemoryStore, onChange: () => void): ToolDef
   return [
     {
       name: 'set_timer',
-      description: 'Set a countdown timer. It rings when the time is up.',
+      description: 'Start a countdown for a number of minutes or seconds from now (Russian: таймер). seconds = minutes x 60.',
       params: {
         properties: {
           seconds: { type: 'integer', description: 'Seconds from now (1 to 604800).', minimum: 1, maximum: 604_800 },
-          label: { type: 'string', description: 'What the timer is for, e.g. tea.', maxLength: 60 },
+          label: { type: 'string', description: 'Short label, e.g. "tea". Leave out the word timer.', maxLength: 60 },
         },
         required: ['seconds'],
       },
@@ -59,11 +59,11 @@ export function reminderTools(store: MemoryStore, onChange: () => void): ToolDef
     },
     {
       name: 'set_reminder',
-      description: 'Remind the user of something at a clock time.',
+      description: 'Remind the user at a clock time (Russian: напомни). Example: at "21:00", text "call mom".',
       params: {
         properties: {
-          at: { type: 'string', description: 'Local time: HH:MM, or YYYY-MM-DD HH:MM.', minLength: 4, maxLength: 20 },
-          text: { type: 'string', description: 'What to remind about.', minLength: 1, maxLength: 200 },
+          at: { type: 'string', description: 'Clock time "HH:MM" like "21:00" (today, or tomorrow if already past), or "YYYY-MM-DD HH:MM" like "2026-12-24 09:30"', minLength: 4, maxLength: 20 },
+          text: { type: 'string', description: 'What to remind about, short, e.g. "call mom"', minLength: 1, maxLength: 200 },
         },
         required: ['at', 'text'],
       },

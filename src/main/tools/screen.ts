@@ -14,7 +14,8 @@ export function lookAtScreenTool(deps: {
 }): ToolDef {
   return {
     name: 'look_at_screen',
-    description: 'Take a screenshot of theked screen and look at it. Use only when the user asks you to look at their screen.',
+    description:
+      "Take a screenshot of the user's screen and look at it. Only when the user asks you to look at their screen (Russian: посмотри на экран).",
     params: {
       properties: { question: { type: 'string', minLength: 1, maxLength: 300, description: 'What to look for or answer about the screen' } },
       required: ['question'],

@@ -51,7 +51,7 @@ export function mediaControlTool(keys: KeyPresser | null): ToolDef {
   const vks = { play_pause: VK.playPause, next: VK.next, previous: VK.previous } as const;
   return {
     name: 'media_control',
-    description: 'Control the music or video that is playing: play/pause, next or previous track.',
+    description: 'Control the music or video that is playing: play/pause, next or previous track. (Russian: пауза, следующий трек)',
     params: {
       properties: { action: { type: 'string', enum: ['play_pause', 'next', 'previous'], description: 'What to do with the player' } },
       required: ['action'],
@@ -72,7 +72,7 @@ export function mediaControlTool(keys: KeyPresser | null): ToolDef {
 export function setVolumeTool(keys: KeyPresser | null): ToolDef {
   return {
     name: 'set_volume',
-    description: 'Change the PC volume: either an exact level, or up, down or mute. Give exactly one of level and change.',
+    description: 'Change the PC volume: either an exact level, or up, down or mute. Give exactly one of level and change. (Russian: громкость, тише, громче)',
     params: {
       properties: {
         level: { type: 'integer', minimum: 0, maximum: 100, description: 'Volume percent, 0 to 100' },

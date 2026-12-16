@@ -10,7 +10,8 @@ export function factTools(store: MemoryStore): ToolDef[] {
   return [
     {
       name: 'remember',
-      description: 'Remember a lasting fact the user told you about themselves (name, taste, plans). Not for small talk.',
+      description:
+        'Save a lasting fact about the user when they ask you to remember it (Russian: запомни) or plainly state one (name, birthday, likes). Never for greetings, questions, moods or small talk.',
       params: {
         properties: { fact: { type: 'string', description: 'The fact, short, e.g. "Likes green tea"', minLength: 3, maxLength: 200 } },
         required: ['fact'],

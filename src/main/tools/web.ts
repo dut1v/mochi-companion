@@ -22,9 +22,9 @@ export function safeUrl(raw: string): string | null {
 export function openUrlTool(open: (url: string) => Promise<void>): ToolDef {
   return {
     name: 'open_url',
-    description: 'Open a website in the default browser. Only http and https links.',
+    description: 'Open a website or online service in the browser, e.g. YouTube is https://www.youtube.com. Only http and https.',
     params: {
-      properties: { url: { type: 'string', maxLength: 2000, description: 'Web address, e.g. https://example.com' } },
+      properties: { url: { type: 'string', maxLength: 2000, description: 'Full address, e.g. https://www.youtube.com' } },
       required: ['url'],
     },
     async run(args) {
@@ -40,7 +40,7 @@ export function webSearchTool(open: (url: string) => Promise<void>, searchUrl: s
   const base = safeUrl(searchUrl) ?? DEFAULT_SEARCH_URL;
   return {
     name: 'web_search',
-    description: 'Search the web: opens the search results in the default browser.',
+    description: 'Search the web for something to read or look up (Russian: найди, поищи). Opens the results in the browser.',
     params: {
       properties: { query: { type: 'string', minLength: 1, maxLength: 300, description: 'What to search for, in any language' } },
       required: ['query'],

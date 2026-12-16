@@ -157,9 +157,10 @@ export function createAppLauncher(
 export function openAppTool(launcher: AppLauncher): ToolDef {
   return {
     name: 'open_app',
-    description: 'Open an app from the Start menu by its name, e.g. Notepad, Calculator, Steam. Names in Russian or English.',
+    description:
+      'Start a program installed on this PC from the Start menu, e.g. Notepad, Calculator, Steam (Russian: открой, запусти). Never for websites: use open_url.',
     params: {
-      properties: { name: { type: 'string', minLength: 1, maxLength: 80, description: 'App name as in the Start menu' } },
+      properties: { name: { type: 'string', minLength: 1, maxLength: 80, description: 'Program name as the user said it, e.g. "Notepad" or "блокнот"' } },
       required: ['name'],
     },
     async run(args, ctx) {
@@ -168,7 +169,7 @@ export function openAppTool(launcher: AppLauncher): ToolDef {
       const found = findApp(name, await launcher.list());
       if ('suggestions' in found) {
         const close = found.suggestions.length ? ` Close: ${found.suggestions.join(', ')}.` : '';
-        return { ok: false, text: `No app called ${name}.${close}`, followUp: true };
+        return { ok: false, text: `No app called ${name}.${close} If it is a website, use open_url.`, followUp: true };
       }
       if (ctx.signal.aborted) return { ok: false, text: 'Cancelled.', followUp: false };
       await launcher.launch(found.match);

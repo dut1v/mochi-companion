@@ -90,8 +90,8 @@ describe('open_app', () => {
   it('reports what it could not find, with suggestions when there are any', async () => {
     const { launcher, launch } = fakeLauncher([{ name: 'Discord', appId: 'd' }]);
     const tool = openAppTool(launcher);
-    expect(await tool.run({ name: 'Discx' }, ctx)).toEqual({ ok: false, text: 'No app called Discx. Close: Discord.', followUp: true });
-    expect(await tool.run({ name: 'Qux' }, ctx)).toEqual({ ok: false, text: 'No app called Qux.', followUp: true });
+    expect(await tool.run({ name: 'Discx' }, ctx)).toEqual({ ok: false, text: 'No app called Discx. Close: Discord. If it is a website, use open_url.', followUp: true });
+    expect(await tool.run({ name: 'Qux' }, ctx)).toEqual({ ok: false, text: 'No app called Qux. If it is a website, use open_url.', followUp: true });
     expect(launch).not.toHaveBeenCalled();
   });
 });

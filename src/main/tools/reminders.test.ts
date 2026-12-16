@@ -116,6 +116,8 @@ describe('notice texts', () => {
       holdMs: 12_000,
     });
     expect(noticeReminder({ kind: 'timer', text: 'timer' }, null).text).toBe('Hey! Your timer is done.');
+    expect(noticeReminder({ kind: 'timer', text: 'tea timer' }, null).text).toBe('Hey! Your tea timer is done.');
+    expect(noticeReminder({ kind: 'timer', text: 'Timer' }, null).text).toBe('Hey! Your timer is done.');
     expect(noticeReminder({ kind: 'reminder', text: 'call mom' }, null).text).toBe('Hey, you asked me to remind you: call mom');
     expect(noticeReminder({ kind: 'reminder', text: 'call mom' }, '09:00').text).toBe(
       'You missed this at 09:00, dummy. Hey, you asked me to remind you: call mom',

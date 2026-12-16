@@ -51,7 +51,7 @@ export function systemStatusTool(deps: {
   const wait = deps.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   return {
     name: 'system_status',
-    description: 'Check the PC state: CPU, RAM, GPU, uptime and the time.',
+    description: 'Check the PC state: CPU, RAM, GPU, uptime and the time. (Russian: как там комп)',
     params: { properties: {}, required: [] },
     async run(_args, ctx) {
       // The first sample of a sampler always reports cpu 0, so take two and use the second.

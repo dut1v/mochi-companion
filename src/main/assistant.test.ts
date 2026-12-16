@@ -60,6 +60,38 @@ describe('createAssistant', () => {
     expect(assistant.registry?.schemas().map((s) => s.name)).toEqual(NAMES);
   });
 
+  it('tool descriptions: exact wording, Russian trigger words, no «» in any schema', () => {
+    const { assistant } = setup();
+    const by = Object.fromEntries(assistant.registry!.schemas().map((s) => [s.name, s]));
+    const prop = (tool: string, p: string): string => (by[tool].parameters as { properties: Record<string, { description: string }> }).properties[p].description;
+    expect(by.open_app.description).toBe(
+      'Start a program installed on this PC from the Start menu, e.g. Notepad, Calculator, Steam (Russian: открой, запусти). Never for websites: use open_url.'
+    );
+    expect(prop('open_app', 'name')).toBe('Program name as the user said it, e.g. "Notepad" or "блокнот"');
+    expect(by.open_url.description).toBe(
+      'Open a website or online service in the browser, e.g. YouTube is https://www.youtube.com. Only http and https.'
+    );
+    expect(prop('open_url', 'url')).toBe('Full address, e.g. https://www.youtube.com');
+    expect(by.web_search.description).toBe('Search the web for something to read or look up (Russian: найди, поищи). Opens the results in the browser.');
+    expect(by.set_timer.description).toBe('Start a countdown for a number of minutes or seconds from now (Russian: таймер). seconds = minutes x 60.');
+    expect(prop('set_timer', 'label')).toBe('Short label, e.g. "tea". Leave out the word timer.');
+    expect(by.set_reminder.description).toBe('Remind the user at a clock time (Russian: напомни). Example: at "21:00", text "call mom".');
+    expect(prop('set_reminder', 'at')).toBe(
+      'Clock time "HH:MM" like "21:00" (today, or tomorrow if already past), or "YYYY-MM-DD HH:MM" like "2026-12-24 09:30"'
+    );
+    expect(prop('set_reminder', 'text')).toBe('What to remind about, short, e.g. "call mom"');
+    expect(by.remember.description).toBe(
+      'Save a lasting fact about the user when they ask you to remember it (Russian: запомни) or plainly state one (name, birthday, likes). Never for greetings, questions, moods or small talk.'
+    );
+    expect(by.look_at_screen.description).toBe(
+      "Take a screenshot of the user's screen and look at it. Only when the user asks you to look at their screen (Russian: посмотри на экран)."
+    );
+    expect(by.media_control.description).toMatch(/ \(Russian: пауза, следующий трек\)$/);
+    expect(by.set_volume.description).toMatch(/ \(Russian: громкость, тише, громче\)$/);
+    expect(by.system_status.description).toMatch(/ \(Russian: как там комп\)$/);
+    expect(JSON.stringify(by)).not.toMatch(/[«»]/);
+  });
+
   it('no tools when tools are off', () => {
     const { assistant } = setup({ tools: false });
     expect(assistant.registry).toBeNull();
