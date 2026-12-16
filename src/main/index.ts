@@ -31,8 +31,7 @@ import {
 } from '../shared/notices';
 import type { Chattiness, HelperHealth } from '../shared/types';
 import { createWin32Probe } from './events/win32';
-import { QUNS } from './events/fullscreen';
-import { createAssistant } from './assistant';
+import { canDeliverReminder, createAssistant } from './assistant';
 import { openMemoryStore } from './memory/memory-store';
 import { createAppLauncher } from './tools/apps';
 import { createKeyPresser } from './tools/media';
@@ -192,8 +191,7 @@ app.whenReady().then(() => {
     nvidiaSmi: runNvidiaSmi,
     // Not runner.busy: it stays true until speech ends, and the exchange is recorded inside the turn.
     canSummarize: () => !(quiet?.active ?? false),
-    // A locked screen holds reminders; Windows quiet time does not ("be quiet for an hour" must not silence them).
-    canDeliver: () => !runner.busy && !presence.away && (probe?.notificationState() ?? 0) !== QUNS.notPresent,
+    canDeliver: () => canDeliverReminder({ busy: runner.busy, away: presence.away, notificationState: probe?.notificationState() ?? 0 }),
     deliver: (n, r) => {
       quietMode.showForNotice(Date.now());
       noticeChannel.post(n);

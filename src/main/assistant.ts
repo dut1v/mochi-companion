@@ -1,6 +1,7 @@
 import { totalmem, uptime } from 'node:os';
 import type { ChatFn, Notice, Settings } from '../shared/types';
 import type { LoadSampler } from './events/event-loop';
+import { QUNS } from './events/fullscreen';
 import type { Win32Probe } from './events/win32';
 import { MemoryKeeper } from './memory/memory-keeper';
 import type { MemoryStore, Reminder } from './memory/memory-store';
@@ -13,6 +14,11 @@ import { ToolRegistry } from './tools/registry';
 import { lookAtScreenTool } from './tools/screen';
 import { systemStatusTool } from './tools/status';
 import { openUrlTool, webSearchTool } from './tools/web';
+
+/** A locked screen (QUNS 1) holds reminders; Windows quiet time does not ("be quiet for an hour" must not silence them). */
+export function canDeliverReminder(s: { busy: boolean; away: boolean; notificationState: number }): boolean {
+  return !s.busy && !s.away && s.notificationState !== QUNS.notPresent;
+}
 
 export interface Assistant {
   registry: ToolRegistry | null; // null when tools are switched off
