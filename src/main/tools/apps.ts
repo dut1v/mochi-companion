@@ -59,7 +59,7 @@ export function findApp(query: string, apps: readonly StartApp[]): { match: Star
 
 /** Output of `Get-StartApps | ConvertTo-Json -Compress`: one object or an array. Throws on invalid JSON. */
 export function parseStartApps(json: string): StartApp[] {
-  const text = json.replace(/^﻿/, '').trim();
+  const text = json.replace(/^\uFEFF/, '').trim();
   if (!text) return [];
   const data: unknown = JSON.parse(text);
   const list = Array.isArray(data) ? data : [data];
@@ -90,6 +90,7 @@ export interface LauncherDeps {
 }
 
 const LIST_TTL_MS = 10 * 60_000;
+export const LIST_TIMEOUT_MS = 8_000;
 // PowerShell 5.1 writes the console code page; force UTF-8 so Cyrillic names survive.
 const LIST_COMMAND = '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-StartApps | ConvertTo-Json -Compress';
 
@@ -99,7 +100,7 @@ const defaultDeps: LauncherDeps = {
       execFile(
         'powershell',
         ['-NoProfile', '-NonInteractive', '-Command', LIST_COMMAND],
-        { timeout: 10_000, encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024 },
+        { timeout: LIST_TIMEOUT_MS, encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024 },
         (err, stdout) => (err ? reject(err) : resolve(stdout)),
       );
     }),
@@ -122,18 +123,18 @@ export function createAppLauncher(
   return {
     async list() {
       if (cache && d.now() - cache.at < LIST_TTL_MS) return cache.apps;
-      let start: StartApp[] = [];
       try {
-        start = parseStartApps(await d.runPowerShell());
+        const apps = [...parseStartApps(await d.runPowerShell()), ...extra];
+        cache = { at: d.now(), apps };
+        return apps;
       } catch (e) {
+        // a failure is not cached: the next call tries again
         if (!logged) {
           logged = true;
           log(`[apps] Get-StartApps failed: ${e instanceof Error ? e.message : String(e)}`);
         }
+        return [...extra];
       }
-      const apps = [...start, ...extra];
-      cache = { at: d.now(), apps };
-      return apps;
     },
     async launch(app) {
       if (extraIds.has(app.appId)) {
@@ -156,7 +157,7 @@ export function openAppTool(launcher: AppLauncher): ToolDef {
       properties: { name: { type: 'string', minLength: 1, maxLength: 80, description: 'App name as in the Start menu' } },
       required: ['name'],
     },
-    async run(args) {
+    async run(args, ctx) {
       const name = String(args.name);
       if (/[\\/:]/.test(name)) return { ok: false, text: 'Only app names from the Start menu.', followUp: true };
       const found = findApp(name, await launcher.list());
@@ -164,6 +165,7 @@ export function openAppTool(launcher: AppLauncher): ToolDef {
         const close = found.suggestions.length ? ` Close: ${found.suggestions.join(', ')}.` : '';
         return { ok: false, text: `No app called ${name}.${close}`, followUp: true };
       }
+      if (ctx.signal.aborted) return { ok: false, text: 'Cancelled.', followUp: false };
       await launcher.launch(found.match);
       return { ok: true, text: `Opened ${found.match.name}.`, followUp: false };
     },

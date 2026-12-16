@@ -66,6 +66,14 @@ describe('open_app', () => {
     }
     expect(launch).not.toHaveBeenCalled();
   });
+  it('does not launch when the turn was aborted', async () => {
+    const { launcher, launch } = fakeLauncher([notepad]);
+    const ac = new AbortController();
+    ac.abort();
+    const r = await openAppTool(launcher).run({ name: 'notepad' }, { signal: ac.signal, now: () => 0 });
+    expect(r).toEqual({ ok: false, text: 'Cancelled.', followUp: false });
+    expect(launch).not.toHaveBeenCalled();
+  });
   it('opens a found app', async () => {
     const { launcher, launch } = fakeLauncher([notepad]);
     const r = await openAppTool(launcher).run({ name: 'notepad' }, ctx);
@@ -105,11 +113,23 @@ describe('createAppLauncher', () => {
     await launcher.list();
     expect(runPs).toHaveBeenCalledTimes(2);
   });
-  it('falls back to extra apps and logs once when Get-StartApps fails', async () => {
-    const { launcher, log } = make(async () => { throw new Error('boom'); }, { Foo: 'C:\\Foo\\foo.exe' });
+  it('falls back to extra apps, does not cache a failure, and logs once', async () => {
+    let calls = 0;
+    const { launcher, log, runPs } = make(async () => { calls++; throw new Error('boom'); }, { Foo: 'C:\\Foo\\foo.exe' });
     expect(await launcher.list()).toEqual([{ name: 'Foo', appId: 'C:\\Foo\\foo.exe' }]);
-    await launcher.list();
+    expect(await launcher.list()).toEqual([{ name: 'Foo', appId: 'C:\\Foo\\foo.exe' }]);
+    expect(runPs).toHaveBeenCalledTimes(2);
+    expect(calls).toBe(2);
     expect(log).toHaveBeenCalledTimes(1);
+  });
+  it('uses and caches a success that follows a failure', async () => {
+    let fail = true;
+    const { launcher, runPs } = make(async () => { if (fail) throw new Error('boom'); return json; });
+    expect(await launcher.list()).toEqual([]);
+    fail = false;
+    expect(await launcher.list()).toHaveLength(1);
+    await launcher.list();
+    expect(runPs).toHaveBeenCalledTimes(2);
   });
   it('launches extra apps with openPath and Start apps via explorer without a shell', async () => {
     const { launcher, openPath, spawn, child } = make(async () => json, { Foo: 'C:\\Foo\\foo.exe' });
