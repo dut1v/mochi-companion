@@ -27,6 +27,13 @@ describe('findApp', () => {
     expect(findApp('calc', apps)).toEqual({ match: apps[1] });
     expect(findApp('блокнот', apps)).toEqual({ match: apps[0] });
   });
+  it('short queries do not fuzzy-match (prefix and contains need 3+ characters), exact ones still do', () => {
+    const apps = [{ name: 'Visual Studio', appId: 'vs.app' }, { name: 'VS', appId: 'x.vs' }, { name: 'Zoom', appId: 'zoom!App' }];
+    expect(findApp('v', apps)).toEqual({ suggestions: ['Visual Studio', 'VS'] });
+    expect(findApp('oo', apps)).toEqual({ suggestions: [] });
+    expect(findApp('vs', apps)).toEqual({ match: apps[1] });
+    expect(findApp('zoo', apps)).toEqual({ match: apps[2] });
+  });
   it('prefers exact names, then prefixes', () => {
     const apps = [{ name: 'Steam VR', appId: 'a' }, { name: 'Steam', appId: 'b' }, { name: 'Steamy', appId: 'c' }];
     expect(findApp('steam', apps)).toEqual({ match: apps[1] });

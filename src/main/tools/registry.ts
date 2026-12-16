@@ -38,7 +38,7 @@ export class ToolRegistry {
   /** Never throws: every failure becomes a result the model can read. */
   async call(call: ToolCall, ctx: ToolContext): Promise<ToolResult> {
     const def = this.byName.get(call.name);
-    if (!def) return this.done(call.name, { ok: false, text: `Unknown tool ${call.name}.`, followUp: true });
+    if (!def) return this.done('(unknown)', { ok: false, text: `Unknown tool ${call.name}.`, followUp: true });
     const v = validateArgs(def.params, call.args ?? {});
     if (!v.ok) return this.done(def.name, { ok: false, text: `Bad arguments: ${v.error}`, followUp: true });
     let timer: ReturnType<typeof setTimeout> | undefined;

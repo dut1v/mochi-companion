@@ -36,6 +36,12 @@ describe('ToolRegistry', () => {
     expect(await r.call({ name: 'nope', args: {} }, ctx)).toEqual({ ok: false, text: 'Unknown tool nope.', followUp: true });
     expect(await r.call({ name: 'echo', args: {} }, ctx)).toEqual({ ok: false, text: 'Bad arguments: missing text', followUp: true });
   });
+  it('an unknown tool name is never logged (the model may have invented text)', async () => {
+    const logs: string[] = [];
+    const r = new ToolRegistry([def()], (l) => logs.push(l));
+    await r.call({ name: 'secret-invented-name', args: {} }, ctx);
+    expect(logs).toEqual(['[tool] (unknown) → error']);
+  });
   it('a throwing or slow tool becomes a failed result', async () => {
     const r = new ToolRegistry(
       [

@@ -33,6 +33,9 @@ function commonPrefix(a: string, b: string): number {
   return i;
 }
 
+/** Prefix and contains matching needs at least this many characters ('a' must not open a random app). */
+const MIN_FUZZY_QUERY = 3;
+
 export function findApp(query: string, apps: readonly StartApp[]): { match: StartApp } | { suggestions: string[] } {
   const q = normalizeAppName(query);
   if (!q) return { suggestions: [] };
@@ -44,8 +47,10 @@ export function findApp(query: string, apps: readonly StartApp[]): { match: Star
     const group = ALIAS_GROUPS.find((g) => g.includes(q));
     if (group) hit = first((e) => group.includes(e.name) || group.some((m) => e.id.includes(m)));
   }
-  hit ??= first((e) => e.name.startsWith(q));
-  hit ??= first((e) => e.name.includes(q) || e.id.includes(q));
+  if (q.length >= MIN_FUZZY_QUERY) {
+    hit ??= first((e) => e.name.startsWith(q));
+    hit ??= first((e) => e.name.includes(q) || e.id.includes(q));
+  }
   if (hit) return { match: hit };
 
   const suggestions = entries
