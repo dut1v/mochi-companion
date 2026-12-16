@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { DEFAULT_SEARCH_URL, safeUrl } from '../main/tools/web';
-import type { Settings } from './types';
+import type { Chattiness, Settings } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
   vrmPath: 'resources/models/sample.vrm',
@@ -33,6 +33,36 @@ export const DEFAULT_SETTINGS: Settings = {
   quiet: { autoFullscreen: true, games: [], ignoreFullscreenApps: [] },
   tools: { enabled: true, searchUrl: DEFAULT_SEARCH_URL, extraApps: {} }
 };
+
+export function isChattiness(v: unknown): v is Chattiness {
+  return v === 'quiet' || v === 'normal' || v === 'chatty';
+}
+
+/** A finite number of hours from 0.5 to 12. */
+export function isLongSessionHours(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0.5 && v <= 12;
+}
+
+const ABSOLUTE_WINDOWS_PATH = /^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/])/i;
+
+/** An absolute Windows path to an .exe or .lnk. */
+export function isExtraAppPath(v: unknown): v is string {
+  return typeof v === 'string' && ABSOLUTE_WINDOWS_PATH.test(v) && /\.(exe|lnk)$/i.test(v);
+}
+
+/** Trims, drops empty lines and case-insensitive duplicates (first one wins). */
+export function cleanList(v: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of v) {
+    const x = raw.trim();
+    const key = x.toLowerCase();
+    if (x === '' || seen.has(key)) continue;
+    seen.add(key);
+    out.push(x);
+  }
+  return out;
+}
 
 function defaults(): Settings {
   const d = DEFAULT_SETTINGS;
@@ -79,8 +109,6 @@ function strings(sec: Record<string, unknown>, name: string, key: string, fallba
   return strs.map((x) => x.trim()).filter((x) => x !== '');
 }
 
-const ABSOLUTE_WINDOWS_PATH = /^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/])/i;
-
 function extraApps(sec: Record<string, unknown>): Record<string, string> {
   const v = sec['extraApps'];
   if (v === undefined) return {};
@@ -90,7 +118,7 @@ function extraApps(sec: Record<string, unknown>): Record<string, string> {
   }
   const out: Record<string, string> = {};
   for (const [name, path] of Object.entries(v)) {
-    if (name.trim() !== '' && typeof path === 'string' && ABSOLUTE_WINDOWS_PATH.test(path) && /\.(exe|lnk)$/i.test(path)) out[name] = path;
+    if (name.trim() !== '' && isExtraAppPath(path)) out[name] = path;
     else console.warn('[settings] tools.extraApps: an entry that is not an absolute .exe or .lnk path was dropped');
   }
   return out;
@@ -120,13 +148,13 @@ export function loadSettings(filePath: string): Settings {
     let chattiness = base.events.chattiness;
     if (ev['chattiness'] !== undefined) {
       const c = ev['chattiness'];
-      if (c === 'quiet' || c === 'normal' || c === 'chatty') chattiness = c;
+      if (isChattiness(c)) chattiness = c;
       else console.warn(`[settings] unknown events.chattiness ${JSON.stringify(c)}, using 'normal'`);
     }
     let longSessionHours = base.events.longSessionHours;
     if (ev['longSessionHours'] !== undefined) {
       const h = ev['longSessionHours'];
-      if (typeof h === 'number' && Number.isFinite(h) && h >= 0.5 && h <= 12) longSessionHours = h;
+      if (isLongSessionHours(h)) longSessionHours = h;
       else console.warn(`[settings] events.longSessionHours must be 0.5..12, using ${longSessionHours}`);
     }
     const events = {

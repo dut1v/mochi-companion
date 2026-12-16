@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, loadSettings, resolveFromRoot } from './settings';
+import { DEFAULT_SETTINGS, cleanList, isChattiness, isExtraAppPath, isLongSessionHours, loadSettings, resolveFromRoot } from './settings';
 
 describe('settings', () => {
   let tmp: string;
@@ -146,5 +146,27 @@ describe('settings', () => {
   it('resolves relative paths from the root and keeps absolute ones', () => {
     expect(resolveFromRoot('C:\\root', 'resources\\a.vrm')).toBe('C:\\root\\resources\\a.vrm');
     expect(resolveFromRoot('C:\\root', 'D:\\models\\b.vrm')).toBe('D:\\models\\b.vrm');
+  });
+});
+describe('shared rules', () => {
+  it('isChattiness', () => {
+    expect(isChattiness('quiet')).toBe(true);
+    expect(isChattiness('loud')).toBe(false);
+    expect(isChattiness(1)).toBe(false);
+  });
+  it('isLongSessionHours', () => {
+    expect([0.5, 2, 12].every(isLongSessionHours)).toBe(true);
+    expect([0.4, 13, NaN, Infinity, '2', null].some(isLongSessionHours)).toBe(false);
+  });
+  it('isExtraAppPath', () => {
+    expect(isExtraAppPath('C:\\S\\steam.exe')).toBe(true);
+    expect(isExtraAppPath('D:/x/y.LNK')).toBe(true);
+    expect(isExtraAppPath('\\\\srv\\share\\a.exe')).toBe(true);
+    expect(isExtraAppPath('steam.exe')).toBe(false);
+    expect(isExtraAppPath('C:\\S\\steam.bat')).toBe(false);
+    expect(isExtraAppPath(5)).toBe(false);
+  });
+  it('cleanList trims, drops empties and case-insensitive repeats', () => {
+    expect(cleanList([' a ', '', 'A', 'b', '  ', 'B '])).toEqual(['a', 'b']);
   });
 });

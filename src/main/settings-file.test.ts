@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { saveSetting, withSetting } from './settings-file';
+import { saveSetting, saveSettings, withSetting, withSettings } from './settings-file';
 
 describe('withSetting', () => {
   it('creates the section in a missing file', () =>
@@ -43,5 +43,51 @@ describe('saveSetting', () => {
     expect(() => saveSetting(p, 'events', 'chattiness', 'quiet')).toThrow();
     expect(readFileSync(p, 'utf8')).toBe('oops');
     expect(existsSync(p + '.tmp')).toBe(false);
+  });
+});
+
+describe('withSettings', () => {
+  it('writes several fields at once and keeps everything else', () => {
+    const raw = '\uFEFF{"x":{"keep":1},"ollama":{"model":"m"},"userName":"old","events":{"enabled":false}}';
+    const out = withSettings(raw, [
+      { path: ['userName'], value: 'Ann' },
+      { path: ['events', 'chattiness'], value: 'quiet' },
+      { path: ['events', 'longSessionHours'], value: 3 }
+    ])!;
+    expect(out.startsWith('{\n  "')).toBe(true);
+    expect(out.endsWith('}\n')).toBe(true);
+    expect(JSON.parse(out)).toEqual({
+      x: { keep: 1 },
+      ollama: { model: 'm' },
+      userName: 'Ann',
+      events: { enabled: false, chattiness: 'quiet', longSessionHours: 3 }
+    });
+  });
+  it('refuses a file it cannot safely rewrite', () => {
+    const c = [{ path: ['events', 'chattiness'] as [string, string], value: 'quiet' }];
+    expect(withSettings('not json', c)).toBeNull();
+    expect(withSettings('[]', c)).toBeNull();
+    expect(withSettings('{"events":5}', c)).toBeNull();
+  });
+});
+
+describe('saveSettings', () => {
+  it('writes several fields in one atomic write', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'neko-ss-'));
+    const p = join(dir, 'settings.json');
+    writeFileSync(p, '{"voice":{"hotkey":"F8"}}');
+    saveSettings(p, [
+      { path: ['userName'], value: 'Ann' },
+      { path: ['tools', 'enabled'], value: false }
+    ]);
+    expect(JSON.parse(readFileSync(p, 'utf8'))).toEqual({ voice: { hotkey: 'F8' }, userName: 'Ann', tools: { enabled: false } });
+    expect(existsSync(p + '.tmp')).toBe(false);
+  });
+  it('throws and leaves a broken file alone', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'neko-ss-'));
+    const p = join(dir, 'settings.json');
+    writeFileSync(p, 'oops');
+    expect(() => saveSettings(p, [{ path: ['userName'], value: 'A' }])).toThrow();
+    expect(readFileSync(p, 'utf8')).toBe('oops');
   });
 });

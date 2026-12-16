@@ -129,3 +129,36 @@ export interface VoiceConfig {
 }
 
 export type VrmFileResult = { ok: true; data: Uint8Array } | { ok: false; error: string };
+/** Everything the settings window edits (autostart lives in the Windows registry, not settings.json). */
+export interface SettingsForm {
+  userName: string;
+  vrmPath: string;
+  chattiness: Chattiness;
+  eventsEnabled: boolean;
+  ignoreApps: string[];
+  ignoreTitleWords: string[];
+  longSessionHours: number;
+  games: string[];
+  ignoreFullscreenApps: string[];
+  autoFullscreen: boolean;
+  toolsEnabled: boolean;
+  searchUrl: string;
+  extraApps: Record<string, string>;
+  autostart: boolean;
+}
+export type SettingsField = keyof SettingsForm;
+export type SettingsPatch = Partial<SettingsForm>;
+export interface MemoryCounts {
+  messages: number;
+  facts: number;
+  persistent: boolean;
+}
+export interface SettingsView {
+  form: SettingsForm;
+  hotkey: string | null;
+  memory: MemoryCounts;
+  canRestart: boolean;
+}
+export type SaveResult =
+  | { ok: true; restartNeeded: boolean; warning?: string }
+  | { ok: false; errors: Partial<Record<SettingsField, string>>; message?: string };
