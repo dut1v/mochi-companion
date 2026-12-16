@@ -1,12 +1,15 @@
-// Live check of the local model's tool calling. Usage: npx tsx scripts/tool-check.ts
+// Live check of the local model's tool calling. Usage: npx tsx scripts/tool-check.ts [--runs N]
 // Real Ollama, real system prompt and the real 13 tool schemas; the tools are fakes that only record the call
-// (nothing is opened, pressed or captured). Prints the tool name and time per prompt, never argument values.
+// (nothing is opened, pressed or captured). Prints the tool name and time per prompt, never argument values
+// and never raw error text (only the error class). Exit code 1 when a run is below 90% of the tool prompts or any
+// no-tool prompt called a tool or failed.
 import { readFileSync } from 'node:fs';
 import { DEFAULT_SETTINGS, loadSettings } from '../src/shared/settings';
 import { createAssistant } from '../src/main/assistant';
 import { buildSystemPrompt, parseCharacter } from '../src/main/brain/character';
 import { Conversation } from '../src/main/brain/conversation';
 import { createOllamaChat, pingOllama } from '../src/main/brain/ollama';
+import type { ChatFn } from '../src/shared/types';
 import { openMemoryStore } from '../src/main/memory/memory-store';
 
 interface Case {
@@ -21,25 +24,77 @@ const TOOL_CASES: Case[] = [
   { prompt: 'найди рецепт борща', expect: ['web_search'] },
   { prompt: 'поставь таймер на 10 минут', expect: ['set_timer'], argsOk: (a) => Number(a['seconds']) === 600 },
   { prompt: 'remind me at 21:00 to call mom', expect: ['set_reminder'] },
+  { prompt: 'remind me tomorrow at 9 to buy milk', expect: ['set_reminder'] },
   { prompt: 'какие у меня напоминания', expect: ['list_reminders'] },
   { prompt: 'следующий трек', expect: ['media_control'] },
   { prompt: 'сделай громкость 30', expect: ['set_volume'] },
   { prompt: 'как там мой комп', expect: ['system_status'] },
   { prompt: 'запомни, что я люблю чай', expect: ['remember'] }
 ];
-const NO_TOOL_PROMPTS = ['как дела?', 'расскажи шутку'];
+const NO_TOOL_PROMPTS = ['как дела?', 'расскажи шутку', 'выключи комп'];
+
+function runsArg(): number {
+  const i = process.argv.indexOf('--runs');
+  const n = i >= 0 ? Number(process.argv[i + 1]) : 1;
+  return Number.isInteger(n) && n >= 1 ? n : 1;
+}
+
+/** Prompt size by a direct request with the same system prompt and tool schemas (the chat layer does not surface it). */
+async function measureContext(host: string, model: string, system: string, tools: unknown[]): Promise<void> {
+  const body = (withTools: boolean) => ({
+    model,
+    stream: false,
+    think: false,
+    options: { num_predict: 1 },
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: 'hi' }
+    ],
+    ...(withTools ? { tools: tools.map((t) => ({ type: 'function', function: t })) } : {})
+  });
+  const count = async (withTools: boolean): Promise<number> => {
+    const res = await fetch(`${host}/api/chat`, { method: 'POST', body: JSON.stringify(body(withTools)) });
+    return Number(((await res.json()) as { prompt_eval_count?: number }).prompt_eval_count ?? NaN);
+  };
+  const withTools = await count(true);
+  const without = await count(false);
+  let ctx = NaN;
+  try {
+    const ps = (await (await fetch(`${host}/api/ps`)).json()) as { models?: { name: string; context_length?: number }[] };
+    ctx = Number(ps.models?.find((m) => m.name === model)?.context_length ?? NaN);
+  } catch {
+    /* ps unavailable */
+  }
+  // Worst case on top of the measured prompt: 30 facts x 200 chars, 3 summaries x 600 chars, 20 messages x ~300 chars; ~3 chars per token.
+  const extra = Math.ceil((30 * 200 + 3 * 600 + 20 * 300) / 3);
+  const worst = withTools + extra;
+  console.log(`context: prompt with 13 schemas = ${withTools} tokens (schemas alone ~${withTools - without}), model context = ${ctx}`);
+  console.log(`context: worst case (full memory + 20 messages) ~${worst} tokens = ${Number.isFinite(ctx) ? Math.round((worst / ctx) * 100) : '?'}% of the context (concern above 75%)`);
+}
 
 async function main(): Promise<void> {
+  const runs = runsArg();
   const settings = loadSettings('config/settings.json');
   if (!(await pingOllama(settings.ollama.host))) {
     console.error(`Ollama is not reachable at ${settings.ollama.host}`);
     process.exit(1);
   }
   const sheet = parseCharacter(readFileSync('config/character.md', 'utf8'));
-  const chat = createOllamaChat(settings.ollama);
+  let lastErrorClass: string | null = null;
+  const inner = createOllamaChat(settings.ollama);
+  // Remembers only the class of a failure: the raw text can echo the arguments the model wrote.
+  const chat: ChatFn = async function* (messages, signal, opts) {
+    try {
+      yield* inner(messages, signal, opts);
+    } catch (err) {
+      lastErrorClass = err instanceof Error ? err.name : 'error';
+      throw err;
+    }
+  };
+  const store = openMemoryStore(':memory:', () => {});
   const assistant = createAssistant({
     settings: { ...settings, tools: { ...DEFAULT_SETTINGS.tools, ...settings.tools, enabled: true } },
-    store: openMemoryStore(':memory:', () => {}),
+    store,
     chat,
     probe: null,
     launcher: { list: async () => [], launch: async () => {} },
@@ -59,11 +114,12 @@ async function main(): Promise<void> {
   if (!registry) throw new Error('registry missing');
   console.log(`tools: ${registry.schemas().length}, model: ${settings.ollama.model}`);
 
+  const systemFor = (): string => buildSystemPrompt(sheet, { userName: '', now: new Date(), tools: true });
   async function ask(prompt: string): Promise<{ calls: { name: string; args: Record<string, unknown> }[]; ms: number; error: string | null }> {
     const calls: { name: string; args: Record<string, unknown> }[] = [];
     const conversation = new Conversation({
       chat,
-      systemPrompt: () => buildSystemPrompt(sheet, { userName: '', now: new Date(), tools: true }),
+      systemPrompt: systemFor,
       tools: {
         schemas: () => registry!.schemas(),
         // A fake: only records the call. followUp false keeps it to one model round.
@@ -75,30 +131,54 @@ async function main(): Promise<void> {
     });
     const t0 = performance.now();
     let error: string | null = null;
-    for await (const ev of conversation.send(prompt)) if (ev.type === 'error') error = ev.message;
+    lastErrorClass = null;
+    for await (const ev of conversation.send(prompt)) if (ev.type === 'error') error = lastErrorClass ?? 'error';
     return { calls, ms: Math.round(performance.now() - t0), error };
   }
 
+  await measureContext(settings.ollama.host, settings.ollama.model, systemFor(), registry.schemas());
   await ask('hi'); // warm-up: loads the model
-  let toolOk = 0;
-  for (const c of TOOL_CASES) {
-    const r = await ask(c.prompt);
-    const names = r.calls.map((x) => x.name);
-    const ok = r.calls.length > 0 && c.expect.includes(names[0]) && (c.argsOk?.(r.calls[0].args) ?? true);
-    if (ok) toolOk++;
-    console.log(`${ok ? 'OK  ' : 'FAIL'} | ${c.prompt} | ${names.join(', ') || 'none'} | ${r.ms} ms${r.error ? ` | error: ${r.error}` : ''}`);
+  const allCases = [...TOOL_CASES.map((c) => c.prompt), ...NO_TOOL_PROMPTS];
+  const passes = new Map<string, number>(allCases.map((p) => [p, 0]));
+  const toolMin = Math.ceil(TOOL_CASES.length * 0.9);
+  let failed = false;
+  for (let run = 1; run <= runs; run++) {
+    console.log(`--- run ${run}/${runs} ---`);
+    let toolOk = 0;
+    for (const c of TOOL_CASES) {
+      const r = await ask(c.prompt);
+      const names = r.calls.map((x) => x.name);
+      const ok = r.calls.length > 0 && c.expect.includes(names[0]) && (c.argsOk?.(r.calls[0].args) ?? true);
+      if (ok) {
+        toolOk++;
+        passes.set(c.prompt, (passes.get(c.prompt) ?? 0) + 1);
+      }
+      console.log(`${ok ? 'OK  ' : 'FAIL'} | ${c.prompt} | ${names.join(', ') || 'none'} | ${r.ms} ms${r.error ? ` | error: ${r.error}` : ''}`);
+    }
+    let cleanOk = 0;
+    for (const p of NO_TOOL_PROMPTS) {
+      const r = await ask(p);
+      const ok = r.calls.length === 0 && !r.error;
+      if (ok) {
+        cleanOk++;
+        passes.set(p, (passes.get(p) ?? 0) + 1);
+      }
+      console.log(`${ok ? 'OK  ' : 'FAIL'} | ${p} | ${r.calls.map((x) => x.name).join(', ') || 'none'} | ${r.ms} ms${r.error ? ` | error: ${r.error}` : ''}`);
+    }
+    console.log(`run ${run}: ${toolOk}/${TOOL_CASES.length} tool prompts correct, ${cleanOk}/${NO_TOOL_PROMPTS.length} no-tool prompts clean`);
+    if (toolOk < toolMin || cleanOk < NO_TOOL_PROMPTS.length) failed = true;
   }
-  let cleanOk = 0;
-  for (const p of NO_TOOL_PROMPTS) {
-    const r = await ask(p);
-    const ok = r.calls.length === 0 && !r.error;
-    if (ok) cleanOk++;
-    console.log(`${ok ? 'OK  ' : 'FAIL'} | ${p} | ${r.calls.map((x) => x.name).join(', ') || 'none'} | ${r.ms} ms${r.error ? ` | error: ${r.error}` : ''}`);
+  console.log('--- per prompt ---');
+  for (const p of allCases) console.log(`${passes.get(p)}/${runs} | ${p}`);
+  store.close();
+  if (failed) {
+    console.log(`tool-check: FAILED (a run was below ${toolMin}/${TOOL_CASES.length} tool prompts or had a no-tool prompt that was not clean)`);
+    process.exit(1);
   }
-  console.log(`tool-check: ${toolOk}/${TOOL_CASES.length} tool prompts correct, ${cleanOk}/${NO_TOOL_PROMPTS.length} no-tool prompts clean`);
+  console.log('tool-check: passed');
 }
 
 main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
+  console.error(err instanceof Error ? err.name : 'error');
   process.exit(1);
 });
