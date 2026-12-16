@@ -40,6 +40,7 @@
   - **Forget facts**: факты.
 
   Каждая спрашивает подтверждение. Напоминания не трогаются.
+- **Добавить открытую программу** (по просьбе пользователя). У трёх списков программ (игнор-лист, игры, полноэкранные исключения) есть выпадающий список **Add a running app…**. В нём имена файлов программ, у которых сейчас есть окна; выбор дописывает строку в список. Заголовки окон в окно настроек не попадают, только имена `.exe`.
 - **Иконка ярлыка** — та же кошачья голова, что в трее. Генерируется скриптом в `resources/mochi.ico` и хранится в git.
 - **Не в этом плане:**
   - `interrupt(id)` (M5) и модуль состояния чат-контроллера (M14);
@@ -450,9 +451,9 @@ it('dev mode is skipped', async () => { /* ... */ });
 ### Task 6: Окно настроек: main и мост
 
 **Files:**
-- Create: `src/main/settings/settings-ipc.ts`, `src/main/settings/settings-window.ts`, `src/preload/settings.ts`
+- Create: `src/main/settings/settings-ipc.ts`, `src/main/settings/settings-window.ts`, `src/main/settings/running-apps.ts`, `src/preload/settings.ts`
 - Modify: `src/shared/ipc.ts`, `electron.vite.config.ts` (вход preload `settings`)
-- Test: `src/main/settings/settings-ipc.test.ts`
+- Test: `src/main/settings/settings-ipc.test.ts`, `src/main/settings/running-apps.test.ts`
 
 **Interfaces:**
 - Consumes: `SettingsService` (Task 3), типы Task 2.
@@ -461,7 +462,11 @@ it('dev mode is skipped', async () => { /* ... */ });
   // ipc.ts — новые каналы
   settingsGet: 'settings:get', settingsSave: 'settings:save', settingsPickVrm: 'settings:pick-vrm',
   settingsOpenCharacter: 'settings:open-character', settingsClearMemory: 'settings:clear-memory',
-  settingsChangeHotkey: 'settings:change-hotkey', settingsRestart: 'settings:restart'
+  settingsChangeHotkey: 'settings:change-hotkey', settingsRestart: 'settings:restart',
+  settingsRunningApps: 'settings:running-apps'
+  // running-apps.ts
+  export function runningAppChoices(windowApps: readonly string[], selfExe: string): string[];
+  // без повторов (без учёта регистра), без selfExe и ApplicationFrameHost.exe, по алфавиту без учёта регистра
   // settings-ipc.ts
   export interface SettingsIpcDeps {
     view(): SettingsView;
@@ -471,6 +476,7 @@ it('dev mode is skipped', async () => { /* ... */ });
     clearMemory(kind: 'conversation' | 'facts'): Promise<boolean>; // false — пользователь отказался
     changeHotkey(): void;
     restart(): void;
+    runningApps(): string[];
   }
   export interface IpcLike {
     handle(ch: string, fn: (e: { sender: unknown }, ...a: unknown[]) => unknown): void;
@@ -484,7 +490,7 @@ it('dev mode is skipped', async () => { /* ... */ });
   export interface NekoSettingsApi {
     get(): Promise<SettingsView>; save(p: SettingsPatch): Promise<SaveResult>; pickVrm(): Promise<string | null>;
     openCharacter(): void; clearMemory(kind: 'conversation' | 'facts'): Promise<MemoryCounts | null>;
-    changeHotkey(): void; restart(): void;
+    changeHotkey(): void; restart(): void; runningApps(): Promise<string[]>;
   }
   ```
 
@@ -493,6 +499,7 @@ it('dev mode is skipped', async () => { /* ... */ });
   - Каждый обработчик сравнивает `e.sender` с `sender()` (это `webContents` открытого окна настроек или `null`).
   - Чужой `handle` → `Promise.reject(new Error('not allowed'))`; чужой `on` → молча игнор.
 - **`clearMemory`.** `kind` не из двух значений → отказ. Иначе `deps.clearMemory(kind)` → `true` → `view().memory`, `false` → `null`.
+- **`runningApps`** отдаёт только имена `.exe`: заголовки окон из пробы не выходят (`windowApps()` их и так не отдаёт). `ApplicationFrameHost.exe` убран: под этим именем прячутся все программы из Microsoft Store, и его добавление глушило бы их все.
 - **Окно** (`settings-window.ts`, тонкая обвязка без тестов):
   - 560×720, `minWidth: 480`, `title: 'Mochi Settings'`, `autoHideMenuBar: true`, `backgroundColor: '#faf7fb'`, `show: false` → `ready-to-show`;
   - `contextIsolation`, `sandbox`, без `nodeIntegration`; `will-navigate` запрещён, `setWindowOpenHandler` → `deny`;
@@ -506,6 +513,12 @@ it('answers its own window', async () => { /* get → view(); save переда�
 it('refuses any other sender and changes nothing', async () => { /* save из чужого sender → reject, deps.save не вызван */ });
 it('refuses when no settings window is open', async () => { /* sender() = null */ });
 it('clearMemory checks the kind and returns new counts or null', async () => { /* ... */ });
+it('runningApps answers only its own window', async () => { /* свой → список; чужой → reject */ });
+// running-apps.test.ts
+it('lists each app once, without Mochi and the Store host, sorted', () => {
+  expect(runningAppChoices(['zen.exe', 'Code.exe', 'electron.exe', 'ZEN.exe', 'ApplicationFrameHost.exe', 'code.exe'], 'electron.exe'))
+    .toEqual(['Code.exe', 'zen.exe']);
+});
 ```
 
 - [ ] **Step 2: FAIL**, **Step 3: Реализовать**
@@ -530,6 +543,7 @@ it('clearMemory checks the kind and returns new counts or null', async () => { /
   export function parseExtraApps(text: string): { apps: Record<string, string>; badLines: number[] }; // "Name = C:\path\app.exe"; номера строк с 1
   export function extraAppsToLines(apps: Record<string, string>): string;
   export function diffForm(before: SettingsForm, after: SettingsForm): SettingsPatch; // только изменённые поля
+  export function addLine(text: string, line: string): string; // дописывает строку в конец, если её ещё нет (без учёта регистра)
   ```
 
 Страница (разметка свободная, порядок и тексты — эти):
@@ -545,11 +559,14 @@ Voice input
   Push-to-talk key        `                         [Change…]
 Privacy: she ignores these
   Apps (one .exe per line)              [textarea]
+                                        [Add a running app… ▾]
   Window title words (one per line)     [textarea]
 Quiet mode
   [x] Hide when an app is fullscreen
   Games (one .exe per line)             [textarea]
+                                        [Add a running app… ▾]
   Fullscreen apps that don't count      [textarea]
+                                        [Add a running app… ▾]
 Tools (apply after restart)
   [x] Let her open apps, sites and control music
   Search address          [https://www.google.com/search?q=]
@@ -572,6 +589,10 @@ Startup
 - **Browse…** → `pickVrm()`; путь (если выбран) кладётся в поле, сохраняется по Save.
 - **Change…** → `changeHotkey()`; подпись под кнопкой: `Press the new key while Mochi is focused.`
 - **Forget …** → `clearMemory(kind)`; ответ не `null` → обновить строку счётчиков.
+- **Add a running app…** — `<select>` под каждым из трёх списков программ.
+  - Первый пункт `Add a running app…` (пустое значение).
+  - Список заполняется из `runningApps()` при загрузке и заново при каждом фокусе на `<select>`. Имена, которые уже есть в этом списке, не показываются. Пусто → один неактивный пункт `(no apps with windows)`.
+  - Выбор → `addLine` в свой textarea, `<select>` возвращается на первый пункт. Сохраняется, как всё остальное, по **Save**.
 - **`memory.persistent === false`** → к строке счётчиков добавить `(memory is not saved to disk)`.
 - **Стиль.** Светлый, как облачко: фон `#faf7fb`, акцент `#c58ad6`, шрифт `14px sans-serif`, секции с заголовками. CSP та же, что у `index.html`.
 
@@ -584,6 +605,11 @@ it('parses extra apps and reports bad lines', () => {
     .toEqual({ apps: { Steam: 'C:\\S\\steam.exe' }, badLines: [2, 3] });
 });
 it('diffForm keeps only changed fields, comparing lists by value', () => { /* ... */ });
+it('addLine appends once', () => {
+  expect(addLine('a.exe', 'b.exe')).toBe('a.exe\nb.exe');
+  expect(addLine('a.exe\nB.exe\n', 'b.exe')).toBe('a.exe\nB.exe\n');
+  expect(addLine('', 'b.exe')).toBe('b.exe');
+});
 ```
 
 - [ ] **Step 2: FAIL**, **Step 3: Реализовать**
@@ -727,6 +753,7 @@ it('encodes a valid ICO', () => {
   - `pickVrm`: `dialog.showOpenDialog(окно, { properties: ['openFile'], filters: [{ name: 'VRM model', extensions: ['vrm'] }] })`;
   - `openCharacter`: `shell.openPath(<root>\config\character.md)`;
   - `changeHotkey`: то же, что пункт меню; без голоса (`voice.enabled: false`) ничего не делает;
+  - `runningApps`: `runningAppChoices(probe?.windowApps() ?? [], basename(process.execPath))`;
   - `restart`: `app.relaunch({ args: process.argv.slice(1).filter(a => a !== REBUILT_FLAG) }); app.quit()` — именно `quit`, чтобы сработали `will-quit` (закрыть базу, остановить помощника).
 - **`clearMemory(kind)`.**
   - Сначала `dialog.showMessageBox(окно, { type: 'warning', buttons: ['Forget', 'Cancel'], defaultId: 1, cancelId: 1, … })`:
@@ -762,8 +789,9 @@ it('has Settings… right before the Quit separator, in both states', () => { /*
 4. **Имя.** Поменять «What she calls you» → Save → спросить «как меня зовут?»
 5. **Болтливость.** Сменить в окне — меню показывает то же; сменить в меню — окно после переоткрытия показывает то же.
 6. **Характер.** Open character file → дописать фразу в характер → сохранить → следующая реплика с ней. Сломать файл (убрать `name:`) → уведомление; вернуть как было.
-7. **Модель.** Browse… → выбрать тот же `mochi.vrm` → Save → она перезагружается. Выбрать не-VRM файл → ошибка у поля.
-8. **Память.** Forget conversations → Cancel ничего не меняет, Forget → она не помнит последнюю тему. Счётчик обновился.
-9. **Перезапуск.** Search address → другой поисковик → Save → Restart now → после перезапуска «найди котиков» открывает его. Вернуть Google.
-10. **Автозапуск.** Start with Windows → выйти из Windows и войти → Mochi стартует сама. Выключить.
-11. **Лог.** `%APPDATA%\neko-companion\logs\mochi.log` есть, в нём нет сказанных слов.
+7. **Игнор-лист.** Открыть, например, Telegram. В настройках у списка Apps выбрать его в **Add a running app…** → Save. Переключиться на Telegram: Mochi его не комментирует. Убрать строку → Save.
+8. **Модель.** Browse… → выбрать тот же `mochi.vrm` → Save → она перезагружается. Выбрать не-VRM файл → ошибка у поля.
+9. **Память.** Forget conversations → Cancel ничего не меняет, Forget → она не помнит последнюю тему. Счётчик обновился.
+10. **Перезапуск.** Search address → другой поисковик → Save → Restart now → после перезапуска «найди котиков» открывает его. Вернуть Google.
+11. **Автозапуск.** Start with Windows → выйти из Windows и войти → Mochi стартует сама. Выключить.
+12. **Лог.** `%APPDATA%\neko-companion\logs\mochi.log` есть, в нём нет сказанных слов.
