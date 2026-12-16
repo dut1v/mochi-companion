@@ -213,4 +213,28 @@ describe('MemoryKeeper', () => {
     expect(k.promptMemory()).toEqual({ facts: [], summaries: [] });
     expect(logs).toEqual(['[memory] prompt memory unavailable: SQLITE_BUSY']);
   });
+
+  it('a summary that finishes after the clear is dropped', async () => {
+    const store = openMemoryStore(':memory:', () => {});
+    fill(store, 42);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const chat: ChatFn = async function* () {
+      await gate;
+      yield { type: 'text', delta: 'Old summary' };
+    };
+    const logs: string[] = [];
+    const k = make(store, chat, true, logs);
+    const run = k.maybeSummarize();
+    k.clearConversation();
+    release();
+    await run;
+    expect(store.recentSummaries(3)).toEqual([]);
+    expect(logs).toEqual([]);
+    // a new summary run works afterwards
+    fill(store, 42);
+    const k2 = make(store, chatReturning('Fresh'));
+    await k2.maybeSummarize();
+    expect(store.recentSummaries(3).map((s) => s.text)).toEqual(['Fresh']);
+  });
 });

@@ -32,6 +32,8 @@ export interface MemoryKeeperDeps {
 export class MemoryKeeper {
   private summarizing = false;
   private promptFailed = false;
+  /** Bumped by clearConversation: a summary started in an older epoch is dropped when it finishes. */
+  private epoch = 0;
 
   constructor(private readonly deps: MemoryKeeperDeps) {}
 
@@ -60,6 +62,7 @@ export class MemoryKeeper {
     const pending = this.deps.store.unsummarized();
     if (pending.length <= SUMMARY_TRIGGER) return;
     const old = pending.slice(0, pending.length - HISTORY_LOAD).slice(0, SUMMARY_BATCH_MAX);
+    const epoch = this.epoch;
     this.summarizing = true;
     try {
       const transcript = old
@@ -75,6 +78,7 @@ export class MemoryKeeper {
       for await (const c of this.deps.chat(messages, signal)) {
         if (c.type === 'text') text += c.delta;
       }
+      if (this.epoch !== epoch) return; // the conversation was cleared meanwhile: old content must not come back
       if (signal.aborted) throw new Error('summary timed out');
       const summary = cleanSummary(text);
       if (!summary) throw new Error('empty summary');
@@ -84,6 +88,12 @@ export class MemoryKeeper {
     } finally {
       this.summarizing = false;
     }
+  }
+
+  /** Forgets all messages and summaries; a summary still in flight is dropped. */
+  clearConversation(): void {
+    this.epoch++;
+    this.deps.store.clearConversation();
   }
 
   /** Never throws: a broken store means a turn without memory, not a failed turn. */

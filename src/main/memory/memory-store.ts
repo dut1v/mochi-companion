@@ -20,6 +20,10 @@ export interface MemoryStore {
   facts(): Fact[];
   addFact(text: string, at: number): Fact | 'full' | 'duplicate';
   removeFact(id: number): boolean;
+  /** Messages and summaries, in one transaction. Facts and reminders stay. */
+  clearConversation(): void;
+  clearFacts(): void;
+  counts(): { messages: number; facts: number };
   addReminder(kind: ReminderKind, text: string, dueAt: number, createdAt: number): Reminder;
   activeReminders(): Reminder[]; // doneAt null, by dueAt
   completeReminder(id: number, at: number): boolean; // also used for cancel
@@ -129,6 +133,8 @@ function build(db: DatabaseSync, persistent: boolean): MemoryStore {
   const allFacts = db.prepare('SELECT * FROM facts ORDER BY id ASC');
   const insFact = db.prepare('INSERT INTO facts (text, at) VALUES (?, ?)');
   const delFact = db.prepare('DELETE FROM facts WHERE id = ?');
+  const countMsgs = db.prepare('SELECT COUNT(*) AS n FROM messages');
+  const countFacts = db.prepare('SELECT COUNT(*) AS n FROM facts');
   const insRem = db.prepare('INSERT INTO reminders (kind, text, due_at, created_at) VALUES (?, ?, ?, ?)');
   const activeRem = db.prepare('SELECT * FROM reminders WHERE done_at IS NULL ORDER BY due_at ASC, id ASC');
   const doneRem = db.prepare('UPDATE reminders SET done_at = ? WHERE id = ? AND done_at IS NULL');
@@ -183,6 +189,26 @@ function build(db: DatabaseSync, persistent: boolean): MemoryStore {
     },
     removeFact(id) {
       return Number(delFact.run(id).changes) > 0;
+    },
+    clearConversation() {
+      db.exec('BEGIN');
+      try {
+        db.exec('DELETE FROM messages');
+        db.exec('DELETE FROM summaries');
+        db.exec('COMMIT');
+      } catch (e) {
+        try { db.exec('ROLLBACK'); } catch { /* nothing to roll back */ }
+        throw e;
+      }
+    },
+    clearFacts() {
+      db.exec('DELETE FROM facts');
+    },
+    counts() {
+      return {
+        messages: Number((countMsgs.get() as Row).n),
+        facts: Number((countFacts.get() as Row).n),
+      };
     },
     addReminder(kind, text, dueAt, createdAt) {
       const id = Number(insRem.run(kind, text, dueAt, createdAt).lastInsertRowid);

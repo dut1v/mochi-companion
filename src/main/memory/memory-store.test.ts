@@ -210,4 +210,33 @@ describe('memory store', () => {
     expect(s.recentMessages(5)).toHaveLength(4);
     s.close();
   });
+  it('clearConversation deletes messages and summaries, keeps facts and reminders', () => {
+    const s = openMemoryStore(':memory:', log);
+    s.addExchange('hi', 'hey', 1);
+    s.addSummary('sum', 2, 3);
+    s.addFact('Likes tea', 4);
+    s.addReminder('timer', 'tea', 10, 5);
+    s.clearConversation();
+    expect(s.recentMessages(20)).toEqual([]);
+    expect(s.recentSummaries(5)).toEqual([]);
+    expect(s.unsummarized()).toEqual([]);
+    expect(s.facts().map((f) => f.text)).toEqual(['Likes tea']);
+    expect(s.activeReminders()).toHaveLength(1);
+    s.addExchange('again', 'ok', 6); // the store keeps working
+    expect(s.counts()).toEqual({ messages: 2, facts: 1 });
+    s.close();
+  });
+
+  it('clearFacts deletes facts only; counts reflect both', () => {
+    const s = openMemoryStore(':memory:', log);
+    s.addExchange('hi', 'hey', 1);
+    s.addFact('a', 2);
+    s.addFact('b', 3);
+    s.addReminder('reminder', 'x', 10, 5);
+    expect(s.counts()).toEqual({ messages: 2, facts: 2 });
+    s.clearFacts();
+    expect(s.counts()).toEqual({ messages: 2, facts: 0 });
+    expect(s.activeReminders()).toHaveLength(1);
+    s.close();
+  });
 });

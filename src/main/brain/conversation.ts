@@ -131,6 +131,12 @@ export class Conversation {
     this.controller?.abort();
   }
 
+  /** Forgets the chat: the running turn is cancelled (it records nothing) and the history is empty. */
+  clearHistory(): void {
+    this.cancel();
+    this.messages = [];
+  }
+
   get history(): readonly ChatMessage[] {
     return this.messages;
   }

@@ -651,3 +651,36 @@ describe('Conversation tool rounds', () => {
     });
   });
 });
+
+describe('Conversation.clearHistory', () => {
+  it('cancels the running turn and records nothing', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const chat: ChatFn = async function* () {
+      yield { type: 'text', delta: '[happy] Hi' };
+      await gate;
+      yield { type: 'text', delta: ' there.' };
+    };
+    const onExchange = vi.fn();
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', onExchange });
+    const events: ConversationEvent[] = [];
+    const run = (async () => {
+      for await (const e of c.send('hello')) events.push(e);
+    })();
+    await vi.waitFor(() => expect(events.length).toBeGreaterThan(0));
+    c.clearHistory();
+    release();
+    await run;
+    expect(onExchange).not.toHaveBeenCalled();
+    expect(events.some((e) => e.type === 'done')).toBe(false);
+    expect(c.history).toEqual([]);
+  });
+
+  it('empties the history when idle', async () => {
+    const c = new Conversation({ chat: chatOf(['[happy] Hi']), systemPrompt: () => 'SYS' });
+    await collect(c.send('hello'));
+    expect(c.history.length).toBe(2);
+    c.clearHistory();
+    expect(c.history).toEqual([]);
+  });
+});
