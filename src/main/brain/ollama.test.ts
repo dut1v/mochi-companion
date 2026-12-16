@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { ensureOllama, createOllamaChat, warmUpModel, isModelLoaded, unloadModel } from './ollama';
+import { ensureOllama, createOllamaChat, warmUpModel, isModelLoaded, unloadModel, ToolsUnsupportedError } from './ollama';
 import { loadSettings } from '../../shared/settings';
 
 const collect = async <T>(it: AsyncIterable<T>) => {
@@ -61,6 +61,126 @@ describe('isModelLoaded / unloadModel', () => {
     const never = vi.fn();
     expect(await unloadModel({ ...cfg, model: '' }, { generate: never })).toBe(false);
     expect(never).not.toHaveBeenCalled();
+  });
+});
+
+/** Fake Ollama over HTTP: records request bodies, replies with NDJSON parts (or an error status). */
+async function withFakeOllama<T>(
+  reply: { parts?: unknown[]; status?: number; error?: string },
+  run: (host: string, bodies: Record<string, unknown>[]) => Promise<T>,
+): Promise<T> {
+  const bodies: Record<string, unknown>[] = [];
+  const server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (d) => (raw += d));
+    req.on('end', () => {
+      bodies.push(JSON.parse(raw));
+      if (reply.status) {
+        res.writeHead(reply.status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: reply.error }));
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+      for (const p of [...(reply.parts ?? []), { model: 'm', created_at: '', message: { role: 'assistant', content: '' }, done: true }])
+        res.write(JSON.stringify(p) + '\n');
+      res.end();
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    return await run(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, bodies);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+const cfgFor = (host: string) => ({ host, model: 'm', keepAlive: '1m', disableThinking: true });
+const part = (message: Record<string, unknown>) => ({ model: 'm', created_at: '', message: { role: 'assistant', ...message }, done: false });
+
+describe('createOllamaChat tools and images', () => {
+  it('maps messages, images and tools to the Ollama request', async () => {
+    await withFakeOllama({ parts: [part({ content: 'ok' })] }, async (host, bodies) => {
+      const chat = createOllamaChat(cfgFor(host));
+      const tools = [{ name: 'open_app', description: 'Opens an app', parameters: { type: 'object', properties: {} } }];
+      await collect(
+        chat(
+          [
+            { role: 'system', content: 'SYS' },
+            { role: 'user', content: 'look', images: ['AAAA'] },
+            { role: 'assistant', content: '', toolCalls: [{ name: 'open_app', args: { name: 'Notepad' } }] },
+            { role: 'tool', content: 'done', toolName: 'open_app' },
+          ],
+          new AbortController().signal,
+          { tools },
+        ),
+      );
+      expect(bodies).toHaveLength(1);
+      expect(bodies[0]).toMatchObject({
+        model: 'm',
+        stream: true,
+        tools: [
+          {
+            type: 'function',
+            function: { name: 'open_app', description: 'Opens an app', parameters: { type: 'object', properties: {} } },
+          },
+        ],
+        messages: [
+          { role: 'system', content: 'SYS' },
+          { role: 'user', content: 'look', images: ['AAAA'] },
+          { role: 'assistant', content: '', tool_calls: [{ function: { name: 'open_app', arguments: { name: 'Notepad' } } }] },
+          { role: 'tool', content: 'done', tool_name: 'open_app' },
+        ],
+      });
+    });
+  });
+  it('sends no tools field when none are offered', async () => {
+    await withFakeOllama({ parts: [part({ content: 'ok' })] }, async (host, bodies) => {
+      await collect(createOllamaChat(cfgFor(host))([{ role: 'user', content: 'hi' }], new AbortController().signal));
+      expect(bodies[0]).not.toHaveProperty('tools');
+    });
+  });
+  it('yields text and tool-call chunks', async () => {
+    const parts = [
+      part({ content: 'Fine.' }),
+      part({ content: '', tool_calls: [{ function: { name: 'open_app', arguments: { name: 'Notepad' } } }] }),
+    ];
+    await withFakeOllama({ parts }, async (host) => {
+      const out = await collect(createOllamaChat(cfgFor(host))([{ role: 'user', content: 'hi' }], new AbortController().signal));
+      expect(out).toEqual([
+        { type: 'text', delta: 'Fine.' },
+        { type: 'tool-calls', calls: [{ name: 'open_app', args: { name: 'Notepad' } }] },
+      ]);
+    });
+  });
+  it('parses string arguments and survives bad JSON', async () => {
+    const parts = [
+      part({
+        tool_calls: [
+          { function: { name: 'set_timer', arguments: '{"seconds":300}' } },
+          { function: { name: 'bad', arguments: '{oops' } },
+        ],
+      }),
+    ];
+    await withFakeOllama({ parts }, async (host) => {
+      const out = await collect(createOllamaChat(cfgFor(host))([{ role: 'user', content: 'hi' }], new AbortController().signal));
+      expect(out).toEqual([
+        {
+          type: 'tool-calls',
+          calls: [
+            { name: 'set_timer', args: { seconds: 300 } },
+            { name: 'bad', args: {} },
+          ],
+        },
+      ]);
+    });
+  });
+  it('turns "does not support tools" into ToolsUnsupportedError', async () => {
+    await withFakeOllama({ status: 400, error: 'registry.ollama.ai/library/m does not support tools' }, async (host) => {
+      const chat = createOllamaChat(cfgFor(host));
+      await expect(collect(chat([{ role: 'user', content: 'hi' }], new AbortController().signal, { tools: [] }))).rejects.toBeInstanceOf(
+        ToolsUnsupportedError,
+      );
+    });
   });
 });
 

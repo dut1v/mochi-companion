@@ -12,11 +12,28 @@ export interface Rect {
   height: number;
 }
 
-export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant';
-  content: string;
+export interface ToolCall {
+  name: string;
+  args: Record<string, unknown>;
 }
-export type ChatFn = (messages: ChatMessage[], signal: AbortSignal) => AsyncIterable<string>;
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string;
+  /** Base64 JPEG, for the current turn only. */
+  images?: string[];
+  /** On assistant messages. */
+  toolCalls?: ToolCall[];
+  /** On tool messages. */
+  toolName?: string;
+}
+/** JSON schema of the arguments object. */
+export interface ToolSchema {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+export type ChatChunk = { type: 'text'; delta: string } | { type: 'tool-calls'; calls: ToolCall[] };
+export type ChatFn = (messages: ChatMessage[], signal: AbortSignal, opts?: { tools?: ToolSchema[] }) => AsyncIterable<ChatChunk>;
 
 export type ConversationEvent =
   | { type: 'emotion'; emotion: Emotion }

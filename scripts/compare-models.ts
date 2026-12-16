@@ -39,7 +39,7 @@ async function run(
     ctl.signal,
   )) {
     if (first < 0) first = performance.now() - t0;
-    reply += chunk;
+    if (chunk.type === 'text') reply += chunk.delta;
   }
   return { reply, first: first < 0 ? performance.now() - t0 : first, total: performance.now() - t0 };
 }

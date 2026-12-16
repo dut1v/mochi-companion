@@ -84,7 +84,8 @@ export class Conversation {
       const outgoing: ChatMessage[] = [{ role: 'system', content: this.systemPrompt() }, ...this.messages];
       for await (const chunk of this.chat(outgoing, signal)) {
         if (signal.aborted) return;
-        for (const e of handle(parser.push(chunk))) {
+        if (chunk.type !== 'text') continue;
+        for (const e of handle(parser.push(chunk.delta))) {
           yield e;
           if (signal.aborted) return;
         }

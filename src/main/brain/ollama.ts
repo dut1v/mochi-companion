@@ -1,5 +1,6 @@
 import { Ollama } from 'ollama';
-import type { ChatFn, OllamaSettings } from '../../shared/types';
+import type { Message } from 'ollama';
+import type { ChatChunk, ChatFn, ChatMessage, OllamaSettings, ToolCall } from '../../shared/types';
 
 export type BrainErrorCode = 'unreachable' | 'model-missing' | 'unknown';
 
@@ -11,6 +12,35 @@ export class BrainError extends Error {
     super(message);
     this.name = 'BrainError';
   }
+}
+
+/** Ollama refused the `tools` field: the caller may retry the request without tools. */
+export class ToolsUnsupportedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ToolsUnsupportedError';
+  }
+}
+
+function toOllamaMessage(m: ChatMessage): Message {
+  return {
+    role: m.role,
+    content: m.content,
+    ...(m.images ? { images: m.images } : {}),
+    ...(m.toolCalls ? { tool_calls: m.toolCalls.map((c) => ({ function: { name: c.name, arguments: c.args } })) } : {}),
+    ...(m.toolName ? { tool_name: m.toolName } : {}),
+  };
+}
+
+function parseArgs(raw: unknown): Record<string, unknown> {
+  if (typeof raw === 'string') {
+    try {
+      return parseArgs(JSON.parse(raw));
+    } catch {
+      return {};
+    }
+  }
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 }
 
 function mapError(err: unknown): BrainError {
@@ -27,7 +57,7 @@ function mapError(err: unknown): BrainError {
 }
 
 export function createOllamaChat(cfg: OllamaSettings): ChatFn {
-  return async function* (messages, signal) {
+  return async function* (messages, signal, opts): AsyncGenerator<ChatChunk> {
     if (signal.aborted) return;
     // ollama-js chat() takes no signal, so carry it via a custom fetch: this cancels the
     // request even while response headers are still pending (e.g. cold model load).
@@ -43,9 +73,17 @@ export function createOllamaChat(cfg: OllamaSettings): ChatFn {
     try {
       const it = await client.chat({
         model: cfg.model,
-        messages,
+        messages: messages.map(toOllamaMessage),
         stream: true,
         keep_alive: cfg.keepAlive,
+        ...(opts?.tools
+          ? {
+              tools: opts.tools.map((t) => ({
+                type: 'function',
+                function: { name: t.name, description: t.description, parameters: t.parameters },
+              })),
+            }
+          : {}),
         ...(cfg.disableThinking ? { think: false } : {}),
       });
       stream = it;
@@ -53,13 +91,20 @@ export function createOllamaChat(cfg: OllamaSettings): ChatFn {
       for await (const part of it) {
         if (signal.aborted) return;
         const content = part.message?.content;
-        if (content) yield content;
+        if (content) yield { type: 'text', delta: content };
+        const calls = part.message?.tool_calls;
+        if (calls?.length) {
+          const mapped: ToolCall[] = calls.map((c) => ({ name: c.function.name, args: parseArgs(c.function.arguments) }));
+          yield { type: 'tool-calls', calls: mapped };
+        }
       }
       finished = true;
     } catch (err) {
       finished = true;
       if (signal.aborted) return;
-      throw mapError(err);
+      const mapped = mapError(err);
+      if (mapped.message.includes('does not support tools')) throw new ToolsUnsupportedError(mapped.message);
+      throw mapped;
     } finally {
       // Early return() by the consumer: release the HTTP stream.
       if (!finished) stream?.abort();

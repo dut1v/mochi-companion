@@ -5,7 +5,7 @@ import type { ChatFn, ChatMessage, ConversationEvent } from '../../shared/types'
 
 const chatOf = (chunks: string[]): ChatFn =>
   async function* () {
-    for (const c of chunks) yield c;
+    for (const c of chunks) yield { type: 'text', delta: c };
   };
 const collect = async <T>(it: AsyncIterable<T>) => {
   const out: T[] = [];
@@ -31,7 +31,7 @@ describe('Conversation', () => {
     let seen: ChatMessage[] = [];
     const chat: ChatFn = async function* (m) {
       seen = m;
-      yield '[neutral] ok';
+      yield { type: 'text', delta: '[neutral] ok' };
     };
     await collect(new Conversation({ chat, systemPrompt: () => 'SYS' }).send('hello'));
     expect(seen[0]).toEqual({ role: 'system', content: 'SYS' });
@@ -69,11 +69,11 @@ describe('Conversation', () => {
     let call = 0;
     const chat: ChatFn = async function* (_m, signal) {
       if (++call === 1) {
-        yield '[happy] one';
+        yield { type: 'text', delta: '[happy] one' };
         await new Promise((r) => (signal.aborted ? r(undefined) : signal.addEventListener('abort', r)));
         return;
       }
-      yield '[sad] two';
+      yield { type: 'text', delta: '[sad] two' };
     };
     const c = new Conversation({ chat, systemPrompt: () => 'S' });
     const first = c.send('a')[Symbol.asyncIterator]();
@@ -93,8 +93,8 @@ describe('Conversation', () => {
     let sig!: AbortSignal;
     const chat: ChatFn = async function* (_m, signal) {
       sig = signal;
-      yield '[happy] one';
-      yield ' two';
+      yield { type: 'text', delta: '[happy] one' };
+      yield { type: 'text', delta: ' two' };
     };
     const c = new Conversation({ chat, systemPrompt: () => 'S' });
     for await (const _e of c.send('a')) break;
@@ -125,7 +125,7 @@ describe('Conversation event turns', () => {
     let seen: ChatMessage[] = [];
     const chat: ChatFn = async function* (m) {
       seen = m;
-      yield '[annoyed] Steam again?';
+      yield { type: 'text', delta: '[annoyed] Steam again?' };
     };
     const c = new Conversation({ chat, systemPrompt: () => 'SYS' });
     const events = await collect(c.react('The user just opened steam.'));
@@ -154,9 +154,9 @@ describe('Conversation event turns', () => {
       let release: () => void = () => {};
       const gate = new Promise<void>((r) => (release = r));
       const chat: ChatFn = async function* () {
-        yield '[happy] Hi';
+        yield { type: 'text', delta: '[happy] Hi' };
         await gate;
-        yield ' there.';
+        yield { type: 'text', delta: ' there.' };
       };
       const c = new Conversation({ chat, systemPrompt: () => 'SYS' });
       const events: ConversationEvent[] = [];
@@ -187,9 +187,9 @@ describe('Conversation.cancel', () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => (release = r));
     const chat: ChatFn = async function* () {
-      yield '[happy] Hi';
+      yield { type: 'text', delta: '[happy] Hi' };
       await gate;
-      yield ' there.';
+      yield { type: 'text', delta: ' there.' };
     };
     const c = new Conversation({ chat, systemPrompt: () => 'SYS' });
     const events: ConversationEvent[] = [];
