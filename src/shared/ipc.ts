@@ -18,5 +18,13 @@ export const IPC = {
   quietInterrupt: 'app:quiet-interrupt', // main -> renderer, no data: drop the current reply (quiet mode starts)
   rendererReady: 'app:renderer-ready',
   voiceConfig: 'voice:config',
-  voiceHotkey: 'voice:hotkey'
+  voiceHotkey: 'voice:hotkey',
+  settingsGet: 'settings:get',
+  settingsSave: 'settings:save',
+  settingsPickVrm: 'settings:pick-vrm',
+  settingsOpenCharacter: 'settings:open-character',
+  settingsClearMemory: 'settings:clear-memory',
+  settingsChangeHotkey: 'settings:change-hotkey',
+  settingsRestart: 'settings:restart',
+  settingsRunningApps: 'settings:running-apps'
 } as const;

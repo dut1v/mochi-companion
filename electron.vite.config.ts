@@ -6,7 +6,11 @@ export default defineConfig({
     build: { rollupOptions: { input: { index: resolve(__dirname, 'src/main/index.ts') } } }
   },
   preload: {
-    build: { rollupOptions: { input: { index: resolve(__dirname, 'src/preload/index.ts') } } }
+    build: {
+      rollupOptions: {
+        input: { index: resolve(__dirname, 'src/preload/index.ts'), settings: resolve(__dirname, 'src/preload/settings.ts') }
+      }
+    }
   },
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
