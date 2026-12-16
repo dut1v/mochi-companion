@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { ensureOllama, createOllamaChat, warmUpModel, isModelLoaded, unloadModel, ToolsUnsupportedError, ToolCallError } from './ollama';
+import { ensureOllama, createOllamaChat, warmUpModel, isModelLoaded, unloadModel, ToolsUnsupportedError, ToolCallError, OLLAMA_NUM_CTX } from './ollama';
 import { loadSettings } from '../../shared/settings';
 
 const collect = async <T>(it: AsyncIterable<T>) => {
@@ -20,7 +20,8 @@ describe('warmUpModel', () => {
   it('sends a load-only request with keep_alive', async () => {
     const generate = vi.fn().mockResolvedValue({});
     expect(await warmUpModel(cfg, { generate })).toEqual({ ok: true });
-    expect(generate).toHaveBeenCalledWith({ model: 'm', prompt: '', keep_alive: '30m' });
+    expect(generate).toHaveBeenCalledWith({ model: 'm', prompt: '', keep_alive: '30m', options: { num_ctx: OLLAMA_NUM_CTX } });
+    expect(OLLAMA_NUM_CTX).toBe(8192);
   });
   it('reports a failure instead of throwing', async () => {
     const generate = vi.fn().mockRejectedValue(new Error('boom'));
@@ -180,6 +181,18 @@ describe('createOllamaChat tools and images', () => {
       await expect(collect(chat([{ role: 'user', content: 'hi' }], new AbortController().signal, { tools: [] }))).rejects.toBeInstanceOf(
         ToolsUnsupportedError,
       );
+    });
+  });
+});
+
+describe('num_ctx on every chat request', () => {
+  it('is sent with and without tools', async () => {
+    await withFakeOllama({ parts: [part({ content: 'ok' })] }, async (host, bodies) => {
+      const chat = createOllamaChat(cfgFor(host));
+      await collect(chat([{ role: 'user', content: 'hi' }], new AbortController().signal, { tools: [] }));
+      await collect(chat([{ role: 'user', content: 'hi' }], new AbortController().signal));
+      expect(bodies).toHaveLength(2);
+      for (const b of bodies) expect((b.options as { num_ctx: number }).num_ctx).toBe(OLLAMA_NUM_CTX);
     });
   });
 });

@@ -2,6 +2,9 @@ import { Ollama } from 'ollama';
 import type { Message } from 'ollama';
 import type { ChatChunk, ChatFn, ChatMessage, OllamaSettings, ToolCall } from '../../shared/types';
 
+/** The same context size on every request that loads or uses the model: a different value makes Ollama reload it. */
+export const OLLAMA_NUM_CTX = 8192;
+
 export type BrainErrorCode = 'unreachable' | 'model-missing' | 'unknown';
 
 export class BrainError extends Error {
@@ -84,6 +87,7 @@ export function createOllamaChat(cfg: OllamaSettings): ChatFn {
         messages: messages.map(toOllamaMessage),
         stream: true,
         keep_alive: cfg.keepAlive,
+        options: { num_ctx: OLLAMA_NUM_CTX },
         ...(opts?.tools
           ? {
               tools: opts.tools.map((t) => ({
@@ -131,13 +135,15 @@ export type WarmUpResult = { ok: true } | { ok: false; skipped?: boolean; error?
 /** Load-only request (empty prompt): makes Ollama load the model and keep it resident. Never throws. */
 export async function warmUpModel(
   cfg: OllamaSettings,
-  client: { generate(req: { model: string; prompt: string; keep_alive?: string | number }): Promise<unknown> } = new Ollama({
+  client: {
+    generate(req: { model: string; prompt: string; keep_alive?: string | number; options?: { num_ctx: number } }): Promise<unknown>;
+  } = new Ollama({
     host: cfg.host,
   }),
 ): Promise<WarmUpResult> {
   if (!cfg.model) return { ok: false, skipped: true };
   try {
-    await client.generate({ model: cfg.model, prompt: '', keep_alive: cfg.keepAlive });
+    await client.generate({ model: cfg.model, prompt: '', keep_alive: cfg.keepAlive, options: { num_ctx: OLLAMA_NUM_CTX } });
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };

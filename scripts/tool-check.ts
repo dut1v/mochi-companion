@@ -8,7 +8,7 @@ import { DEFAULT_SETTINGS, loadSettings } from '../src/shared/settings';
 import { createAssistant } from '../src/main/assistant';
 import { buildSystemPrompt, parseCharacter } from '../src/main/brain/character';
 import { Conversation } from '../src/main/brain/conversation';
-import { createOllamaChat, pingOllama } from '../src/main/brain/ollama';
+import { createOllamaChat, OLLAMA_NUM_CTX, pingOllama } from '../src/main/brain/ollama';
 import type { ChatFn } from '../src/shared/types';
 import { openMemoryStore } from '../src/main/memory/memory-store';
 
@@ -45,7 +45,7 @@ async function measureContext(host: string, model: string, system: string, tools
     model,
     stream: false,
     think: false,
-    options: { num_predict: 1 },
+    options: { num_predict: 1, num_ctx: OLLAMA_NUM_CTX },
     messages: [
       { role: 'system', content: system },
       { role: 'user', content: 'hi' }
