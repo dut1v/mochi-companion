@@ -16,6 +16,12 @@ export interface ToolCall {
   name: string;
   args: Record<string, unknown>;
 }
+/** A tool call that ran in a turn, with the text it returned (never image data). */
+export interface ToolRecord {
+  name: string;
+  args: Record<string, unknown>;
+  result: string;
+}
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;

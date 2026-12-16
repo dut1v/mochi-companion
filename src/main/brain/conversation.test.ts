@@ -305,7 +305,11 @@ describe('Conversation tool rounds', () => {
       images: ['BASE64'],
     });
     expect(JSON.stringify(c.history)).not.toContain('BASE64');
-    expect(c.history.map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(c.history.map((m) => m.role)).toEqual(['user', 'assistant', 'tool', 'assistant']);
+    expect(onExchange).toHaveBeenCalledWith('look', '[happy] A cat!', [
+      { name: 'look_at_screen', args: { question: 'q' }, result: 'Screenshot taken.' },
+    ]);
+    expect(JSON.stringify(onExchange.mock.calls)).not.toContain('BASE64');
   });
 
   it('after MAX_TOOL_ROUNDS the model is called without tools', async () => {
@@ -324,7 +328,7 @@ describe('Conversation tool rounds', () => {
     expect(events.at(-1)?.type).toBe('done');
   });
 
-  it('history keeps only the user text and the visible reply', async () => {
+  it('history keeps the tool calls and results before the visible reply', async () => {
     const { chat } = scripted([[t('[annoyed] Fine.'), calls(open)], [t('[sad] No Foo.')]]);
     const onExchange = vi.fn();
     const c = new Conversation({
@@ -336,9 +340,62 @@ describe('Conversation tool rounds', () => {
     await collect(c.send('open foo'));
     expect(c.history).toEqual([
       { role: 'user', content: 'open foo' },
+      { role: 'assistant', content: '', toolCalls: [open] },
+      { role: 'tool', toolName: 'open_app', content: 'No.' },
       { role: 'assistant', content: '[sad] Fine. No Foo.' },
     ]);
-    expect(onExchange).toHaveBeenCalledWith('open foo', '[sad] Fine. No Foo.');
+    expect(onExchange).toHaveBeenCalledWith('open foo', '[sad] Fine. No Foo.', [{ name: 'open_app', args: { name: 'Foo' }, result: 'No.' }]);
+  });
+
+  it('records calls of several rounds in order, including repeats answered by the guard', async () => {
+    const bar: ToolCall = { name: 'open_app', args: { name: 'Bar' } };
+    const { chat } = scripted([[t('[neutral] Hm.'), calls(open)], [calls(bar, open)], [t('[sad] Nope.')]]);
+    const onExchange = vi.fn();
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools: registry({ ok: false, text: 'No.', followUp: true }), onExchange });
+    await collect(c.send('x'));
+    const recs = onExchange.mock.calls[0][2];
+    expect(recs.map((r: { name: string; args: unknown; result: string }) => [r.args, r.result])).toEqual([
+      [{ name: 'Foo' }, 'No.'],
+      [{ name: 'Bar' }, 'No.'],
+      [{ name: 'Foo' }, 'Already done: No.'],
+    ]);
+    expect(c.history.map((m) => m.role)).toEqual(['user', 'assistant', 'tool', 'tool', 'tool', 'assistant']);
+    expect(c.history[1].toolCalls).toHaveLength(3);
+  });
+
+  it('a turn without tools reports an empty tool list', async () => {
+    const { chat } = scripted([[t('[happy] Hi.')]]);
+    const onExchange = vi.fn();
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools: registry(ok), onExchange });
+    await collect(c.send('hi'));
+    expect(onExchange).toHaveBeenCalledWith('hi', '[happy] Hi.', []);
+    expect(c.history.map((m) => m.role)).toEqual(['user', 'assistant']);
+  });
+
+  describe('trim with tool blocks', () => {
+    const exchange = (i: number): ChatMessage[] => [
+      { role: 'user', content: `u${i}` },
+      { role: 'assistant', content: '', toolCalls: [open] },
+      { role: 'tool', toolName: 'open_app', content: 'Opened.' },
+      { role: 'assistant', content: `[happy] a${i}` },
+    ];
+    it('counts only visible messages and drops whole exchanges from the front', () => {
+      const initial = [0, 1, 2].flatMap(exchange);
+      const c = new Conversation({ chat: chatOf([]), systemPrompt: () => 'SYS', maxHistory: 5, initialHistory: initial });
+      expect(c.history).toEqual(exchange(1).concat(exchange(2)));
+    });
+    it('keeps everything that fits and never starts with a non-user message', () => {
+      const initial = [0, 1].flatMap(exchange);
+      const c = new Conversation({ chat: chatOf([]), systemPrompt: () => 'SYS', maxHistory: 4, initialHistory: [...initial.slice(3), ]});
+      expect(c.history[0].role).toBe('user');
+    });
+    it('a tool turn on a full history still never splits a block', async () => {
+      const { chat } = scripted([[t('[happy] ok'), calls(open)]]);
+      const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools: registry(ok), maxHistory: 4, initialHistory: [0, 1].flatMap(exchange) });
+      await collect(c.send('new'));
+      expect(c.history[0]).toEqual({ role: 'user', content: 'u1' });
+      expect(c.history.map((m) => m.role)).toEqual(['user', 'assistant', 'tool', 'assistant', 'user', 'assistant', 'tool', 'assistant']);
+    });
   });
 
   it('react() never offers tools and does not call onExchange', async () => {
@@ -458,7 +515,7 @@ describe('Conversation tool rounds', () => {
         { type: 'text', delta: CANNED },
         { type: 'done', text: CANNED },
       ]);
-      expect(onExchange).toHaveBeenCalledWith('timer', `[embarrassed] ${CANNED}`);
+      expect(onExchange).toHaveBeenCalledWith('timer', `[embarrassed] ${CANNED}`, expect.any(Array));
       expect(c.history.at(-1)).toEqual({ role: 'assistant', content: `[embarrassed] ${CANNED}` });
     });
 
@@ -468,7 +525,7 @@ describe('Conversation tool rounds', () => {
       const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools: registry(follow), onExchange });
       const events = await collect(c.send('timer'));
       expect(events.at(-1)).toEqual({ type: 'done', text: 'On it.' });
-      expect(onExchange).toHaveBeenCalledWith('timer', '[happy] On it.');
+      expect(onExchange).toHaveBeenCalledWith('timer', '[happy] On it.', expect.any(Array));
     });
 
     it('a plain error with nothing done stays an error: no exchange, user message removed', async () => {

@@ -124,6 +124,68 @@ describe('memory store', () => {
     expect(existsSync(file)).toBe(true);
   });
 
+  it('a newer version means anything above 2', () => {
+    const db = new DatabaseSync(file);
+    db.exec('CREATE TABLE future (x); PRAGMA user_version = 3;');
+    db.close();
+    const before = readFileSync(file);
+    const s = openMemoryStore(file, log);
+    expect(s.persistent).toBe(false);
+    s.close();
+    expect(readFileSync(file).equals(before)).toBe(true);
+  });
+
+  it('a version 1 file is migrated in place and old rows have no tools', () => {
+    const db = new DatabaseSync(file);
+    db.exec(
+      'CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, content TEXT NOT NULL, at INTEGER NOT NULL);' +
+        'CREATE TABLE summaries (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, upto_id INTEGER NOT NULL, at INTEGER NOT NULL);' +
+        'CREATE TABLE facts (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, at INTEGER NOT NULL);' +
+        'CREATE TABLE reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, text TEXT NOT NULL, due_at INTEGER NOT NULL, created_at INTEGER NOT NULL, done_at INTEGER);' +
+        "INSERT INTO messages (role, content, at) VALUES ('user', 'old', 1), ('assistant', '[happy] old reply', 1); PRAGMA user_version = 1;",
+    );
+    db.close();
+    const s = openMemoryStore(file, log);
+    expect(s.persistent).toBe(true);
+    expect(s.recentMessages(10).map((m) => [m.content, m.tools])).toEqual([['old', undefined], ['[happy] old reply', undefined]]);
+    s.addExchange('new', '[happy] r', 2, [{ name: 'open_app', args: { name: 'X' }, result: 'Opened.' }]);
+    s.close();
+    const check = new DatabaseSync(file);
+    expect(Object.values(check.prepare('PRAGMA user_version').get() as object)[0]).toBe(2);
+    check.close();
+  });
+
+  it('tools round-trip on the assistant row, results cut to 300 chars', () => {
+    const s = openMemoryStore(':memory:', log);
+    s.addExchange('u', '[happy] a', 1, [
+      { name: 'open_url', args: { url: 'https://youtube.com' }, result: 'x'.repeat(500) },
+      { name: 'media_control', args: { action: 'next' }, result: 'Done.' },
+    ]);
+    s.addExchange('plain', '[neutral] b', 2, []);
+    const m = s.recentMessages(10);
+    expect(m[0].tools).toBeUndefined();
+    expect(m[1].tools).toEqual([
+      { name: 'open_url', args: { url: 'https://youtube.com' }, result: 'x'.repeat(300) },
+      { name: 'media_control', args: { action: 'next' }, result: 'Done.' },
+    ]);
+    expect(m[3].tools).toBeUndefined();
+    expect(s.unsummarized()[1].tools).toHaveLength(2);
+    s.close();
+  });
+
+  it('malformed tools JSON means no tools and never throws', () => {
+    const s = openMemoryStore(file, log);
+    s.addExchange('u', 'a', 1);
+    s.close();
+    const db = new DatabaseSync(file);
+    db.exec("UPDATE messages SET tools = '{not json' WHERE role = 'assistant'");
+    db.exec("INSERT INTO messages (role, content, at, tools) VALUES ('assistant', 'b', 2, '{\"a\":1}')");
+    db.close();
+    const s2 = openMemoryStore(file, log);
+    expect(s2.recentMessages(10).map((m) => m.tools)).toEqual([undefined, undefined, undefined]);
+    s2.close();
+  });
+
   it('a read-only or otherwise unusable path stays memory-only without moving anything', () => {
     const s = openMemoryStore(join(tmp, 'no-such-dir', 'memory.sqlite'), log);
     expect(s.persistent).toBe(false);

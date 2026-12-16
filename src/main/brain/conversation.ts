@@ -1,4 +1,4 @@
-import type { CannedLine, ChatFn, ChatMessage, ConversationEvent, ToolCall, ToolSchema } from '../../shared/types';
+import type { CannedLine, ChatFn, ChatMessage, ConversationEvent, ToolCall, ToolRecord, ToolSchema } from '../../shared/types';
 import { EmotionStreamParser } from './emotion';
 import { ToolCallError, ToolsUnsupportedError, errorMessage } from './ollama';
 import type { ToolContext, ToolResult } from '../tools/registry';
@@ -97,7 +97,7 @@ export class Conversation {
   private controller: AbortController | null = null;
 
   private readonly tools?: ConversationTools;
-  private readonly onExchange?: (user: string, assistant: string) => void;
+  private readonly onExchange?: (user: string, assistant: string, tools: ToolRecord[]) => void;
   private readonly now: () => number;
   private readonly log: (line: string) => void;
 
@@ -106,7 +106,7 @@ export class Conversation {
     systemPrompt: () => string;
     maxHistory?: number;
     tools?: ConversationTools;
-    onExchange?: (user: string, assistant: string) => void;
+    onExchange?: (user: string, assistant: string, tools: ToolRecord[]) => void;
     initialHistory?: ChatMessage[];
     now?: () => number;
     log?: (line: string) => void;
@@ -134,10 +134,22 @@ export class Conversation {
   }
 
   private trim(): void {
-    if (this.messages.length > this.maxHistory) this.messages = this.messages.slice(-this.maxHistory);
-    let i = 0;
-    while (i < this.messages.length && this.messages[i].role !== 'user') i++;
-    if (i > 0) this.messages = this.messages.slice(i);
+    const firstUser = (from: number): number => {
+      let i = from;
+      while (i < this.messages.length && this.messages[i].role !== 'user') i++;
+      return i;
+    };
+    // History starts at a user message; whole exchanges (a user message and all up to the next one) are dropped from the front.
+    let start = firstUser(0);
+    // Only what is said counts: tool calls and results ride along with their exchange.
+    const visible = (from: number): number =>
+      this.messages.slice(from).filter((m) => m.role === 'user' || (m.role === 'assistant' && m.content !== '')).length;
+    for (;;) {
+      const next = firstUser(start + 1);
+      if (visible(start) <= this.maxHistory || next >= this.messages.length) break;
+      start = next;
+    }
+    if (start > 0) this.messages = this.messages.slice(start);
   }
 
   /** The user speaks. */
@@ -175,6 +187,7 @@ export class Conversation {
     let reply = '';
     let completed = false;
     let answered = false;
+    const records: ToolRecord[] = [];
     const isSend = !dropIfUnanswered;
 
     // One model round: a fresh parser, events streamed out, tool calls collected.
@@ -283,6 +296,7 @@ export class Conversation {
             if (r.image) sawImage = true;
           }
           results.push(r);
+          records.push({ name: call.name, args: call.args ?? {}, result: r.text });
           if (signal.aborted) return;
         }
         if (!results.some((r) => r.followUp) && result.text.trim() !== '') break;
@@ -315,13 +329,17 @@ export class Conversation {
         }
       }
       const assistantContent = `[${emotion}] ${reply}`;
+      if (records.length > 0) {
+        this.messages.push({ role: 'assistant', content: '', toolCalls: records.map((r) => ({ name: r.name, args: r.args })) });
+        for (const r of records) this.messages.push({ role: 'tool', toolName: r.name, content: r.result });
+      }
       this.messages.push({ role: 'assistant', content: assistantContent });
       this.trim();
       completed = true;
       answered = true;
       if (isSend) {
         try {
-          this.onExchange?.(text, assistantContent);
+          this.onExchange?.(text, assistantContent, records);
         } catch (e) {
           // memory keeping must never break a turn; log the message only, never the exchange
           this.log(`[memory] saving the exchange failed: ${errorMessage(e)}`);

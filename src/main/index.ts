@@ -236,7 +236,7 @@ app.whenReady().then(() => {
         tools: settings.tools.enabled
       }),
     tools: assistant.registry ?? undefined,
-    onExchange: (u, a) => assistant.keeper.record(u, a),
+    onExchange: (u, a, t) => assistant.keeper.record(u, a, t),
     initialHistory: assistant.keeper.initialHistory(),
     log
   });

@@ -34,6 +34,29 @@ describe('MemoryKeeper', () => {
     expect(h[1]).toEqual({ role: 'assistant', content: '[happy] Hey!' });
   });
 
+  it('initialHistory expands tool rows into the conversation shape', () => {
+    const store = openMemoryStore(':memory:', () => {});
+    const k = make(store, chatReturning('x'));
+    k.record('Открой Spotify', '[happy] Ok.', [{ name: 'open_app', args: { name: 'Spotify' }, result: 'Opened Spotify.' }]);
+    k.record('hi', '[happy] Hey!');
+    expect(k.initialHistory()).toEqual([
+      { role: 'user', content: 'Открой Spotify' },
+      { role: 'assistant', content: '', toolCalls: [{ name: 'open_app', args: { name: 'Spotify' } }] },
+      { role: 'tool', toolName: 'open_app', content: 'Opened Spotify.' },
+      { role: 'assistant', content: '[happy] Ok.' },
+      { role: 'user', content: 'hi' },
+      { role: 'assistant', content: '[happy] Hey!' },
+    ]);
+  });
+
+  it('initialHistory starts at a user message when the LIMIT cut lands on an assistant row', () => {
+    const store = openMemoryStore(':memory:', () => {});
+    fill(store, 21); // u0 a1 ... u20: the last 20 rows start with an assistant row
+    const h = make(store, chatReturning('x')).initialHistory();
+    expect(h[0]).toEqual({ role: 'user', content: 'u2' });
+    expect(h).toHaveLength(19);
+  });
+
   it('summarizes when the history grows past 40', async () => {
     const store = openMemoryStore(':memory:', () => {});
     fill(store, 42);

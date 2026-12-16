@@ -1,7 +1,8 @@
 import { existsSync, renameSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import type { ToolRecord } from '../../shared/types';
 
-export interface StoredMessage { id: number; role: 'user' | 'assistant'; content: string; at: number }
+export interface StoredMessage { id: number; role: 'user' | 'assistant'; content: string; at: number; tools?: ToolRecord[] }
 export interface Summary { id: number; text: string; uptoId: number; at: number }
 export interface Fact { id: number; text: string; at: number }
 export type ReminderKind = 'timer' | 'reminder';
@@ -11,7 +12,7 @@ export interface MemoryStore {
   readonly persistent: boolean; // false: working in memory only
   addMessage(role: 'user' | 'assistant', content: string, at: number): number;
   /** The user line and the assistant line in one transaction: both or neither. */
-  addExchange(user: string, assistant: string, at: number): void;
+  addExchange(user: string, assistant: string, at: number, tools?: ToolRecord[]): void;
   recentMessages(limit: number): StoredMessage[]; // ascending id
   unsummarized(): StoredMessage[]; // id > uptoId of the last summary
   addSummary(text: string, uptoId: number, at: number): void;
@@ -26,7 +27,8 @@ export interface MemoryStore {
 }
 
 export const MAX_FACTS = 30;
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
+const TOOL_RESULT_MAX = 300;
 
 class NewerVersionError extends Error {}
 
@@ -35,7 +37,8 @@ CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   role TEXT NOT NULL,
   content TEXT NOT NULL,
-  at INTEGER NOT NULL
+  at INTEGER NOT NULL,
+  tools TEXT
 );
 CREATE TABLE IF NOT EXISTS summaries (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -56,13 +59,32 @@ CREATE TABLE IF NOT EXISTS reminders (
   created_at INTEGER NOT NULL,
   done_at INTEGER
 );
-PRAGMA user_version = 1;
 `;
 
 type Row = Record<string, unknown>;
 
+function parseTools(raw: unknown): ToolRecord[] | undefined {
+  if (typeof raw !== 'string') return undefined;
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (!Array.isArray(v) || v.length === 0) return undefined;
+    const out: ToolRecord[] = [];
+    for (const t of v) {
+      if (typeof t !== 'object' || t === null) return undefined;
+      const { name, args, result } = t as Record<string, unknown>;
+      if (typeof name !== 'string' || typeof result !== 'string') return undefined;
+      out.push({ name, args: typeof args === 'object' && args !== null && !Array.isArray(args) ? (args as Record<string, unknown>) : {}, result });
+    }
+    return out;
+  } catch {
+    return undefined;
+  }
+}
 function msg(r: Row): StoredMessage {
-  return { id: Number(r.id), role: r.role as 'user' | 'assistant', content: String(r.content), at: Number(r.at) };
+  const m: StoredMessage = { id: Number(r.id), role: r.role as 'user' | 'assistant', content: String(r.content), at: Number(r.at) };
+  const tools = parseTools(r.tools);
+  if (tools) m.tools = tools;
+  return m;
 }
 function reminder(r: Row): Reminder {
   return {
@@ -85,6 +107,10 @@ function openDb(path: string): DatabaseSync {
     if (!check || Object.values(check)[0] !== 'ok') throw new Error('database is corrupt (integrity check failed)');
     if (path !== ':memory:') db.exec('PRAGMA journal_mode = WAL');
     db.exec(SCHEMA);
+    // Version 1 -> 2: messages.tools (old rows keep NULL).
+    const cols = db.prepare('PRAGMA table_info(messages)').all() as Row[];
+    if (!cols.some((c) => c.name === 'tools')) db.exec('ALTER TABLE messages ADD COLUMN tools TEXT');
+    db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     return db;
   } catch (err) {
     try { db.close(); } catch { /* already unusable */ }
@@ -94,6 +120,7 @@ function openDb(path: string): DatabaseSync {
 
 function build(db: DatabaseSync, persistent: boolean): MemoryStore {
   const insMsg = db.prepare('INSERT INTO messages (role, content, at) VALUES (?, ?, ?)');
+  const insMsgTools = db.prepare('INSERT INTO messages (role, content, at, tools) VALUES (?, ?, ?, ?)');
   const recent = db.prepare('SELECT * FROM (SELECT * FROM messages ORDER BY id DESC LIMIT ?) ORDER BY id ASC');
   const lastUpto = db.prepare('SELECT upto_id FROM summaries ORDER BY id DESC LIMIT 1');
   const afterId = db.prepare('SELECT * FROM messages WHERE id > ? ORDER BY id ASC');
@@ -114,11 +141,16 @@ function build(db: DatabaseSync, persistent: boolean): MemoryStore {
     addMessage(role, content, at) {
       return Number(insMsg.run(role, content, at).lastInsertRowid);
     },
-    addExchange(user, assistant, at) {
+    addExchange(user, assistant, at, tools) {
       db.exec('BEGIN');
       try {
         insMsg.run('user', user, at);
-        insMsg.run('assistant', assistant, at);
+        if (tools && tools.length > 0) {
+          const cut = tools.map((t) => ({ name: t.name, args: t.args, result: t.result.slice(0, TOOL_RESULT_MAX) }));
+          insMsgTools.run('assistant', assistant, at, JSON.stringify(cut));
+        } else {
+          insMsg.run('assistant', assistant, at);
+        }
         db.exec('COMMIT');
       } catch (e) {
         try { db.exec('ROLLBACK'); } catch { /* nothing to roll back */ }

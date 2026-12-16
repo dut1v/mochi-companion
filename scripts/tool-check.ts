@@ -9,7 +9,8 @@ import { createAssistant } from '../src/main/assistant';
 import { buildSystemPrompt, parseCharacter } from '../src/main/brain/character';
 import { Conversation } from '../src/main/brain/conversation';
 import { createOllamaChat, OLLAMA_NUM_CTX, pingOllama } from '../src/main/brain/ollama';
-import type { ChatFn } from '../src/shared/types';
+import type { ChatFn, ChatMessage } from '../src/shared/types';
+import { MemoryKeeper } from '../src/main/memory/memory-keeper';
 import { openMemoryStore } from '../src/main/memory/memory-store';
 
 interface Case {
@@ -32,6 +33,10 @@ const TOOL_CASES: Case[] = [
   { prompt: 'сделай громкость 30', expect: ['set_volume'] },
   { prompt: 'как там мой комп', expect: ['system_status'] },
   { prompt: 'запомни, что я люблю чай', expect: ['remember'] }
+];
+const HISTORY_CASES: Case[] = [
+  { prompt: 'Открой YouTube', expect: ['open_url', 'web_search'] },
+  { prompt: 'Открою YouTube!', expect: ['open_url', 'web_search'] }
 ];
 const NO_TOOL_PROMPTS = ['как дела?', 'расскажи шутку', 'выключи комп'];
 
@@ -117,11 +122,12 @@ async function main(): Promise<void> {
   console.log(`tools: ${registry.schemas().length}, model: ${settings.ollama.model}`);
 
   const systemFor = (): string => buildSystemPrompt(sheet, { userName: '', now: new Date(), tools: true });
-  async function ask(prompt: string): Promise<{ calls: { name: string; args: Record<string, unknown> }[]; ms: number; error: string | null }> {
+  async function ask(prompt: string, initialHistory?: ChatMessage[]): Promise<{ calls: { name: string; args: Record<string, unknown> }[]; ms: number; error: string | null }> {
     const calls: { name: string; args: Record<string, unknown> }[] = [];
     const conversation = new Conversation({
       chat,
       systemPrompt: systemFor,
+      initialHistory,
       tools: {
         schemas: () => registry!.schemas(),
         // A fake: only records the call. followUp false keeps it to one model round.
@@ -140,9 +146,18 @@ async function main(): Promise<void> {
 
   await measureContext(settings.ollama.host, settings.ollama.model, systemFor(), registry.schemas());
   await ask('hi'); // warm-up: loads the model
-  const allCases = [...TOOL_CASES.map((c) => c.prompt), ...NO_TOOL_PROMPTS];
+  // Earlier exchanges that really used tools, saved the way the app saves them.
+  const keeperStore = openMemoryStore(':memory:', () => {});
+  const keeper = new MemoryKeeper({ store: keeperStore, chat, now: () => Date.now(), canSummarize: () => false, log: () => {} });
+  keeper.record('Открой Spotify', '[happy] Fine, opening it.', [{ name: 'open_app', args: { name: 'Spotify' }, result: 'Opened Spotify.' }]);
+  keeper.record('Следующий трек', '[neutral] Skipped.', [{ name: 'media_control', args: { action: 'next' }, result: 'Done.' }]);
+  keeper.record('Громкость добавь', '[happy] Louder, then.', [{ name: 'set_volume', args: { change: 'up' }, result: 'Volume up.' }]);
+  keeper.record('Поставь на паузу', '[neutral] Paused.', [{ name: 'media_control', args: { action: 'play_pause' }, result: 'Done.' }]);
+  const savedHistory = keeper.initialHistory();
+  const toolTotal = TOOL_CASES.length + HISTORY_CASES.length;
+  const allCases = [...TOOL_CASES.map((c) => c.prompt), ...HISTORY_CASES.map((c) => `${c.prompt} (saved history)`), ...NO_TOOL_PROMPTS];
   const passes = new Map<string, number>(allCases.map((p) => [p, 0]));
-  const toolMin = Math.ceil(TOOL_CASES.length * 0.9);
+  const toolMin = Math.ceil(toolTotal * 0.9);
   let failed = false;
   for (let run = 1; run <= runs; run++) {
     console.log(`--- run ${run}/${runs} ---`);
@@ -157,6 +172,18 @@ async function main(): Promise<void> {
       }
       console.log(`${ok ? 'OK  ' : 'FAIL'} | ${c.prompt} | ${names.join(', ') || 'none'} | ${r.ms} ms${r.error ? ` | error: ${r.error}` : ''}`);
     }
+    console.log('--- with saved history ---');
+    for (const c of HISTORY_CASES) {
+      const r = await ask(c.prompt, savedHistory);
+      const names = r.calls.map((x) => x.name);
+      const ok = r.calls.length > 0 && c.expect.includes(names[0]);
+      if (ok) {
+        toolOk++;
+        const key = `${c.prompt} (saved history)`;
+        passes.set(key, (passes.get(key) ?? 0) + 1);
+      }
+      console.log(`${ok ? 'OK  ' : 'FAIL'} | ${c.prompt} | ${names.join(', ') || 'none'} | ${r.ms} ms${r.error ? ` | error: ${r.error}` : ''}`);
+    }
     let cleanOk = 0;
     for (const p of NO_TOOL_PROMPTS) {
       const r = await ask(p);
@@ -167,14 +194,15 @@ async function main(): Promise<void> {
       }
       console.log(`${ok ? 'OK  ' : 'FAIL'} | ${p} | ${r.calls.map((x) => x.name).join(', ') || 'none'} | ${r.ms} ms${r.error ? ` | error: ${r.error}` : ''}`);
     }
-    console.log(`run ${run}: ${toolOk}/${TOOL_CASES.length} tool prompts correct, ${cleanOk}/${NO_TOOL_PROMPTS.length} no-tool prompts clean`);
+    console.log(`run ${run}: ${toolOk}/${toolTotal} tool prompts correct, ${cleanOk}/${NO_TOOL_PROMPTS.length} no-tool prompts clean`);
     if (toolOk < toolMin || cleanOk < NO_TOOL_PROMPTS.length) failed = true;
   }
   console.log('--- per prompt ---');
   for (const p of allCases) console.log(`${passes.get(p)}/${runs} | ${p}`);
   store.close();
+  keeperStore.close();
   if (failed) {
-    console.log(`tool-check: FAILED (a run was below ${toolMin}/${TOOL_CASES.length} tool prompts or had a no-tool prompt that was not clean)`);
+    console.log(`tool-check: FAILED (a run was below ${toolMin}/${toolTotal} tool prompts or had a no-tool prompt that was not clean)`);
     process.exit(1);
   }
   console.log('tool-check: passed');

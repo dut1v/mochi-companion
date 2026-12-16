@@ -1,4 +1,4 @@
-import type { ChatFn, ChatMessage } from '../../shared/types';
+import type { ChatFn, ChatMessage, ToolRecord } from '../../shared/types';
 import type { MemoryStore } from './memory-store';
 
 export const HISTORY_LOAD = 20;
@@ -36,12 +36,22 @@ export class MemoryKeeper {
   constructor(private readonly deps: MemoryKeeperDeps) {}
 
   initialHistory(): ChatMessage[] {
-    return this.deps.store.recentMessages(HISTORY_LOAD).map((m) => ({ role: m.role, content: m.content }));
+    const out: ChatMessage[] = [];
+    for (const m of this.deps.store.recentMessages(HISTORY_LOAD)) {
+      // The LIMIT may cut in the middle of an exchange: history starts at a user message.
+      if (out.length === 0 && m.role !== 'user') continue;
+      if (m.role === 'assistant' && m.tools && m.tools.length > 0) {
+        out.push({ role: 'assistant', content: '', toolCalls: m.tools.map((t) => ({ name: t.name, args: t.args })) });
+        for (const t of m.tools) out.push({ role: 'tool', toolName: t.name, content: t.result });
+      }
+      out.push({ role: m.role, content: m.content });
+    }
+    return out;
   }
 
-  record(user: string, assistant: string): void {
+  record(user: string, assistant: string, tools: ToolRecord[] = []): void {
     const { store, now } = this.deps;
-    store.addExchange(user, assistant, now());
+    store.addExchange(user, assistant, now(), tools);
     void this.maybeSummarize().catch((e) => this.fail(e));
   }
 
