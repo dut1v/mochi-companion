@@ -183,6 +183,7 @@ app.whenReady().then(() => {
     store,
     chat: createOllamaChat(settings.ollama),
     probe,
+    lastOtherForeground: () => loop?.lastOtherForeground() ?? null,
     launcher,
     keys: createKeyPresser(log),
     open: (url) => shell.openExternal(url),

@@ -142,6 +142,25 @@ describe('EventLoop', () => {
     expect(h.loop.activity()).toBeNull();
   });
 
+  it('remembers the last foreground that is not her own window, even an ignored one', () => {
+    const h = make({ todaySeen: true });
+    expect(h.loop.lastOtherForeground()).toBeNull();
+    h.state.fg = fg('chrome.exe', 'start');
+    h.loop.pollFast();
+    expect(h.loop.lastOtherForeground()?.app).toBe('chrome.exe');
+    h.state.fg = fg('Mochi.exe', 'Mochi', WINDOWED, 1); // she is in front (typing to her)
+    h.advance(FAST_POLL_MS);
+    h.loop.pollFast();
+    expect(h.loop.lastOtherForeground()?.app).toBe('chrome.exe');
+    h.state.fg = fg('KeePassXC.exe', 'Vault'); // ignored: still remembered, so the privacy guard can see it
+    h.advance(FAST_POLL_MS);
+    h.loop.pollFast();
+    h.state.fg = fg('Mochi.exe', 'Mochi', WINDOWED, 1);
+    h.advance(FAST_POLL_MS);
+    h.loop.pollFast();
+    expect(h.loop.lastOtherForeground()?.app).toBe('KeePassXC.exe');
+  });
+
   it('ignored windows never reach the director or the prompt', () => {
     const h = make({ todaySeen: true });
     h.state.fg = fg('chrome.exe', 'start');

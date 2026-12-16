@@ -4,7 +4,7 @@ import { Director, SNOOZE_MS, type DirectorState } from '../director/director';
 import type { QuietMode } from '../quiet/quiet-mode';
 import { AppTracker } from './app-tracker';
 import { FocusTracker, type Activity } from './focus-tracker';
-import { isDoNotDisturb, isFullscreenState, isFullscreenWindow } from './fullscreen';
+import { isDoNotDisturb, isFullscreenState, isFullscreenWindow, type ForegroundInfo } from './fullscreen';
 import { isIgnored } from './ignore';
 import { cpuBusy, LoadTracker, type CpuTimes } from './load-tracker';
 import type { PresenceTracker } from './presence-tracker';
@@ -63,6 +63,7 @@ export class EventLoop {
   private gameRunning = false;
   private fullscreenSeen = false;
   private failed = new Set<string>();
+  private lastOther: ForegroundInfo | null = null;
   private _chattiness: Chattiness;
   private fastTimer: ReturnType<typeof setInterval> | null = null;
   private slowTimer: ReturnType<typeof setInterval> | null = null;
@@ -95,6 +96,11 @@ export class EventLoop {
     return this.focus.activity(this.deps.now());
   }
 
+  /** The last foreground window that was not her own, ignored or not: what is behind her while the user types to her. */
+  lastOtherForeground(): ForegroundInfo | null {
+    return this.lastOther;
+  }
+
   private rules() {
     return { apps: this.deps.events.ignoreApps, titleWords: this.deps.events.ignoreTitleWords };
   }
@@ -115,6 +121,7 @@ export class EventLoop {
     this.fullscreenSeen = fullscreen;
     this.deps.quiet.sample({ fullscreen, gameRunning: this.gameRunning }, now);
     this.deps.quiet.tick(now);
+    if (fg !== null && fg.pid !== this.deps.selfPid) this.lastOther = fg;
     // Mochi's own window (typing to her) must not touch the focus state at all.
     if (fg !== null && fg.pid === this.deps.selfPid) return;
     const events = this.focus.update(trackable && fg ? { app: fg.app, title: fg.title } : null, now);

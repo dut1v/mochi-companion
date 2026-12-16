@@ -1,16 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../shared/settings';
 import type { ChatFn, Notice, Settings } from '../shared/types';
 import { QUNS } from './events/fullscreen';
 import { canDeliverReminder, createAssistant } from './assistant';
 import { openMemoryStore, type Reminder } from './memory/memory-store';
+import type { ForegroundInfo } from './events/fullscreen';
+import type { Win32Probe } from './events/win32';
 
 const NAMES = [
   'open_app', 'open_url', 'web_search', 'set_timer', 'set_reminder', 'list_reminders', 'cancel_reminder',
   'media_control', 'set_volume', 'system_status', 'look_at_screen', 'remember', 'forget'
 ];
 
-function setup(opts: { tools?: boolean; can?: () => boolean } = {}) {
+function setup(opts: { tools?: boolean; can?: () => boolean; probe?: Win32Probe | null; other?: () => ForegroundInfo | null; capture?: () => Promise<string | null> } = {}) {
   const settings: Settings = { ...DEFAULT_SETTINGS, tools: { ...DEFAULT_SETTINGS.tools, enabled: opts.tools ?? true } };
   const store = openMemoryStore(':memory:', () => {});
   const delivered: Array<{ n: Notice; r: Reminder }> = [];
@@ -21,11 +23,12 @@ function setup(opts: { tools?: boolean; can?: () => boolean } = {}) {
     settings,
     store,
     chat,
-    probe: null,
+    probe: opts.probe ?? null,
+    lastOtherForeground: opts.other,
     launcher: { list: async () => [], launch: async () => {} },
     keys: null,
     open: async () => {},
-    capture: async () => null,
+    capture: opts.capture ?? (async () => null),
     load: { sample: () => ({ cpu: 0, freeRam: 1 }) },
     nvidiaSmi: async () => null,
     canSummarize: () => false,
@@ -89,6 +92,32 @@ describe('createAssistant', () => {
     can = true;
     retry[0].cb();
     expect(delivered).toHaveLength(1);
+  });
+
+  describe('look_at_screen privacy guard', () => {
+    const R = { bounds: { x: 0, y: 0, width: 10, height: 10 }, monitor: { x: 0, y: 0, width: 10, height: 10 }, className: 'X' };
+    const own: ForegroundInfo = { app: 'electron.exe', title: 'Mochi', pid: process.pid, ...R };
+    const keepass: ForegroundInfo = { app: 'KeePassXC.exe', title: 'Vault', pid: 4242, ...R };
+    const probeOf = (f: ForegroundInfo): Win32Probe => ({
+      foreground: () => f, windowApps: () => [], notificationState: () => 0, isBuried: () => false, raiseTopmost: () => {}
+    });
+    const call = (a: ReturnType<typeof setup>) =>
+      a.assistant.registry!.call({ name: 'look_at_screen', args: { question: 'q' } }, { signal: new AbortController().signal, now: () => 0 });
+
+    it('her own window in front: the private window behind her still blocks the shot', async () => {
+      const capture = vi.fn(async () => 'AAAA');
+      const s = setup({ probe: probeOf(own), other: () => keepass, capture });
+      const r = await call(s);
+      expect(r.ok).toBe(false);
+      expect(capture).not.toHaveBeenCalled();
+    });
+
+    it('her own window in front and nothing known behind: the shot is allowed', async () => {
+      const capture = vi.fn(async () => 'AAAA');
+      const r = await call(setup({ probe: probeOf(own), other: () => null, capture }));
+      expect(r.ok).toBe(true);
+      expect(capture).toHaveBeenCalledOnce();
+    });
   });
 
   it('close stops the scheduler', () => {

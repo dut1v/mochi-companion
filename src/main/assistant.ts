@@ -1,7 +1,7 @@
 import { totalmem, uptime } from 'node:os';
 import type { ChatFn, Notice, Settings } from '../shared/types';
 import type { LoadSampler } from './events/event-loop';
-import { QUNS } from './events/fullscreen';
+import { QUNS, type ForegroundInfo } from './events/fullscreen';
 import type { Win32Probe } from './events/win32';
 import { MemoryKeeper } from './memory/memory-keeper';
 import type { MemoryStore, Reminder } from './memory/memory-store';
@@ -32,6 +32,8 @@ export interface AssistantDeps {
   store: MemoryStore;
   chat: ChatFn;
   probe: Win32Probe | null;
+  /** The last foreground window that was not hers; used when she herself is in front (the user is typing to her). */
+  lastOtherForeground?(): ForegroundInfo | null;
   launcher: AppLauncher;
   keys: KeyPresser | null;
   open(url: string): Promise<void>;
@@ -77,7 +79,10 @@ export function createAssistant(deps: AssistantDeps): Assistant {
           wait: (ms) => new Promise<void>((r) => setTimeout(r, ms))
         }),
         lookAtScreenTool({
-          foreground: () => deps.probe?.foreground() ?? null,
+          foreground: () => {
+            const fg = deps.probe?.foreground() ?? null;
+            return fg && fg.pid === process.pid ? (deps.lastOtherForeground?.() ?? null) : fg;
+          },
           rules: () => ({ apps: settings.events.ignoreApps, titleWords: settings.events.ignoreTitleWords }),
           capture: deps.capture
         }),
