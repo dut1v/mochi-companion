@@ -92,6 +92,24 @@ describe('memory store', () => {
     again.close();
   });
 
+  it('damaged pages with an intact header: moved aside, fresh persistent store', () => {
+    const db = new DatabaseSync(file);
+    db.exec('CREATE TABLE messages (id INTEGER PRIMARY KEY, content TEXT NOT NULL); CREATE INDEX ix ON messages(content);');
+    const ins = db.prepare('INSERT INTO messages (content) VALUES (?)');
+    db.exec('BEGIN');
+    for (let i = 0; i < 2000; i++) ins.run('message number ' + i + ' ' + 'x'.repeat(100));
+    db.exec('COMMIT');
+    db.close();
+    const buf = readFileSync(file);
+    buf.fill(0x41, Math.floor(buf.length / 2), Math.floor(buf.length / 2) + 4096);
+    writeFileSync(file, buf);
+    const s = openMemoryStore(file, log);
+    expect(s.persistent).toBe(true);
+    expect(readdirSync(tmp).filter((f) => f.startsWith('memory.sqlite.broken-'))).toHaveLength(1);
+    expect(log).toHaveBeenCalledWith('[memory] database was broken, moved aside and started fresh');
+    s.close();
+  });
+
   it('a database from a newer version is left untouched and memory-only is used', () => {
     const db = new DatabaseSync(file);
     db.exec('CREATE TABLE future (x); INSERT INTO future VALUES (1); PRAGMA user_version = 5;');

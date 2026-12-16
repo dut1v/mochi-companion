@@ -82,7 +82,7 @@ function openDb(path: string): DatabaseSync {
     const version = Number(Object.values((db.prepare('PRAGMA user_version').get() as Row | undefined) ?? { v: 0 })[0]);
     if (version > SCHEMA_VERSION) throw new NewerVersionError('database is from a newer version');
     const check = db.prepare('PRAGMA integrity_check').get() as Row | undefined;
-    if (!check || Object.values(check)[0] !== 'ok') throw new Error('integrity check failed');
+    if (!check || Object.values(check)[0] !== 'ok') throw new Error('database is corrupt (integrity check failed)');
     if (path !== ':memory:') db.exec('PRAGMA journal_mode = WAL');
     db.exec(SCHEMA);
     return db;
@@ -173,8 +173,9 @@ const CORRUPT = /not a database|malformed|corrupt/i;
 /** A corrupt file is kept (never deleted) under a new name, with its WAL/SHM leftovers. */
 function moveAside(path: string): void {
   const stamp = `.broken-${Date.now()}`;
-  renameSync(path, path + stamp);
+  // Sidecars first: if one rename fails, the main file is still in place and no stale WAL sits next to a fresh DB.
   for (const ext of ['-wal', '-shm']) if (existsSync(path + ext)) renameSync(path + ext, path + stamp + ext);
+  renameSync(path, path + stamp);
 }
 
 export function openMemoryStore(path: string, log: (line: string) => void): MemoryStore {
