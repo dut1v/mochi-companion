@@ -99,7 +99,16 @@ function startOllamaInBackground(cfg: OllamaSettings, mayWarm: () => boolean, on
     .catch((err) => console.error('[ollama] ensureOllama failed:', err));
 }
 
+// Two Mochis would share one memory database, one hotkey and one overlay position: the second one quits at once.
+// The first one ignores the second-instance event (no handler = nothing happens).
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  console.log('[app] another Mochi is already running, quitting');
+  app.quit();
+}
+
 app.whenReady().then(() => {
+  if (!gotLock) return;
   const appStartedAt = Date.now(); // reminders due before this came due while the app was off
   const root = app.getAppPath();
   const settings = loadSettings(join(root, 'config', 'settings.json'));
