@@ -22,6 +22,7 @@ export class QuietMode {
   private _active = false
   private _reason: QuietReason = 'off'
   private _peeking = false
+  private noticePeek = false
   private _manual = false
   private autoCond = false
   private enterSince: number | null = null
@@ -84,10 +85,29 @@ export class QuietMode {
   }
 
   hotkey(now: number): boolean {
-    if (!this._active || this._peeking) return false
+    if (!this._active) return false
+    if (this._peeking) {
+      if (!this.noticePeek) return false
+      // a notice peek becomes a normal one: wake the models and restart the clock
+      this.noticePeek = false
+      this.deps.wake()
+      this.peekStart = now
+      return true
+    }
     this.deps.show(true)
     this.deps.wake()
     this._peeking = true
+    this.peekStart = now
+    this.unloadAt = null
+    return true
+  }
+
+  /** Show her for a notice without loading the models; true if shown. */
+  showForNotice(now: number): boolean {
+    if (!this._active || this._peeking) return false
+    this.deps.show(true)
+    this._peeking = true
+    this.noticePeek = true
     this.peekStart = now
     this.unloadAt = null
     return true
@@ -108,7 +128,9 @@ export class QuietMode {
   private endPeek(now: number): void {
     this.deps.hide()
     this._peeking = false
-    this.unloadAt = now + PEEK_UNLOAD_MS
+    // a notice peek never loaded anything, so there is nothing to unload
+    this.unloadAt = this.noticePeek ? null : now + PEEK_UNLOAD_MS
+    this.noticePeek = false
   }
 
   private enter(reason: 'auto' | 'manual', now: number): void {
@@ -128,6 +150,7 @@ export class QuietMode {
     this._active = false
     this._reason = 'off'
     this._peeking = false
+    this.noticePeek = false
     this.unloadAt = null
     this.enterSince = null
     this.exitSince = null

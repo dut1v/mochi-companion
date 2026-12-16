@@ -251,4 +251,48 @@ describe('QuietMode', () => {
     q.setManual(false, 1000)
     expect(calls).toEqual([])
   })
+
+  it('showForNotice peeks without waking the models', () => {
+    const { q, calls } = make()
+    q.setManual(true, 0)
+    calls.length = 0
+    expect(q.showForNotice(1000)).toBe(true)
+    expect(calls).toEqual(['show(true)'])
+    expect(q.peeking).toBe(true)
+    expect(q.showForNotice(1500)).toBe(false)
+    q.rendererIdle(5000)
+    q.tick(5000 + PEEK_UNLOAD_MS + 1)
+    expect(calls).toEqual(['show(true)', 'hide'])
+  })
+
+  it('showForNotice does nothing outside quiet mode', () => {
+    const { q, calls } = make()
+    expect(q.showForNotice(1000)).toBe(false)
+    expect(calls).toEqual([])
+  })
+
+  it('the hotkey during a notice peek upgrades it to a normal peek', () => {
+    const { q, calls } = make()
+    q.setManual(true, 0)
+    calls.length = 0
+    q.showForNotice(1000)
+    expect(q.hotkey(50_000)).toBe(true)
+    expect(calls).toEqual(['show(true)', 'wake'])
+    q.tick(50_000 + PEEK_MAX_MS - 1)
+    expect(q.peeking).toBe(true)
+    q.rendererIdle(60_000)
+    q.tick(60_000 + PEEK_UNLOAD_MS)
+    expect(calls).toEqual(['show(true)', 'wake', 'hide', 'unloadModels'])
+  })
+
+  it('a notice peek ends at PEEK_MAX_MS without unloading', () => {
+    const { q, calls } = make()
+    q.setManual(true, 0)
+    calls.length = 0
+    q.showForNotice(1000)
+    q.tick(1000 + PEEK_MAX_MS)
+    q.tick(1000 + PEEK_MAX_MS + PEEK_UNLOAD_MS + 1)
+    expect(q.peeking).toBe(false)
+    expect(calls).toEqual(['show(true)', 'hide'])
+  })
 })

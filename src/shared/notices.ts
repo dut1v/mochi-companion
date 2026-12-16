@@ -56,3 +56,12 @@ export function noticeChattiness(c: Chattiness): Notice {
   if (c === 'normal') return { emotion: 'neutral', text: "Normal it is. Don't get used to it." };
   return { emotion: 'happy', text: 'You want to hear more from me? H-hmph. Fine.' };
 }
+export function noticeReminder(r: { kind: 'timer' | 'reminder'; text: string }, missedAt: string | null): Notice {
+  const body =
+    r.kind === 'timer'
+      ? r.text === 'timer'
+        ? 'Hey! Your timer is done.'
+        : `Hey! Your ${r.text} timer is done.`
+      : `Hey, you asked me to remind you: ${r.text}`;
+  return { emotion: 'annoyed', text: missedAt ? `You missed this at ${missedAt}, dummy. ${body}` : body, holdMs: 12_000 };
+}
