@@ -20,6 +20,7 @@ export interface MenuActions {
   setChattiness(c: Chattiness): void;
   toggleMute(): void;
   changeHotkey(): void;
+  openSettings(): void;
   quit(): void;
 }
 
@@ -54,7 +55,8 @@ export function buildMenu(s: MenuState, a: MenuActions): Electron.MenuItemConstr
   ];
   if (s.voiceEnabled && !s.silent) items.push({ label: s.muteLabel, type: 'checkbox', checked: s.muted, click: () => a.toggleMute() });
   if (s.voiceEnabled) items.push({ label: 'Change hotkey…', enabled: !s.quietActive || s.peeking, click: () => a.changeHotkey() });
-  if (s.voiceEnabled) items.push({ type: 'separator' });
+  items.push({ label: 'Settings…', click: () => a.openSettings() });
+  items.push({ type: 'separator' });
   items.push({ label: 'Quit', click: () => a.quit() });
   return items;
 }

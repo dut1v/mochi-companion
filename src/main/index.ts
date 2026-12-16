@@ -1,7 +1,7 @@
-import { app, globalShortcut, ipcMain, Menu, powerMonitor, session, shell } from 'electron';
-import { spawn } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { app, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, session, shell } from 'electron';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { IPC } from '../shared/ipc';
 import { loadSettings } from '../shared/settings';
 import { buildSystemPrompt } from './brain/character';
@@ -22,13 +22,15 @@ import { loadSoundLibrary, SOUND_FOLDERS } from './sounds/sound-library';
 import { SoundPicker } from './sounds/sound-picker';
 import { isAllowedPermission } from './permissions';
 import { HotkeyCapture, chooseStartupHotkey } from './voice/hotkey-capture';
-import { saveSetting } from './settings-file';
+import { saveSetting, saveSettings } from './settings-file';
 import {
+  NOTICE_ALREADY_HERE,
   NOTICE_CHARACTER_BROKEN,
   NOTICE_EARS_WAKING,
   NOTICE_MEMORY_BROKEN,
   NOTICE_NO_EARS,
   NOTICE_NO_MODEL,
+  NOTICE_OLD_BUILD,
   NOTICE_SNOOZE_OFF,
   NOTICE_SNOOZE_ON,
   noticeChattiness,
@@ -52,6 +54,14 @@ import { QuietMode } from './quiet/quiet-mode';
 import { HealthWatcher } from './voice/health-watcher';
 import { buildMenu } from './app-menu';
 import { createTray } from './tray';
+import { trayIconBitmap } from './tray-icon';
+import { BUILD_TIMEOUT_MS, ensureFreshBuild, REBUILT_FLAG, type StatFs } from './launch/build-check';
+import { createAutostart } from './launch/login-item';
+import { checkVrmFile } from './overlay/vrm-file';
+import { SettingsService } from './settings/settings-service';
+import { registerSettingsIpc } from './settings/settings-ipc';
+import { createSettingsWindow } from './settings/settings-window';
+import { runningAppChoices } from './settings/running-apps';
 
 function describeHealth(h: HelperHealth | null): string {
   return h
@@ -94,19 +104,118 @@ function startOllamaInBackground(cfg: OllamaSettings, mayWarm: () => boolean, on
     .catch((err) => console.error('[ollama] ensureOllama failed:', err));
 }
 
+/** Real file system for the build check: list() is null for a file or a missing path, [] for an empty folder. */
+const realFs: StatFs = {
+  mtime: (p) => {
+    try {
+      return statSync(p).mtimeMs;
+    } catch {
+      return null;
+    }
+  },
+  list: (dir) => {
+    try {
+      return statSync(dir).isDirectory() ? readdirSync(dir) : null;
+    } catch {
+      return null;
+    }
+  }
+};
+
+/** With shell: true the child is cmd.exe: taskkill /T also stops npm and the bundler under it. */
+function killTree(child: ChildProcess): void {
+  if (child.pid === undefined) return;
+  try {
+    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill());
+  } catch {
+    child.kill();
+  }
+}
+
+/** `npm run build` in the app folder, every output line in the log. Never rejects: a start error or a timeout is false. */
+function runBuild(root: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    let child: ChildProcess;
+    try {
+      child = spawn('npm.cmd', ['run', 'build'], { cwd: root, shell: true, windowsHide: true });
+    } catch (err) {
+      console.error('[build] could not start:', err instanceof Error ? err.message : err);
+      resolve(false);
+      return;
+    }
+    let settled = false;
+    const finish = (ok: boolean): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    const timer = setTimeout(() => {
+      console.error(`[build] no result after ${BUILD_TIMEOUT_MS / 1000} s, stopping it`);
+      killTree(child);
+      finish(false);
+    }, BUILD_TIMEOUT_MS);
+    for (const stream of [child.stdout, child.stderr]) {
+      if (!stream) continue;
+      let rest = '';
+      stream.setEncoding('utf8');
+      stream.on('data', (chunk: string) => {
+        const lines = (rest + chunk).split(/\r?\n/);
+        rest = lines.pop() ?? '';
+        for (const line of lines) if (line.trim() !== '') console.log(`[build] ${line}`);
+      });
+      stream.on('end', () => {
+        if (rest.trim() !== '') console.log(`[build] ${rest}`);
+        rest = '';
+      });
+    }
+    child.on('error', (err) => {
+      console.error('[build] could not start:', err.message);
+      finish(false);
+    });
+    child.on('close', (code) => {
+      if (code !== 0) console.error(`[build] failed (exit code ${code})`);
+      finish(code === 0);
+    });
+  });
+}
+
+type LaunchState = Awaited<ReturnType<typeof ensureFreshBuild>>;
+const dev = Boolean(process.env['ELECTRON_RENDERER_URL']); // electron-vite dev: it builds and serves the renderer itself
+
 // Two Mochis would share one memory database, one hotkey and one overlay position: the second one quits at once.
-// The first one ignores the second-instance event (no handler = nothing happens).
+// The first one gets a second-instance event and says she is already here (handler set up below).
 const gotLock = app.requestSingleInstanceLock();
+let launch: Promise<LaunchState> = Promise.resolve('skipped');
 if (!gotLock) {
   console.log('[app] another Mochi is already running, quitting');
   app.quit();
 } else {
   // Without a console window (shortcut launch) the log file is the only place to see what happened.
   teeConsole(createFileLog(join(app.getPath('userData'), 'logs')));
+  // The shortcut runs the built out/: when the sources are newer it is rebuilt once and Mochi starts again.
+  launch = ensureFreshBuild({
+    root: app.getAppPath(),
+    dev,
+    rebuilt: process.argv.includes(REBUILT_FLAG),
+    fs: realFs,
+    build: () => runBuild(app.getAppPath()),
+    relaunch: () => {
+      app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== REBUILT_FLAG), REBUILT_FLAG] });
+      app.exit(0);
+    },
+    log: (l) => console.log(l)
+  }).catch((err: unknown): LaunchState => {
+    console.error('[launch] build check failed:', err instanceof Error ? err.message : err);
+    return 'skipped';
+  });
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (!gotLock) return;
+  const built = await launch;
+  if (built === 'relaunching') return; // the new Mochi starts once this one has exited
+  if (built === 'failed') console.warn('[launch] rebuild failed, running the old build');
   Menu.setApplicationMenu(null);
   const appStartedAt = Date.now(); // reminders due before this came due while the app was off
   const root = app.getAppPath();
@@ -125,13 +234,7 @@ app.whenReady().then(() => {
   };
   const characterFile = new CharacterFile(join(root, 'config', 'character.md'), {
     read: (p) => readFileSync(p, 'utf8'),
-    mtime: (p) => {
-      try {
-        return statSync(p).mtimeMs;
-      } catch {
-        return null;
-      }
-    },
+    mtime: realFs.mtime,
     onBroken: postCharacterBroken,
     log: (l) => console.error(l)
   });
@@ -152,6 +255,24 @@ app.whenReady().then(() => {
     if (win.isDestroyed() || win.webContents.isDestroyed()) return;
     win.webContents.send(channel, ...args);
   };
+  // The menu and the settings window both end here, so the loop, the live settings and the window agree.
+  const applyChattiness = (c: Chattiness): void => {
+    loop?.setChattiness(c);
+    settings.events.chattiness = c;
+    notices?.post(noticeChattiness(c));
+  };
+  const changeHotkey = (): void => {
+    if (win.isDestroyed()) return;
+    win.focus();
+    setTimeout(() => capture?.start(), 0);
+  };
+  // No window until it is opened (menu or tray); opening it again brings the same one to the front.
+  const settingsWindow = createSettingsWindow({
+    preload: join(__dirname, '../preload/settings.js'),
+    devUrl: process.env['ELECTRON_RENDERER_URL'],
+    file: join(__dirname, '../renderer/settings.html'),
+    icon: nativeImage.createFromBitmap(trayIconBitmap(32), { width: 32, height: 32 })
+  });
   const menu = (): Electron.MenuItemConstructorOptions[] =>
     buildMenu(
       {
@@ -173,23 +294,19 @@ app.whenReady().then(() => {
         },
         setChattiness: (c: Chattiness) => {
           if (c === (loop?.chattiness ?? settings.events.chattiness)) return;
-          loop?.setChattiness(c);
           try {
             saveSetting(settingsPath, 'events', 'chattiness', c);
           } catch (err) {
             console.warn('[events] could not save chattiness:', err instanceof Error ? err.message : err);
           }
-          notices?.post(noticeChattiness(c));
+          applyChattiness(c);
         },
         toggleMute: () => {
           muted = !muted;
           send(IPC.voiceMuted, muted);
         },
-        changeHotkey: () => {
-          if (win.isDestroyed()) return;
-          win.focus();
-          setTimeout(() => capture?.start(), 0);
-        },
+        changeHotkey,
+        openSettings: () => settingsWindow.open(),
         quit: () => app.quit()
       }
     );
@@ -343,7 +460,7 @@ app.whenReady().then(() => {
       ended: (ms) => loop?.quietEnded(ms),
       log
     },
-    { autoFullscreen: settings.quiet.autoFullscreen }
+    settings.quiet // live: a change from the settings window counts at the next sample
   );
   quiet = quietMode;
   let dozing = false;
@@ -380,6 +497,7 @@ app.whenReady().then(() => {
     if (characterBrokenPending) noticeChannel.post(NOTICE_CHARACTER_BROKEN);
     characterBrokenPending = false;
     if (noModel) noticeChannel.post(NOTICE_NO_MODEL);
+    if (built === 'failed') noticeChannel.post(NOTICE_OLD_BUILD);
     eventLoop.start();
     assistant.scheduler.start(appStartedAt);
     if (!store.persistent) noticeChannel.post(NOTICE_MEMORY_BROKEN); // reminders and memory will not survive a restart
@@ -420,6 +538,94 @@ app.whenReady().then(() => {
   } catch (err) {
     console.warn('[tray] could not create the tray icon:', err instanceof Error ? err.message : err);
   }
+  // A second launch (the shortcut clicked again) quits at once: she shows up, even in quiet mode, and says so.
+  app.on('second-instance', () => {
+    quietMode.showForNotice(Date.now());
+    noticeChannel.post(NOTICE_ALREADY_HERE);
+  });
+
+  // --- Stage 7: the settings window ---
+  const settingsService = new SettingsService({
+    settings,
+    root,
+    save: (changes) => saveSettings(settingsPath, changes),
+    checkVrm: checkVrmFile,
+    autostart: createAutostart(app, process.execPath, app.getAppPath()),
+    apply: {
+      chattiness: applyChattiness, // the file is already written by the service
+      vrmChanged: () => {
+        if (!win.isDestroyed()) win.webContents.reload(); // the overlay reads vrmPath when it loads
+      }
+    },
+    log
+  });
+  const forgetQuestion = (kind: 'conversation' | 'facts'): Electron.MessageBoxOptions => ({
+    type: 'warning',
+    buttons: ['Forget', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+    ...(kind === 'conversation'
+      ? {
+          message: 'Forget all your conversations with Mochi?',
+          detail: "She won't remember what you talked about. Facts about you stay. This can't be undone."
+        }
+      : {
+          message: 'Forget everything Mochi knows about you?',
+          detail: `All ${store.counts().facts} facts will be deleted. This can't be undone.`
+        })
+  });
+  registerSettingsIpc(ipcMain, () => settingsWindow.current()?.webContents ?? null, {
+    view: () => ({
+      form: settingsService.form(),
+      hotkey: capture?.current ?? null,
+      memory: { ...store.counts(), persistent: store.persistent },
+      canRestart: !dev
+    }),
+    save: (input) => settingsService.save(input),
+    pickVrm: async () => {
+      const parent = settingsWindow.current();
+      const options: Electron.OpenDialogOptions = {
+        properties: ['openFile'],
+        filters: [{ name: 'VRM model', extensions: ['vrm'] }]
+      };
+      const picked = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
+      return picked.canceled || picked.filePaths.length === 0 ? null : picked.filePaths[0];
+    },
+    openCharacter: () => {
+      void shell.openPath(join(root, 'config', 'character.md')).then((err) => {
+        if (err) log(`[settings] could not open config/character.md: ${err}`);
+      });
+    },
+    clearMemory: async (kind) => {
+      const parent = settingsWindow.current();
+      const question = forgetQuestion(kind);
+      const { response } = parent ? await dialog.showMessageBox(parent, question) : await dialog.showMessageBox(question);
+      if (response !== 0) return false;
+      if (kind === 'conversation') {
+        runner.interrupt();
+        conversation.clearHistory();
+        assistant.keeper.clearConversation();
+        log('[memory] conversation cleared');
+      } else {
+        store.clearFacts();
+        log('[memory] facts cleared');
+      }
+      return true;
+    },
+    // Same as the menu item, which exists only with voice and is disabled while she is hidden.
+    changeHotkey: () => {
+      if (!settings.voice.enabled || quietHidden()) return;
+      changeHotkey();
+    },
+    restart: () => {
+      if (dev) return; // electron-vite owns the dev run; the window hides the button there
+      log('[app] restarting from the settings window');
+      app.relaunch({ args: process.argv.slice(1).filter((a) => a !== REBUILT_FLAG) });
+      app.quit(); // not exit: will-quit closes the database and stops the helper
+    },
+    runningApps: () => runningAppChoices(probe?.windowApps() ?? [], basename(process.execPath))
+  });
+
   if (settings.voice.enabled) {
     const register = (acc: string): boolean =>
       registerVoiceHotkey(acc, () => {

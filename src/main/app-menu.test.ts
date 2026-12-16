@@ -13,7 +13,15 @@ const s: MenuState = {
   peeking: false
 };
 function actions(): MenuActions {
-  return { setQuiet: vi.fn(), snooze: vi.fn(), setChattiness: vi.fn(), toggleMute: vi.fn(), changeHotkey: vi.fn(), quit: vi.fn() };
+  return {
+    setQuiet: vi.fn(),
+    snooze: vi.fn(),
+    setChattiness: vi.fn(),
+    toggleMute: vi.fn(),
+    changeHotkey: vi.fn(),
+    openSettings: vi.fn(),
+    quit: vi.fn()
+  };
 }
 const names = (items: Electron.MenuItemConstructorOptions[]) => items.map((i) => i.label ?? i.type);
 
@@ -25,9 +33,24 @@ describe('buildMenu', () => {
       'Chattiness',
       'separator',
       'Change hotkey…',
+      'Settings…',
       'separator',
       'Quit'
     ]);
+  });
+
+  it('has Settings… right before the Quit separator, in both states', () => {
+    for (const voiceEnabled of [true, false]) {
+      const a = actions();
+      const items = buildMenu({ ...s, voiceEnabled, silent: false }, a);
+      const quit = items.findIndex((i) => i.label === 'Quit');
+      expect(quit).toBe(items.length - 1);
+      expect(items[quit - 1]).toMatchObject({ type: 'separator' });
+      expect(items[quit - 2]).toMatchObject({ label: 'Settings…' });
+      expect(items.filter((i) => i.label === 'Settings…')).toHaveLength(1);
+      (items[quit - 2].click as () => void)();
+      expect(a.openSettings).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('shows Mute only when there is sound', () => {
@@ -39,6 +62,7 @@ describe('buildMenu', () => {
       'separator',
       'Mute voice',
       'Change hotkey…',
+      'Settings…',
       'separator',
       'Quit'
     ]);
@@ -50,6 +74,8 @@ describe('buildMenu', () => {
       'Quiet mode',
       'Be quiet for an hour',
       'Chattiness',
+      'separator',
+      'Settings…',
       'separator',
       'Quit'
     ]);

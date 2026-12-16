@@ -83,3 +83,4 @@ export const NOTICE_OLD_BUILD: Notice = {
   emotion: 'annoyed',
   text: "I couldn't update myself, so I'm running an old version. Run the setup again, dummy."
 };
+export const NOTICE_ALREADY_HERE: Notice = { emotion: 'annoyed', text: "I'm already here, dummy." };
