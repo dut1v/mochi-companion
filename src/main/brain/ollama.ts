@@ -22,6 +22,14 @@ export class ToolsUnsupportedError extends Error {
   }
 }
 
+/** The model produced a tool call Ollama could not use. The message is fixed on purpose: raw errors can echo the arguments. */
+export class ToolCallError extends Error {
+  constructor(message = 'the model sent a broken tool call') {
+    super(message);
+    this.name = 'ToolCallError';
+  }
+}
+
 function toOllamaMessage(m: ChatMessage): Message {
   return {
     role: m.role,
@@ -94,7 +102,10 @@ export function createOllamaChat(cfg: OllamaSettings): ChatFn {
         if (content) yield { type: 'text', delta: content };
         const calls = part.message?.tool_calls;
         if (calls?.length) {
-          const mapped: ToolCall[] = calls.map((c) => ({ name: c.function.name, args: parseArgs(c.function.arguments) }));
+          const mapped: ToolCall[] = calls
+            .filter((c) => typeof c?.function?.name === 'string' && c.function.name !== '')
+            .map((c) => ({ name: c.function.name, args: parseArgs(c.function.arguments) }));
+          if (mapped.length === 0) throw new ToolCallError();
           yield { type: 'tool-calls', calls: mapped };
         }
       }
@@ -102,7 +113,9 @@ export function createOllamaChat(cfg: OllamaSettings): ChatFn {
     } catch (err) {
       finished = true;
       if (signal.aborted) return;
+      if (err instanceof ToolCallError) throw err;
       const mapped = mapError(err);
+      if (opts?.tools && /tool call/i.test(mapped.message)) throw new ToolCallError();
       if (mapped.message.includes('does not support tools')) throw new ToolsUnsupportedError(mapped.message);
       throw mapped;
     } finally {

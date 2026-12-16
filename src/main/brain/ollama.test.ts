@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { ensureOllama, createOllamaChat, warmUpModel, isModelLoaded, unloadModel, ToolsUnsupportedError } from './ollama';
+import { ensureOllama, createOllamaChat, warmUpModel, isModelLoaded, unloadModel, ToolsUnsupportedError, ToolCallError } from './ollama';
 import { loadSettings } from '../../shared/settings';
 
 const collect = async <T>(it: AsyncIterable<T>) => {
@@ -184,6 +184,38 @@ describe('createOllamaChat tools and images', () => {
   });
 });
 
+describe('broken tool calls', () => {
+  const RAW = 'llama-server returned invalid tool call arguments: unexpected end of JSON input (arguments: call mom)';
+  const ask = (host: string, tools: unknown[] | undefined) =>
+    collect(
+      createOllamaChat(cfgFor(host))([{ role: 'user', content: 'hi' }], new AbortController().signal, tools ? { tools: tools as never } : undefined),
+    );
+  it('a tool-call error with tools offered becomes ToolCallError without the raw text', async () => {
+    await withFakeOllama({ status: 500, error: RAW }, async (host) => {
+      const err = await ask(host, []).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ToolCallError);
+      expect((err as Error).message).toBe('the model sent a broken tool call');
+      expect((err as Error).message).not.toContain('mom');
+    });
+  });
+  it('the same error without tools stays a plain brain error', async () => {
+    await withFakeOllama({ status: 500, error: RAW }, async (host) => {
+      const err = await ask(host, undefined).catch((e: unknown) => e);
+      expect(err).not.toBeInstanceOf(ToolCallError);
+    });
+  });
+  it('drops calls without a string name, and throws when every call was malformed', async () => {
+    const mixed = [part({ tool_calls: [{ function: { arguments: {} } }, { function: { name: 'open_app', arguments: { name: 'N' } } }] })];
+    await withFakeOllama({ parts: mixed }, async (host) => {
+      expect(await ask(host, [])).toEqual([{ type: 'tool-calls', calls: [{ name: 'open_app', args: { name: 'N' } }] }]);
+    });
+    const allBad = [part({ tool_calls: [{ function: { arguments: {} } }, { function: { name: 5, arguments: {} } }] })];
+    await withFakeOllama({ parts: allBad }, async (host) => {
+      await expect(ask(host, [])).rejects.toBeInstanceOf(ToolCallError);
+    });
+  });
+});
+
 describe('ollama', () => {
   it('does not start serve when Ollama already answers', async () => {
     const start = vi.fn();
@@ -229,6 +261,6 @@ describe('ollama', () => {
     const s = loadSettings('config/settings.json');
     const chat = createOllamaChat({ ...s.ollama, model: process.env.OLLAMA_MODEL! });
     const out = await collect(chat([{ role: 'user', content: 'Say hi.' }], new AbortController().signal));
-    expect(out.join('').length).toBeGreaterThan(0);
+    expect(out.map((c) => (c.type === 'text' ? c.delta : '')).join('').length).toBeGreaterThan(0);
   });
 });
