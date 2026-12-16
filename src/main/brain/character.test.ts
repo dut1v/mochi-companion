@@ -100,7 +100,6 @@ describe('character', () => {
     expect(p).toContain(
       'Tools:\n' +
         '- Your words alone change nothing on the computer. To open, search, set, remind, play or change anything, call the tool in this same reply. The user often writes in Russian; that is still a request to act.\n' +
-        '- You can open programs and websites, search, set timers and reminders, control music and volume. If you refused or failed such a request earlier in this conversation, that was a mistake: call the tool now.\n' +
         '- The user talks through speech recognition, which mishears commands: "Открою YouTube" or "Откроет Spotify" mean "Открой …", a request for you to act.\n' +
         '- While calling a tool say only a few words, like "Fine, on it." Never say it is done before the tool result comes back.\n' +
         '- If a tool fails, say so in character. Never claim success.\n' +
