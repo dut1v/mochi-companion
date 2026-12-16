@@ -21,6 +21,8 @@ interface Case {
 const TOOL_CASES: Case[] = [
   { prompt: 'открой блокнот', expect: ['open_app'] },
   { prompt: 'open youtube', expect: ['open_url', 'web_search'] },
+  { prompt: 'Открою YouTube!', expect: ['open_url', 'web_search'] },
+  { prompt: 'Откроет Spotify.', expect: ['open_app', 'open_url'] },
   { prompt: 'найди рецепт борща', expect: ['web_search'] },
   { prompt: 'поставь таймер на 10 минут', expect: ['set_timer'], argsOk: (a) => Number(a['seconds']) === 600 },
   { prompt: 'remind me at 21:00 to call mom', expect: ['set_reminder'] },
