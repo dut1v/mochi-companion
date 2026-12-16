@@ -33,6 +33,9 @@ export interface TurnAudio {
 /** How long the model may stay silent before its turn is given up. */
 export const FIRST_REPLY_TIMEOUT_MS = 90_000;
 
+/** How long a reply may go quiet between two events before the turn is given up. */
+export const TURN_STALL_MS = 120_000;
+
 /** Mochi reacts to something on the PC: a note for the model, or a ready-made line that skips it. */
 export type EventTurnInput = { note: string; line?: CannedLine };
 
@@ -215,28 +218,31 @@ export class TurnRunner {
         }
       }
 
-      // The first-reply timer starts with the call and is cleared on the first event.
-      let timedOut: () => void = () => {};
-      const timeout = new Promise<typeof TIMED_OUT>((resolve) => (timedOut = () => resolve(TIMED_OUT)));
-      let clearTimer: () => void = () => {};
+      // Every wait for the next event races a fresh timer: the first wait gets the first-reply limit,
+      // later ones the stall limit. The timer is cleared as soon as the wait ends, on every exit path.
       let first = true;
       try {
-        clearTimer = (deps.setTimer ?? defaultSetTimer)(FIRST_REPLY_TIMEOUT_MS, () => timedOut());
         const stream = isEvent ? deps.conversation.react(text) : deps.conversation.send(text);
         const iterator = stream[Symbol.asyncIterator]();
         for (;;) {
-          const next = await (first ? Promise.race([iterator.next(), timeout]) : iterator.next());
-          if (first) {
-            first = false;
-            clearTimer();
-          }
+          let clearTimer: () => void = () => {};
+          const pending = iterator.next();
+          const next = await new Promise<IteratorResult<ConversationEvent> | typeof TIMED_OUT>((resolve, reject) => {
+            clearTimer = (deps.setTimer ?? defaultSetTimer)(first ? FIRST_REPLY_TIMEOUT_MS : TURN_STALL_MS, () =>
+              resolve(TIMED_OUT)
+            );
+            // Handled here too, so a rejection that arrives after the timer won is not left unhandled.
+            pending.then(resolve, reject);
+          }).finally(() => clearTimer());
           if (next === TIMED_OUT) {
             if (signal.aborted) return;
             deps.conversation.cancel();
             void iterator.return?.(undefined)?.catch(() => {});
-            fail('the model did not answer in time', SLOW_BRAIN);
+            if (first) fail('the model did not answer in time', SLOW_BRAIN);
+            else fail('the reply stalled', SLOW_BRAIN);
             return;
           }
+          first = false;
           if (next.done) break;
           const e = next.value;
           if (signal.aborted) return;
@@ -252,8 +258,6 @@ export class TurnRunner {
       } catch (err) {
         if (signal.aborted) return;
         fail(rawMessage(err), errorMessage(err));
-      } finally {
-        clearTimer();
       }
     } finally {
       // Every non-aborted turn ends its speech exactly once, after its terminal reply event.
