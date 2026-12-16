@@ -79,3 +79,7 @@ export function noticeReminder(r: { kind: 'timer' | 'reminder'; text: string }, 
       : `Hey, you asked me to remind you: ${r.text}`;
   return { emotion: 'annoyed', text: missedAt ? `You missed this at ${missedAt}, dummy. ${body}` : body, holdMs: 12_000 };
 }
+export const NOTICE_OLD_BUILD: Notice = {
+  emotion: 'annoyed',
+  text: "I couldn't update myself, so I'm running an old version. Run the setup again, dummy."
+};
