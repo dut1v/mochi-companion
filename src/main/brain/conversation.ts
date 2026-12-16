@@ -1,10 +1,25 @@
-import type { CannedLine, ChatFn, ChatMessage, ConversationEvent } from '../../shared/types';
-import { EmotionStreamParser, type ParsedPiece } from './emotion';
-import { errorMessage } from './ollama';
+import type { CannedLine, ChatFn, ChatMessage, ConversationEvent, ToolCall, ToolSchema } from '../../shared/types';
+import { EmotionStreamParser } from './emotion';
+import { ToolsUnsupportedError, errorMessage } from './ollama';
+import type { ToolContext, ToolResult } from '../tools/registry';
 
 /** The marked "user" message the model sees for something that happened on the PC. */
 export function eventMessage(note: string): string {
   return `[Something happened on the PC; the user did not say this] ${note} React in character in one short sentence.`;
+}
+
+/** Tool rounds per user turn; the round after them is asked without tools. */
+export const MAX_TOOL_ROUNDS = 2;
+
+export interface ConversationTools {
+  schemas(): ToolSchema[];
+  call(c: ToolCall, ctx: ToolContext): Promise<ToolResult>;
+}
+
+interface RoundResult {
+  calls: ToolCall[];
+  text: string;
+  emotion: string;
 }
 
 export class Conversation {
@@ -14,10 +29,32 @@ export class Conversation {
   private messages: ChatMessage[] = [];
   private controller: AbortController | null = null;
 
-  constructor(opts: { chat: ChatFn; systemPrompt: () => string; maxHistory?: number }) {
+  private readonly tools?: ConversationTools;
+  private readonly onExchange?: (user: string, assistant: string) => void;
+  private readonly now: () => number;
+  private readonly log: (line: string) => void;
+
+  constructor(opts: {
+    chat: ChatFn;
+    systemPrompt: () => string;
+    maxHistory?: number;
+    tools?: ConversationTools;
+    onExchange?: (user: string, assistant: string) => void;
+    initialHistory?: ChatMessage[];
+    now?: () => number;
+    log?: (line: string) => void;
+  }) {
     this.chat = opts.chat;
     this.systemPrompt = opts.systemPrompt;
     this.maxHistory = opts.maxHistory ?? 20;
+    this.tools = opts.tools;
+    this.onExchange = opts.onExchange;
+    this.now = opts.now ?? Date.now;
+    this.log = opts.log ?? ((line) => console.log(line));
+    if (opts.initialHistory) {
+      this.messages = [...opts.initialHistory];
+      this.trim();
+    }
   }
 
   /** Aborts the running turn, if any: its generator ends without a done/error event. */
@@ -66,39 +103,117 @@ export class Conversation {
     this.messages.push(userMsg);
     this.trim();
 
-    const parser = new EmotionStreamParser();
     let emotion = 'neutral';
+    let emittedEmotion = false;
     let reply = '';
     let completed = false;
     let answered = false;
-    const handle = (pieces: ParsedPiece[]): ConversationEvent[] => {
-      for (const p of pieces) {
-        if (p.type === 'emotion') emotion = p.emotion;
-        else reply += p.delta;
+    const isSend = !dropIfUnanswered;
+
+    // One model round: a fresh parser, events streamed out, tool calls collected.
+    const self = this;
+    async function* runRound(outgoing: ChatMessage[], tools: ToolSchema[] | undefined, round: number): AsyncGenerator<ConversationEvent, RoundResult> {
+      const parser = new EmotionStreamParser();
+      const calls: ToolCall[] = [];
+      let text = '';
+      let roundEmotion = 'neutral';
+      const pieces = function* (ps: ReturnType<EmotionStreamParser['push']>): Generator<ConversationEvent> {
+        for (const p of ps) {
+          if (p.type === 'emotion') {
+            roundEmotion = p.emotion;
+            // An untagged later round must not wipe out the mood the turn already showed.
+            if (round > 0 && p.emotion === 'neutral' && emittedEmotion) continue;
+            emotion = p.emotion;
+            emittedEmotion = true;
+            yield p;
+          } else {
+            if (text === '' && round > 0 && reply !== '') {
+              reply += ' ';
+              yield { type: 'text', delta: ' ' };
+            }
+            text += p.delta;
+            reply += p.delta;
+            yield p;
+          }
+        }
+      };
+      const stream = tools ? self.chat(outgoing, signal, { tools }) : self.chat(outgoing, signal);
+      for await (const chunk of stream) {
+        if (signal.aborted) return { calls, text, emotion: roundEmotion };
+        if (chunk.type === 'tool-calls') {
+          calls.push(...chunk.calls);
+          continue;
+        }
+        for (const e of pieces(parser.push(chunk.delta))) {
+          yield e;
+          if (signal.aborted) return { calls, text, emotion: roundEmotion };
+        }
       }
-      return pieces;
-    };
+      if (signal.aborted) return { calls, text, emotion: roundEmotion };
+      for (const e of pieces(parser.end())) {
+        yield e;
+        if (signal.aborted) return { calls, text, emotion: roundEmotion };
+      }
+      return { calls, text, emotion: roundEmotion };
+    }
 
     try {
       // Built inside the try: a throwing systemPrompt() takes the same error path (user message removed).
       const outgoing: ChatMessage[] = [{ role: 'system', content: this.systemPrompt() }, ...this.messages];
-      for await (const chunk of this.chat(outgoing, signal)) {
+      let toolsOn = isSend && this.tools !== undefined;
+      for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+        const offered = toolsOn && round < MAX_TOOL_ROUNDS ? this.tools!.schemas() : undefined;
+        let result: RoundResult;
+        try {
+          result = yield* runRound(outgoing, offered, round);
+        } catch (err) {
+          if (round === 0 && offered && err instanceof ToolsUnsupportedError && !signal.aborted) {
+            this.log('[brain] model refused tools, answering without them');
+            toolsOn = false;
+            result = yield* runRound(outgoing, undefined, round);
+          } else {
+            throw err;
+          }
+        }
         if (signal.aborted) return;
-        if (chunk.type !== 'text') continue;
-        for (const e of handle(parser.push(chunk.delta))) {
-          yield e;
+        if (!offered || result.calls.length === 0) break;
+
+        const results: ToolResult[] = [];
+        const ctx: ToolContext = { signal, now: this.now };
+        for (const call of result.calls) {
+          results.push(await this.tools!.call(call, ctx));
           if (signal.aborted) return;
         }
+        if (!results.some((r) => r.followUp) && result.text.trim() !== '') break;
+
+        outgoing.push({
+          role: 'assistant',
+          content: result.text.trim() === '' ? '' : `[${result.emotion}] ${result.text}`,
+          toolCalls: result.calls,
+        });
+        results.forEach((r, i) => {
+          outgoing.push({ role: 'tool', toolName: result.calls[i].name, content: r.text });
+          if (r.image) {
+            outgoing.push({
+              role: 'user',
+              content: '[The screenshot you asked for. Answer the question about it.]',
+              images: [r.image],
+            });
+          }
+        });
       }
-      if (signal.aborted) return;
-      for (const e of handle(parser.end())) {
-        yield e;
-        if (signal.aborted) return;
-      }
-      this.messages.push({ role: 'assistant', content: `[${emotion}] ${reply}` });
+      const assistantContent = `[${emotion}] ${reply}`;
+      this.messages.push({ role: 'assistant', content: assistantContent });
       this.trim();
       completed = true;
       answered = true;
+      if (isSend) {
+        try {
+          this.onExchange?.(text, assistantContent);
+        } catch {
+          // memory keeping must never break a turn
+        }
+      }
       yield { type: 'done', text: reply };
     } catch (err) {
       completed = true;

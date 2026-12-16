@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { Conversation, eventMessage } from './conversation';
-import { BrainError } from './ollama';
-import type { ChatFn, ChatMessage, ConversationEvent } from '../../shared/types';
+import { Conversation, MAX_TOOL_ROUNDS, eventMessage } from './conversation';
+import { BrainError, ToolsUnsupportedError } from './ollama';
+import type { ChatChunk, ChatFn, ChatMessage, ConversationEvent, ToolCall } from '../../shared/types';
+import type { ToolResult } from '../tools/registry';
 
 const chatOf = (chunks: string[]): ChatFn =>
   async function* () {
@@ -202,5 +203,213 @@ describe('Conversation.cancel', () => {
     await run;
     expect(events.some((e) => e.type === 'done')).toBe(false);
     expect(c.history.some((m) => m.role === 'assistant')).toBe(false);
+  });
+});
+
+describe('Conversation tool rounds', () => {
+  const open: ToolCall = { name: 'open_app', args: { name: 'Foo' } };
+  const t = (delta: string): ChatChunk => ({ type: 'text', delta });
+  const calls = (...c: ToolCall[]): ChatChunk => ({ type: 'tool-calls', calls: c });
+  /** A chat that plays one scripted round per call and records what it was given. */
+  const scripted = (rounds: ChatChunk[][]) => {
+    const seen: { messages: ChatMessage[]; tools: unknown }[] = [];
+    const chat: ChatFn = async function* (messages, _signal, opts) {
+      seen.push({ messages: structuredClone(messages), tools: opts?.tools });
+      for (const c of rounds[seen.length - 1] ?? []) yield c;
+    };
+    return { chat, seen };
+  };
+  const registry = (result: ToolResult | (() => Promise<ToolResult>)) => ({
+    schemas: () => [{ name: 'open_app', description: 'd', parameters: {} }],
+    call: vi.fn(async () => (typeof result === 'function' ? result() : result)),
+  });
+  const ok: ToolResult = { ok: true, text: 'Opened.', followUp: false };
+
+  it('an action with a reply text takes one round', async () => {
+    const { chat, seen } = scripted([[t('[annoyed] Fine, opening it.'), calls(open)]]);
+    const tools = registry(ok);
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools });
+    const events = await collect(c.send('open foo'));
+    expect(seen).toHaveLength(1);
+    expect(events).toEqual([
+      { type: 'emotion', emotion: 'annoyed' },
+      { type: 'text', delta: 'Fine, opening it.' },
+      { type: 'done', text: 'Fine, opening it.' },
+    ]);
+    expect(tools.call).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed action asks the model again and does not claim success', async () => {
+    const { chat, seen } = scripted([
+      [t('[annoyed] Fine, opening it.'), calls(open)],
+      [t("[sad] I can't find Foo.")],
+    ]);
+    const tools = registry({ ok: false, text: 'No app called Foo.', followUp: true });
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools });
+    const events = await collect(c.send('open foo'));
+    expect(seen).toHaveLength(2);
+    const second = seen[1].messages;
+    expect(second.at(-2)).toEqual({ role: 'assistant', content: '[annoyed] Fine, opening it.', toolCalls: [open] });
+    expect(second.at(-1)).toEqual({ role: 'tool', toolName: 'open_app', content: 'No app called Foo.' });
+    expect(events).toContainEqual({ type: 'text', delta: ' ' });
+    expect(events.at(-1)).toEqual({ type: 'done', text: "Fine, opening it. I can't find Foo." });
+    expect(c.history.at(-1)).toEqual({ role: 'assistant', content: "[sad] Fine, opening it. I can't find Foo." });
+  });
+
+  it('an empty first round always asks again', async () => {
+    const { chat, seen } = scripted([[calls(open)], [t('[happy] Done!')]]);
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools: registry(ok) });
+    const events = await collect(c.send('open foo'));
+    expect(seen).toHaveLength(2);
+    expect(seen[1].messages.at(-2)).toEqual({ role: 'assistant', content: '', toolCalls: [open] });
+    expect(events.at(-1)).toEqual({ type: 'done', text: 'Done!' });
+    expect(events.filter((e) => e.type === 'text')).toEqual([{ type: 'text', delta: 'Done!' }]);
+  });
+
+  it('an untagged later round keeps the emotion of the earlier round', async () => {
+    const { chat } = scripted([
+      [t('[annoyed] Hmph, looking.'), calls(open)],
+      [t('Not there.')],
+    ]);
+    const tools = registry({ ok: false, text: 'No.', followUp: true });
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools });
+    const events = await collect(c.send('open foo'));
+    expect(events.filter((e) => e.type === 'emotion')).toEqual([{ type: 'emotion', emotion: 'annoyed' }]);
+    expect(c.history.at(-1)).toEqual({ role: 'assistant', content: '[annoyed] Hmph, looking. Not there.' });
+  });
+
+  it('a tagged later round changes the emotion', async () => {
+    const { chat } = scripted([[t('[annoyed] Looking.'), calls(open)], [t('[sad] Nope.')]]);
+    const c = new Conversation({
+      chat,
+      systemPrompt: () => 'SYS',
+      tools: registry({ ok: false, text: 'No.', followUp: true }),
+    });
+    const events = await collect(c.send('x'));
+    expect(events.filter((e) => e.type === 'emotion')).toEqual([
+      { type: 'emotion', emotion: 'annoyed' },
+      { type: 'emotion', emotion: 'sad' },
+    ]);
+    expect(c.history.at(-1)?.content).toBe('[sad] Looking. Nope.');
+  });
+
+  it('an image result is sent as a user message with images, never kept in history', async () => {
+    const { chat, seen } = scripted([[calls({ name: 'look_at_screen', args: { question: 'q' } })], [t('[happy] A cat!')]]);
+    const tools = registry({ ok: true, text: 'Screenshot taken.', image: 'BASE64', followUp: true });
+    const onExchange = vi.fn();
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools, onExchange });
+    await collect(c.send('look'));
+    expect(seen[1].messages.at(-1)).toEqual({
+      role: 'user',
+      content: '[The screenshot you asked for. Answer the question about it.]',
+      images: ['BASE64'],
+    });
+    expect(JSON.stringify(c.history)).not.toContain('BASE64');
+    expect(c.history.map((m) => m.role)).toEqual(['user', 'assistant']);
+  });
+
+  it('after MAX_TOOL_ROUNDS the model is called without tools', async () => {
+    const round = [t('[neutral] Hm.'), calls(open)];
+    const { chat, seen } = scripted([round, round, [t('[sad] Giving up.'), calls(open)]]);
+    const tools = registry({ ok: false, text: 'No.', followUp: true });
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools });
+    const events = await collect(c.send('x'));
+    expect(MAX_TOOL_ROUNDS).toBe(2);
+    expect(seen).toHaveLength(3);
+    expect(seen[0].tools).toBeDefined();
+    expect(seen[1].tools).toBeDefined();
+    expect(seen[2].tools).toBeUndefined();
+    expect(tools.call).toHaveBeenCalledTimes(2);
+    expect(events.at(-1)?.type).toBe('done');
+  });
+
+  it('history keeps only the user text and the visible reply', async () => {
+    const { chat } = scripted([[t('[annoyed] Fine.'), calls(open)], [t('[sad] No Foo.')]]);
+    const onExchange = vi.fn();
+    const c = new Conversation({
+      chat,
+      systemPrompt: () => 'SYS',
+      tools: registry({ ok: false, text: 'No.', followUp: true }),
+      onExchange,
+    });
+    await collect(c.send('open foo'));
+    expect(c.history).toEqual([
+      { role: 'user', content: 'open foo' },
+      { role: 'assistant', content: '[sad] Fine. No Foo.' },
+    ]);
+    expect(onExchange).toHaveBeenCalledWith('open foo', '[sad] Fine. No Foo.');
+  });
+
+  it('react() never offers tools and does not call onExchange', async () => {
+    const { chat, seen } = scripted([[t('[happy] Hi.'), calls(open)]]);
+    const tools = registry(ok);
+    const onExchange = vi.fn();
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools, onExchange });
+    await collect(c.react('something'));
+    expect(seen[0].tools).toBeUndefined();
+    expect(tools.call).not.toHaveBeenCalled();
+    expect(onExchange).not.toHaveBeenCalled();
+  });
+
+  it('tool calls without a tools option are ignored', async () => {
+    const { chat, seen } = scripted([[t('[happy] Hi.'), calls(open)]]);
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS' });
+    const events = await collect(c.send('hi'));
+    expect(seen).toHaveLength(1);
+    expect(events.at(-1)).toEqual({ type: 'done', text: 'Hi.' });
+  });
+
+  it('a model without tool support is retried without tools', async () => {
+    const seen: unknown[] = [];
+    const chat: ChatFn = async function* (_m, _s, opts) {
+      seen.push(opts?.tools);
+      if (opts?.tools) throw new ToolsUnsupportedError('no tools');
+      yield t('[happy] Hi.');
+    };
+    const log = vi.fn();
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools: registry(ok), log });
+    const events = await collect(c.send('hi'));
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toBeUndefined();
+    expect(log).toHaveBeenCalledWith('[brain] model refused tools, answering without them');
+    expect(events.at(-1)).toEqual({ type: 'done', text: 'Hi.' });
+  });
+
+  it('cancel during a tool stops the turn', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    let ctxSignal: AbortSignal | undefined;
+    const tools = {
+      schemas: () => [],
+      call: vi.fn(async (_c: ToolCall, ctx: { signal: AbortSignal }) => {
+        ctxSignal = ctx.signal;
+        await gate;
+        return { ok: false, text: 'late', followUp: true } as ToolResult;
+      }),
+    };
+    const { chat, seen } = scripted([[t('[happy] On it.'), calls(open)], [t('never')]]);
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools });
+    const events: ConversationEvent[] = [];
+    const run = (async () => {
+      for await (const e of c.send('x')) events.push(e);
+    })();
+    await vi.waitFor(() => expect(tools.call).toHaveBeenCalled());
+    c.cancel();
+    release();
+    await run;
+    expect(ctxSignal?.aborted).toBe(true);
+    expect(seen).toHaveLength(1);
+    expect(events.some((e) => e.type === 'done' || e.type === 'error')).toBe(false);
+  });
+
+  it('initialHistory is loaded and trimmed', () => {
+    const initial: ChatMessage[] = [
+      { role: 'user', content: 'a' },
+      { role: 'assistant', content: '[neutral] b' },
+      { role: 'user', content: 'c' },
+      { role: 'assistant', content: '[neutral] d' },
+    ];
+    const c = new Conversation({ chat: chatOf([]), systemPrompt: () => 'SYS', maxHistory: 3, initialHistory: initial });
+    expect(c.history).toEqual(initial.slice(2));
   });
 });
