@@ -1,3 +1,4 @@
+import { existsSync, renameSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 export interface StoredMessage { id: number; role: 'user' | 'assistant'; content: string; at: number }
@@ -25,6 +26,9 @@ export interface MemoryStore {
 }
 
 export const MAX_FACTS = 30;
+const SCHEMA_VERSION = 1;
+
+class NewerVersionError extends Error {}
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS messages (
@@ -74,6 +78,9 @@ function reminder(r: Row): Reminder {
 function openDb(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
   try {
+    // Before anything that writes: a file from a newer version must stay exactly as it is.
+    const version = Number(Object.values((db.prepare('PRAGMA user_version').get() as Row | undefined) ?? { v: 0 })[0]);
+    if (version > SCHEMA_VERSION) throw new NewerVersionError('database is from a newer version');
     const check = db.prepare('PRAGMA integrity_check').get() as Row | undefined;
     if (!check || Object.values(check)[0] !== 'ok') throw new Error('integrity check failed');
     if (path !== ':memory:') db.exec('PRAGMA journal_mode = WAL');
@@ -161,12 +168,34 @@ function build(db: DatabaseSync, persistent: boolean): MemoryStore {
   };
 }
 
+const CORRUPT = /not a database|malformed|corrupt/i;
+
+/** A corrupt file is kept (never deleted) under a new name, with its WAL/SHM leftovers. */
+function moveAside(path: string): void {
+  const stamp = `.broken-${Date.now()}`;
+  renameSync(path, path + stamp);
+  for (const ext of ['-wal', '-shm']) if (existsSync(path + ext)) renameSync(path + ext, path + stamp + ext);
+}
+
 export function openMemoryStore(path: string, log: (line: string) => void): MemoryStore {
   try {
     return build(openDb(path), true);
   } catch (err) {
     const m = err instanceof Error ? err.message : String(err);
-    log(`[memory] database unavailable, using memory only: ${m}`);
+    if (err instanceof NewerVersionError) {
+      log('[memory] database is from a newer version, using memory only');
+    } else if (path !== ':memory:' && CORRUPT.test(m)) {
+      try {
+        moveAside(path);
+        const db = openDb(path);
+        log('[memory] database was broken, moved aside and started fresh');
+        return build(db, true);
+      } catch (e2) {
+        log(`[memory] database unavailable, using memory only: ${e2 instanceof Error ? e2.message : String(e2)}`);
+      }
+    } else {
+      log(`[memory] database unavailable, using memory only: ${m}`);
+    }
     return build(openDb(':memory:'), false);
   }
 }

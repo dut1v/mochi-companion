@@ -23,6 +23,7 @@ import { HotkeyCapture, chooseStartupHotkey } from './voice/hotkey-capture';
 import { saveSetting } from './settings-file';
 import {
   NOTICE_EARS_WAKING,
+  NOTICE_MEMORY_BROKEN,
   NOTICE_NO_EARS,
   NOTICE_SNOOZE_OFF,
   NOTICE_SNOOZE_ON,
@@ -346,6 +347,7 @@ app.whenReady().then(() => {
     loopStarted = true;
     eventLoop.start();
     assistant.scheduler.start(appStartedAt);
+    if (!store.persistent) noticeChannel.post(NOTICE_MEMORY_BROKEN); // reminders and memory will not survive a restart
   });
   app.on('will-quit', () => eventLoop.stop());
   // Windows can demote her below a normal window although she is still WS_EX_TOPMOST: re-assert only after detecting it

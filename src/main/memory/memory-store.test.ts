@@ -1,4 +1,5 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -75,12 +76,40 @@ describe('memory store', () => {
     s.close();
   });
 
-  it('a broken file falls back to memory and logs', () => {
-    writeFileSync(file, 'not a database');
+  it('a corrupt file is moved aside (kept) and a fresh persistent database takes its place', () => {
+    writeFileSync(file, 'not a database, just text');
+    const s = openMemoryStore(file, log);
+    expect(s.persistent).toBe(true);
+    const aside = readdirSync(tmp).filter((f) => f.startsWith('memory.sqlite.broken-'));
+    expect(aside).toHaveLength(1);
+    expect(readFileSync(join(tmp, aside[0]), 'utf8')).toBe('not a database, just text');
+    expect(log).toHaveBeenCalledWith('[memory] database was broken, moved aside and started fresh');
+    s.addFact('x', 1);
+    s.close();
+    const again = openMemoryStore(file, log); // the fresh file really persists
+    expect(again.persistent).toBe(true);
+    expect(again.facts()).toHaveLength(1);
+    again.close();
+  });
+
+  it('a database from a newer version is left untouched and memory-only is used', () => {
+    const db = new DatabaseSync(file);
+    db.exec('CREATE TABLE future (x); INSERT INTO future VALUES (1); PRAGMA user_version = 5;');
+    db.close();
+    const before = readFileSync(file);
     const s = openMemoryStore(file, log);
     expect(s.persistent).toBe(false);
+    expect(log).toHaveBeenCalledWith('[memory] database is from a newer version, using memory only');
+    s.close();
+    expect(readFileSync(file).equals(before)).toBe(true);
+    expect(readdirSync(tmp)).toEqual(['memory.sqlite']);
+    expect(existsSync(file)).toBe(true);
+  });
+
+  it('a read-only or otherwise unusable path stays memory-only without moving anything', () => {
+    const s = openMemoryStore(join(tmp, 'no-such-dir', 'memory.sqlite'), log);
+    expect(s.persistent).toBe(false);
     expect(log.mock.calls.some((c) => String(c[0]).includes('database unavailable'))).toBe(true);
-    expect(typeof s.addFact('x', 1)).toBe('object');
     s.close();
   });
 

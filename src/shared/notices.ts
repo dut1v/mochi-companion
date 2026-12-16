@@ -6,6 +6,10 @@ export const NOTICE_EARS_WAKING: Notice = { emotion: 'sleepy', text: 'Hold on, m
 export function noticeEarsReady(hotkey: string | null): Notice {
   return { emotion: 'happy', text: hotkey ? `My ears work now. Press ${hotkey} and talk.` : 'My ears work now.' };
 }
+export const NOTICE_MEMORY_BROKEN: Notice = {
+  emotion: 'annoyed',
+  text: "My memory notebook is broken. I'll forget everything when I close, dummy."
+};
 export const NOTICE_MIC: Notice = { emotion: 'sad', text: "I can't hear you... Is the microphone allowed in Windows settings?" };
 export function noticeHotkeyTaken(hotkey: string): Notice {
   return {
