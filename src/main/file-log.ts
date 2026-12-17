@@ -1,4 +1,5 @@
 import { appendFileSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { format } from 'node:util';
 
@@ -42,9 +43,24 @@ function stamp(d: Date): string {
   );
 }
 
-/** Log file `dir\mochi.log`; at 1 MB it becomes `mochi.old.log`. A failing file system makes the log silent, never throws. */
-export function createFileLog(dir: string, fs: LogFs = realFs, now: () => Date = () => new Date()): FileLog {
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Replaces the profile folder (it holds the user name) with %USERPROFILE%, in \ and / form, any case. */
+function profileRedactor(home: string): (line: string) => string {
+  const trimmed = home.replace(/[\\/]+$/, '');
+  if (trimmed.length < 4) return (line) => line; // no real profile folder to hide
+  const pattern = trimmed.split(/[\\/]/).map(escapeRe).join('[\\\\/]');
+  const re = new RegExp(pattern, 'gi');
+  return (line) => line.replace(re, '%USERPROFILE%');
+}
+
+/**
+ * Log file `dir\mochi.log`; at 1 MB it becomes `mochi.old.log`. A failing file system makes the log silent, never throws.
+ * The profile folder never reaches the file: people attach this log to bug reports.
+ */
+export function createFileLog(dir: string, fs: LogFs = realFs, now: () => Date = () => new Date(), home: string = homedir()): FileLog {
   const path = join(dir, 'mochi.log');
+  const redact = profileRedactor(home);
   const oldPath = join(dir, 'mochi.old.log');
   const rotate = (): void => {
     const size = fs.size(path);
@@ -61,7 +77,7 @@ export function createFileLog(dir: string, fs: LogFs = realFs, now: () => Date =
     write(line) {
       try {
         rotate();
-        fs.append(path, `${stamp(now())} ${line}\n`);
+        fs.append(path, `${stamp(now())} ${redact(line)}\n`);
       } catch {
         /* the log stays silent */
       }

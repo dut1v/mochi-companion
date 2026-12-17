@@ -31,6 +31,18 @@ describe('file log', () => {
     expect(calls.appended[0]![1]).toBe('2026-12-16 19:05:01.123 x\n');
   });
 
+  it('the profile folder (it holds the user name) never reaches the file', () => {
+    const { fs, calls } = fakeFs();
+    const log = createFileLog('D:\\logs', fs, fixed, 'C:\\Users\\Ivan');
+    log.write("ERROR [config] EPERM: open 'C:\\Users\\Ivan\\AppData\\Roaming\\neko-companion\\config\\settings.json'");
+    log.write('[setup] failed to load file:///C:/Users/Ivan/AppData/Local/Programs/Mochi/setup.html');
+    log.write('lower case c:\\users\\ivan\\x');
+    const text = calls.appended.map(([, t]) => t).join('');
+    expect(text).not.toMatch(/ivan/i);
+    expect(text).toContain('%USERPROFILE%\\AppData\\Roaming');
+    expect(text).toContain('%USERPROFILE%/AppData/Local');
+  });
+
   it('rotates to mochi.old.log at 1 MB, on start and while writing', () => {
     const a = fakeFs(LOG_MAX_BYTES);
     createFileLog('D:\\logs', a.fs, fixed);
