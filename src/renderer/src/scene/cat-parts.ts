@@ -20,8 +20,11 @@ export interface CatParts {
   tail: SpringJointLike[];
 }
 
-const isEarName = (name: string): boolean => /ear(?!ring)/i.test(name) && !/hair/i.test(name);
-const isTailName = (name: string): boolean => /tail/i.test(name);
+// "Ear" with a capital E, or "ear" not preceded by a letter (so not Rear, Gear, Beard); never an earring.
+const isEarName = (name: string): boolean =>
+  /Ear(?![Rr]ing)|(?<![a-zA-Z])ear(?![Rr]ing)/.test(name) && !/hair/i.test(name);
+// Hair "tails" (ponytails, twin tails) are not a cat tail.
+const isTailName = (name: string): boolean => /tail/i.test(name) && !/hair|pony|twin/i.test(name);
 const LEFT = /(^|[^a-z])l([^a-z]|$)|left/i;
 const RIGHT = /(^|[^a-z])r([^a-z]|$)|right/i;
 

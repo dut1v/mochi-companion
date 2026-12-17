@@ -78,4 +78,27 @@ describe('findCatParts', () => {
     expect(parts.leftEar).toBeNull();
     expect(parts.rightEar).toBeNull();
   });
+
+  it('ear names: words that only contain "ear" and earrings are not ears', () => {
+    const head = bone('Head');
+    const notEars = ['Skirt_Rear_L', 'J_Sec_Gear_L', 'Beard_01', 'Beard_L_01', 'EarRing_L', 'earring_L'];
+    for (const name of notEars) {
+      const parts = findCatParts([joint(bone(name, head))]);
+      expect(parts.leftEar, name).toBeNull();
+      expect(parts.rightEar, name).toBeNull();
+    }
+    for (const name of ['ear_L', 'Ear.L', 'J_Opt_L_CatEar2_01']) {
+      expect(findCatParts([joint(bone(name, head))]).leftEar?.joints.length, name).toBe(1);
+    }
+  });
+
+  it('tail names: hair tails are not a tail', () => {
+    const hips = bone('J_Bip_C_Hips');
+    for (const name of ['J_Sec_Hair_PonyTail_01', 'PonyTail_01', 'TwinTail_L_01']) {
+      expect(findCatParts([joint(bone(name, hips))]).tail, name).toEqual([]);
+    }
+    const t1 = bone('J_Opt_C_CatTail1_01', hips);
+    const t8end = bone('J_Opt_C_CatTail8_end_01', t1);
+    expect(names(findCatParts([joint(t8end), joint(t1)]).tail)).toEqual(['J_Opt_C_CatTail1_01', 'J_Opt_C_CatTail8_end_01']);
+  });
 });
