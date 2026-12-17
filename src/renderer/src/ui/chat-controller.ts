@@ -34,6 +34,13 @@ export interface Chat {
   readonly bubbleVisible: boolean;
   /** The microphone is listening (counts as busy: main's event lines are not shown). */
   setListening(on: boolean): void;
+  /** Face shown instead of the reply's emotion while a touch reaction plays; null hands it back. */
+  setFaceOverride(e: Emotion | null): void;
+  /** The reply's emotion (what she shows when nothing overrides it). */
+  readonly emotion: Emotion;
+  readonly listening: boolean;
+  /** Input open, listening or bubble on screen. */
+  readonly busy: boolean;
   /** Closes the text input without sending (quiet mode hides her). */
   closeInput(): void;
   /** Cuts the voice and the current reply short (the user spoke over her). */
@@ -58,6 +65,7 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
   const anchor = new Vector3();
 
   let targetEmotion: Emotion = 'neutral';
+  let faceOverride: Emotion | null = null; // a touch reaction's face; wins over targetEmotion, which keeps its own logic
   let current: Record<string, number> = {};
   const gate = new ReplyGate();
 
@@ -253,6 +261,18 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
       listening = on;
       if (on) dropPendingEvent();
     },
+    setFaceOverride(e) {
+      faceOverride = e;
+    },
+    get emotion() {
+      return targetEmotion;
+    },
+    get listening() {
+      return listening;
+    },
+    get busy() {
+      return busy();
+    },
     interrupt() {
       turn.interrupt();
       bubble.hideNow();
@@ -270,7 +290,7 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
     update(dt) {
       if (!bubble.visible && !eventPending) targetEmotion = 'neutral';
 
-      const next = blendExpressions(current, EMOTION_EXPRESSIONS[targetEmotion], dt);
+      const next = blendExpressions(current, EMOTION_EXPRESSIONS[faceOverride ?? targetEmotion], dt);
       const manager = vrm.expressionManager;
       if (manager) {
         for (const key of Object.keys(current)) {

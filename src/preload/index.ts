@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/ipc';
-import type { Notice, Point, Rect, ReplyEvent, VoiceConfig, VrmFileResult } from '../shared/types';
+import type { Notice, Point, Rect, ReplyEvent, TouchReport, VoiceConfig, VrmFileResult } from '../shared/types';
 
 export interface NekoApi {
   getVrm(): Promise<VrmFileResult>;
@@ -12,6 +12,8 @@ export interface NekoApi {
   onCursor(cb: (cursor: Point, win: Rect) => void): () => void;
   focusWindow(): void;
   reportIdle(): void;
+  /** She was petted or poked (sent only while she is not busy); main decides whether she answers in words. */
+  touch(t: TouchReport): void;
   sendMessage(text: string): Promise<number>;
   sendVoice(audio: Uint8Array): Promise<number>;
   interrupt(): void;
@@ -41,6 +43,7 @@ const api: NekoApi = {
   onCursor: (cb) => subscribe<[Point, Rect]>(IPC.cursor, cb),
   focusWindow: () => ipcRenderer.send(IPC.focusWindow),
   reportIdle: () => ipcRenderer.send(IPC.overlayIdle),
+  touch: (t) => ipcRenderer.send(IPC.touch, t),
   sendMessage: (text) => ipcRenderer.invoke(IPC.brainSend, text),
   sendVoice: (audio) => ipcRenderer.invoke(IPC.voiceSend, audio),
   interrupt: () => ipcRenderer.send(IPC.interrupt),

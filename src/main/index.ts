@@ -48,6 +48,7 @@ import { createPresenceStore, PresenceTracker } from './events/presence-tracker'
 import { Director } from './director/director';
 import { loadEventLines, LinePicker } from './events/event-lines';
 import { EventSpeaker } from './events/event-speaker';
+import { parseTouch, TouchWords } from './events/touch-words';
 import { EventLoop, createLoadSampler } from './events/event-loop';
 import { watchDownloads } from './events/downloads';
 import { QuietMode } from './quiet/quiet-mode';
@@ -524,6 +525,27 @@ app.whenReady().then(async () => {
   ipcMain.on(IPC.overlayIdle, (e) => {
     if (e.sender !== win.webContents) return;
     quietMode.rendererIdle(Date.now());
+  });
+  // --- Stage 8: words for touches (the body has already reacted in the renderer) ---
+  // Same switches as PC-event comments (live settings object, chattiness, snooze, quiet mode, a running turn),
+  // but touches have their own pause and never go through the director. The log has kind, place, count, verdict only.
+  const touchWords = new TouchWords();
+  ipcMain.on(IPC.touch, (e, raw) => {
+    if (e.sender !== win.webContents) return;
+    const t = parseTouch(raw);
+    if (!t) return;
+    const verdict = touchWords.consider(Date.now(), {
+      enabled: settings.events.enabled,
+      chattiness: eventLoop.chattiness,
+      snoozed: eventLoop.snoozed,
+      quiet: quietMode.active,
+      busy: runner.busy
+    });
+    log(`[touch] ${t.kind === 'poke' ? `poke ${t.where} ${t.count}` : 'pet'}: ${verdict}`);
+    if (verdict !== 'speak') return;
+    speaker.speak(t).catch((err: unknown) => {
+      log(`[touch] speak failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
   });
   const downloads = watchDownloads(app.getPath('downloads'), (file) => {
       if (!loopStarted) return; // not spoken into a renderer that is not ready yet

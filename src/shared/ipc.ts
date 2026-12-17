@@ -8,6 +8,7 @@ export const IPC = {
   cursor: 'overlay:cursor',
   focusWindow: 'overlay:focus',
   overlayIdle: 'overlay:idle', // renderer -> main, no data: bubble hid and nothing is going on
+  touch: 'overlay:touch', // renderer -> main, TouchReport: she was petted or poked while not busy
   brainSend: 'brain:send',
   brainEvent: 'brain:event',
   voiceSend: 'voice:send',

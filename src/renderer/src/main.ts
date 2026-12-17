@@ -4,6 +4,9 @@ import { HoverTracker } from './scene/hover';
 import { loadVrmFromBuffer } from './scene/vrm';
 import { createLife } from './scene/life';
 import { cursorToNdc } from './scene/look';
+import { createVrmBody } from './scene/vrm-body';
+import { Behavior, type PointerSample } from './behavior/behavior';
+import type { Body } from './behavior/body-intent';
 import { createChat } from './ui/chat-controller';
 import { ListenBadge } from './ui/listen-badge';
 import { VoiceInput } from './voice/voice-input';
@@ -35,7 +38,17 @@ interface PointerControl {
   setForced(on: boolean): void;
 }
 
-function setupPointer(readAlpha: (x: number, y: number) => number): PointerControl {
+/** What feels the mouse (petting, pokes). Exists once the VRM is loaded; before that the mouse only hovers, drags and clicks. */
+interface Touchable {
+  behavior: Behavior;
+  body: Body;
+}
+
+function pointerSample(e: MouseEvent): PointerSample {
+  return { clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY, buttons: e.buttons };
+}
+
+function setupPointer(readAlpha: (x: number, y: number) => number, touchable: () => Touchable | null): PointerControl {
   const hover = new HoverTracker();
   const apply = (state: boolean | null) => {
     if (state !== null) window.neko.setInteractive(state);
@@ -54,6 +67,10 @@ function setupPointer(readAlpha: (x: number, y: number) => number): PointerContr
 
   window.addEventListener('mousemove', (e) => {
     lastMouse = { x: e.clientX, y: e.clientY };
+    // Before the drag check: moves during a drag tell the poke detector that the press moved the window.
+    // Only mousemove feeds the behavior (pointermove would report the same move twice).
+    const t = touchable();
+    if (t) t.behavior.pointerMove(pointerSample(e), t.body.headRegion());
     if (session.active) return;
     const schedule = pending === null;
     pending = { x: e.clientX, y: e.clientY };
@@ -69,6 +86,8 @@ function setupPointer(readAlpha: (x: number, y: number) => number): PointerContr
     lastClient = { x: e.clientX, y: e.clientY };
     canvas.setPointerCapture(e.pointerId);
     apply(hover.setForced(true));
+    const t = touchable();
+    if (t) t.behavior.pointerDown(pointerSample(e), t.body.headRegion()); // a press that starts a drag may be a poke
     window.neko.dragDown(lastScreen);
   });
 
@@ -85,6 +104,7 @@ function setupPointer(readAlpha: (x: number, y: number) => number): PointerContr
     if (at) {
       lastScreen = { x: at.screenX, y: at.screenY };
       lastClient = { x: at.clientX, y: at.clientY };
+      touchable()?.behavior.pointerUp(pointerSample(at)); // the owner's pointerup / pointercancel
     }
     window.neko.dragUp(lastScreen);
     apply(hover.setForced(false));
@@ -95,6 +115,8 @@ function setupPointer(readAlpha: (x: number, y: number) => number): PointerContr
   window.addEventListener('pointercancel', onUp);
   canvas.addEventListener('lostpointercapture', (e) => end(e.pointerId));
   window.addEventListener('blur', () => end());
+  // A double-click (it opens the input) is never a poke.
+  window.addEventListener('dblclick', () => touchable()?.behavior.doubleClick());
 
   return {
     setForced(on) {
@@ -106,7 +128,8 @@ function setupPointer(readAlpha: (x: number, y: number) => number): PointerContr
 
 async function init(): Promise<void> {
   const stage = createStage(canvas);
-  const pointer = setupPointer(stage.readAlpha);
+  let touchable: Touchable | null = null; // set right after the VRM loads
+  const pointer = setupPointer(stage.readAlpha, () => touchable);
   // Subscribe before the (slow) VRM load so the first cursor broadcast is not lost.
   let cursorNdc: Point | null = null;
   window.neko.onCursor((cursor, win) => {
@@ -116,6 +139,10 @@ async function init(): Promise<void> {
   if (!res.ok) return showError(res.error);
   const vrm = await loadVrmFromBuffer(res.data);
   stage.scene.add(vrm.scene);
+  // Before the first frame: the body reads rest rotations (ear bases: their parent's frame) and spring settings once.
+  const body = createVrmBody(vrm, stage.camera, () => ({ width: canvas.clientWidth, height: canvas.clientHeight }));
+  const behavior = new Behavior({ now: () => performance.now(), onTouch: (t) => window.neko.touch(t) });
+  touchable = { behavior, body };
   const life = createLife(vrm, stage.camera);
   const voice = await window.neko.getVoiceConfig();
   const chat = createChat({
@@ -156,11 +183,22 @@ async function init(): Promise<void> {
   window.addEventListener('dblclick', (e) => {
     if (stage.readAlpha(e.clientX, e.clientY) > 16) chat.open();
   });
-  // Order: life (bones, blink, lookAt target) -> chat (emotion expressions, bubble) -> vrm.update,
-  // which applies everything set above. Chat never touches 'blink'; life owns it.
+  // Order: behavior (this frame's body intent, touch reports) -> life (bones, blink and eyelids, lookAt target)
+  // -> body (ears, tail, arms, one-shots on top of life's pose) -> chat (emotion expressions or the touch face,
+  // mouth, bubble) -> vrm.update, which applies everything set above. Chat never touches 'blink'; life owns it.
+  // The body never touches expressions.
   stage.onFrame((dt) => {
+    const intent = behavior.update(dt * 1000, {
+      emotion: chat.emotion,
+      listening: chat.listening,
+      talking: chat.bubbleVisible,
+      dozing: dozing && !chat.bubbleVisible,
+      busy: chat.busy
+    });
     life.setDozing(dozing && !chat.bubbleVisible); // awake while she is talking
-    life.update(dt, cursorNdc);
+    life.update(dt, cursorNdc, { minClosed: intent.eyelids, forceOpen: intent.eyesOpen });
+    body.apply(intent, dt);
+    chat.setFaceOverride(intent.face);
     chat.update(dt);
     vrm.update(dt);
   });
