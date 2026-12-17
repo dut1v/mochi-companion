@@ -1,0 +1,58 @@
+{
+  "vrmPath": "models/mochi.vrm",
+  "userName": "",
+  "ollama": {
+    "host": "http://127.0.0.1:11434",
+    "model": "ornith-1.5:9b",
+    "keepAlive": "30m",
+    "disableThinking": true
+  },
+  "voice": {
+    "enabled": true,
+    "mode": "silent",
+    "port": 8765,
+    "voice": "af_heart",
+    "speed": 1,
+    "volume": 0.9,
+    "hotkey": "`",
+    "whisperModel": "small",
+    "silenceMs": 1000
+  },
+  "events": {
+    "enabled": true,
+    "chattiness": "normal",
+    "ignoreApps": [
+      "KeePass.exe",
+      "KeePassXC.exe",
+      "1Password.exe",
+      "Bitwarden.exe",
+      "Dashlane.exe",
+      "LastPass.exe",
+      "NordPass.exe",
+      "Enpass.exe",
+      "RoboForm.exe"
+    ],
+    "ignoreTitleWords": [
+      "InPrivate",
+      "Incognito",
+      "Private Browsing",
+      "Приватный просмотр",
+      "Инкогнито",
+      "KeePass",
+      "Bitwarden",
+      "1Password",
+      "LastPass"
+    ],
+    "longSessionHours": 2
+  },
+  "quiet": {
+    "autoFullscreen": true,
+    "games": [],
+    "ignoreFullscreenApps": []
+  },
+  "tools": {
+    "enabled": true,
+    "searchUrl": "https://www.google.com/search?q=",
+    "extraApps": {}
+  }
+}
