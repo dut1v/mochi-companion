@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, win32 } from 'node:path';
 
-type FactorySettings = { userName?: unknown; events?: { ignoreFullscreenApps?: unknown } };
+type FactorySettings = { userName?: unknown; quiet?: { ignoreFullscreenApps?: unknown; games?: unknown } };
 
 function parseSettings(text: string): FactorySettings | null {
   try {
@@ -30,9 +30,11 @@ export function checkReleaseFiles(root: string, fs: { exists(p: string): boolean
       if (typeof s.userName === 'string' && s.userName !== '') {
         problems.push('config/settings.default.json: userName must be empty (every new user names themselves)');
       }
-      const apps = s.events?.ignoreFullscreenApps;
-      if (Array.isArray(apps) && apps.length > 0) {
-        problems.push('config/settings.default.json: events.ignoreFullscreenApps must be empty (those are your apps, not everyone\'s)');
+      for (const key of ['ignoreFullscreenApps', 'games'] as const) {
+        const list = s.quiet?.[key];
+        if (Array.isArray(list) && list.length > 0) {
+          problems.push(`config/settings.default.json: quiet.${key} must be empty (those are your apps, not everyone's)`);
+        }
       }
     }
   }
