@@ -13,3 +13,4 @@ __pycache__/
 
 resources/sounds/*/*
 !resources/sounds/*/.gitkeep
+dist/

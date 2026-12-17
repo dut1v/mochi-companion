@@ -1,0 +1,51 @@
+// Run before electron-builder (npm run dist): stops a build that would ship without the model,
+// with someone's name or apps in the factory settings, or without the license.
+// Run: npx.cmd tsx scripts/check-release-files.ts
+import { existsSync, readFileSync } from 'node:fs';
+import { join, win32 } from 'node:path';
+
+type FactorySettings = { userName?: unknown; events?: { ignoreFullscreenApps?: unknown } };
+
+function parseSettings(text: string): FactorySettings | null {
+  try {
+    const v: unknown = JSON.parse(text);
+    return typeof v === 'object' && v !== null ? (v as FactorySettings) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function checkReleaseFiles(root: string, fs: { exists(p: string): boolean; read(p: string): string }): string[] {
+  const at = (...parts: string[]) => win32.join(root, ...parts);
+  const problems: string[] = [];
+  if (!fs.exists(at('models', 'mochi.vrm'))) problems.push('models/mochi.vrm is missing: put your VRM model there before building');
+
+  const defaults = at('config', 'settings.default.json');
+  if (!fs.exists(defaults)) {
+    problems.push('config/settings.default.json is missing');
+  } else {
+    const s = parseSettings(fs.read(defaults));
+    if (s === null) problems.push('config/settings.default.json is not valid JSON');
+    if (s) {
+      if (typeof s.userName === 'string' && s.userName !== '') {
+        problems.push('config/settings.default.json: userName must be empty (every new user names themselves)');
+      }
+      const apps = s.events?.ignoreFullscreenApps;
+      if (Array.isArray(apps) && apps.length > 0) {
+        problems.push('config/settings.default.json: events.ignoreFullscreenApps must be empty (those are your apps, not everyone\'s)');
+      }
+    }
+  }
+
+  if (!fs.exists(at('LICENSE'))) problems.push('LICENSE is missing');
+  if (!fs.exists(at('helper', 'requirements-cuda.txt'))) problems.push('helper/requirements-cuda.txt is missing');
+  return problems;
+}
+
+if (require.main === module) {
+  const root = join(__dirname, '..');
+  const problems = checkReleaseFiles(root, { exists: existsSync, read: (p) => readFileSync(p, 'utf8') });
+  for (const p of problems) console.error(`release check: ${p}`);
+  if (problems.length > 0) process.exit(1);
+  console.log('release check: ok');
+}

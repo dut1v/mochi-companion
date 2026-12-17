@@ -1,22 +1,20 @@
 {
   "name": "neko-companion",
   "version": "1.0.0",
-  "description": "",
+  "description": "A desktop catgirl companion that runs fully on your PC",
   "main": "out/main/index.js",
-  "directories": {
-    "doc": "docs"
-  },
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "test": "vitest run",
     "test:helper": "cd helper && .venv\\Scripts\\python.exe -m pytest -q",
-    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json"
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "dist": "npm run build && tsx scripts/check-release-files.ts && electron-builder --win nsis"
   },
   "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "author": "dut1v",
+  "license": "MIT",
   "type": "commonjs",
   "dependencies": {
     "@pixiv/three-vrm": "^3.6.1",
@@ -29,6 +27,7 @@
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
     "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

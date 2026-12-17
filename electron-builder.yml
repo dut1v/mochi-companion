@@ -1,0 +1,44 @@
+# Builds dist/Mochi-Setup-<version>.exe: a per-user installer (no admin rights). Run: npm.cmd run dist
+appId: com.nekocompanion.mochi
+productName: Mochi
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - config/settings.default.json
+  - config/character.md
+  - config/event-lines.json
+  - '!config/settings.json'
+asarUnpack:
+  - node_modules/koffi/**
+# Next to the app, under resources\: the same relative paths the dev copy uses (contentRoot).
+extraResources:
+  - from: helper/neko_helper
+    to: helper/neko_helper
+    filter: ['**/*', '!**/__pycache__/**']
+  - from: helper/requirements.txt
+    to: helper/requirements.txt
+  - from: helper/requirements-cuda.txt
+    to: helper/requirements-cuda.txt
+  - from: models/mochi.vrm
+    to: models/mochi.vrm
+  - from: resources/sounds
+    to: resources/sounds
+    filter: ['README.md', '**/.gitkeep']
+win:
+  target: nsis
+  icon: resources/mochi.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  runAfterFinish: true
+  multiLanguageInstaller: true
+  installerLanguages: [en_US, ru_RU]
+  license: LICENSE
+  include: build/installer.nsh
+  artifactName: Mochi-Setup-${version}.${ext}

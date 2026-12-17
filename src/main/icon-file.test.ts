@@ -12,7 +12,7 @@ function image(size: number, firstRowFill: number): { size: number; bgra: Buffer
 
 describe('encodeIco', () => {
   it('lists the sizes the icon needs', () => {
-    expect([...ICON_SIZES]).toEqual([16, 24, 32, 48, 64, 128]);
+    expect([...ICON_SIZES]).toEqual([16, 24, 32, 48, 64, 128, 256]);
   });
 
   it('encodes a valid ICO', () => {
