@@ -42,3 +42,13 @@ export function resolveAppPaths(o: {
     downloadsDir: win32.join(o.localAppData, DOWNLOADS_DIR_NAME)
   };
 }
+
+/** Written into <downloads>\voice only after the voice helper's packages installed completely. */
+export function voiceReadyMarker(downloadsDir: string): string {
+  return win32.join(downloadsDir, 'voice', 'mochi-ready');
+}
+
+/** Written into <downloads>\whisper only after that Whisper model downloaded completely. */
+export function whisperReadyMarker(downloadsDir: string, size: 'small' | 'medium'): string {
+  return win32.join(downloadsDir, 'whisper', `mochi-${size}-ready`);
+}

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { win32 } from 'node:path';
-import type { AppPaths } from '../app-paths';
+import { voiceReadyMarker, whisperReadyMarker, type AppPaths } from '../app-paths';
 import type { HelperHealth, VoiceSettings } from '../../shared/types';
 import type { HelperClient } from './helper-client';
 
@@ -19,25 +19,34 @@ export interface HelperLocation {
   kokoroDir: string;
 }
 
-const WHISPER_MODEL_DIRS = ['models--Systran--faster-whisper-small', 'models--Systran--faster-whisper-medium'];
-
 /**
- * The first-setup window installs Python into <downloads>\voice and Whisper into <downloads>\whisper; those win.
+ * The first-setup window installs Python into <downloads>\voice and Whisper into <downloads>\whisper; those win,
+ * but only once their ready marker is there (a half-done install does not count).
  * Only the dev copy may fall back to the project's helper\.venv and resources\whisper (from setup-voice.ps1).
  */
 export function findHelper(paths: AppPaths, exists: (p: string) => boolean): HelperLocation | null {
   const downloadedPython = win32.join(paths.downloadsDir, 'voice', 'Scripts', 'python.exe');
   const devPython = win32.join(paths.appRoot, 'helper', '.venv', 'Scripts', 'python.exe');
-  const python = exists(downloadedPython) ? downloadedPython : !paths.packaged && exists(devPython) ? devPython : null;
+  const downloadedReady = exists(voiceReadyMarker(paths.downloadsDir)) && exists(downloadedPython);
+  const python = downloadedReady ? downloadedPython : !paths.packaged && exists(devPython) ? devPython : null;
   if (python === null) return null;
   const downloadedWhisper = win32.join(paths.downloadsDir, 'whisper');
-  const hasDownloadedWhisper = WHISPER_MODEL_DIRS.some((d) => exists(win32.join(downloadedWhisper, d)));
+  const hasDownloadedWhisper = (['small', 'medium'] as const).some((size) => exists(whisperReadyMarker(paths.downloadsDir, size)));
   return {
     python,
     cwd: win32.join(paths.contentRoot, 'helper'),
     whisperDir: hasDownloadedWhisper || paths.packaged ? downloadedWhisper : win32.join(paths.appRoot, 'resources', 'whisper'),
     kokoroDir: win32.join(paths.contentRoot, 'resources', 'voice')
   };
+}
+
+/** Whisper sizes already there: downloaded ones by their ready marker; the dev copy also has the project's resources\whisper. */
+export function findWhisperModels(paths: AppPaths, exists: (p: string) => boolean): ('small' | 'medium')[] {
+  return (['small', 'medium'] as const).filter(
+    (size) =>
+      exists(whisperReadyMarker(paths.downloadsDir, size)) ||
+      (!paths.packaged && exists(win32.join(paths.appRoot, 'resources', 'whisper', `models--Systran--faster-whisper-${size}`)))
+  );
 }
 
 export function buildHelperCommand(voice: VoiceSettings, loc: HelperLocation): HelperCommand {
