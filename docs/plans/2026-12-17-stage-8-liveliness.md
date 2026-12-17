@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Mochi сама делает мелкие движения, а ушки и хвост показывают её настроение. На поглаживание и тычок она всегда реагирует телом и иногда словами. Поведение отделено от тела VRM, чтобы его потом подхватило Live2D-тело.
+**Goal:** Mochi сама делает мелкие движения, а ушки, хвост и руки показывают её настроение. На поглаживание и тычок она всегда реагирует телом и иногда словами. Поведение отделено от тела VRM, чтобы его потом подхватило Live2D-тело.
 
 **Architecture:**
 - **Поведение** живёт в `src/renderer/src/behavior/`, это чистый TypeScript без three.js. Сюда входят расписание мелких движений, распознавание жестов мыши и реакции. На каждый кадр поведение выдаёт «намерение тела» (`BodyIntent`), а при касании отправляет сообщение.
-- **Тело VRM** состоит из `src/renderer/src/scene/vrm-body.ts`, `cat-parts.ts` и `head-region.ts`. Оно переводит намерение в повороты костей и силы пружин ушей и хвоста и сообщает, где на экране голова. Live2D позже реализует тот же интерфейс `Body`.
+- **Тело VRM** состоит из `src/renderer/src/scene/vrm-body.ts`, `cat-parts.ts`, `head-region.ts` и `arm-poses.ts`. Оно переводит намерение в повороты костей (корпус, руки, пальцы, основания ушей) и силы пружин ушей и хвоста и сообщает, где на экране голова. Live2D позже реализует тот же интерфейс `Body`.
 - **Порядок кадра:** `behavior.update` → `life.update` (с веками из намерения) → `body.apply` → `chat.setFaceOverride` → `chat.update` → `vrm.update`.
 - **Слова на касание:**
   - renderer отправляет `overlay:touch`;
@@ -36,7 +36,12 @@
 - **Пауза для слов** резервируется в момент решения «говорить», поэтому два быстрых касания не дают двух реплик.
 - **Новые виды событий `pet` / `poke`** добавлены в `PcEvent`, чтобы `EventSpeaker` и `config/event-lines.json` работали без изменений. Директор их никогда не видит, в `KIND_COOLDOWN_MS` для них стоит 0 с комментарием.
 - **Уши.** Если у уха есть своя кость основания вне пружины, она поворачивается. Если нет, ухо двигается силой пружины, как хвост.
-- **Не в этом плане:** VRMA (подход 3 дизайна), Live2D, жесты руками во время речи, новые настройки. Это переезжает в заметки (Task 8).
+- **Руки** (решение пользователя «позы по настроению»):
+  - пять поз: `rest`, `crossed` (скрещены), `clasped` (сцеплены перед собой), `droop` (плечи опущены), `guard` (к груди);
+  - пальцы всегда чуть согнуты;
+  - лёгкое покачивание в такт дыханию живёт в `life.ts`, рядом с самим дыханием;
+  - углы поз — стартовые значения, их подбираем на живой проверке, чтобы руки не проходили сквозь тело.
+- **Не в этом плане:** VRMA (подход 3 дизайна), Live2D, жесты руками во время речи, новые настройки. Это переезжает в заметки (Task 9).
 
 ## Global Constraints
 
@@ -60,7 +65,9 @@
 - **Кто чем владеет в кадре.**
   - Веса эмоций и губы (`aa`) пишет только чат-контроллер, `blink` пишет только `life.ts`.
   - Тело VRM выражения не трогает.
-  - Тело только добавляет к поворотам, которые `life.ts` поставил в этом кадре, и ничего не копит между кадрами.
+  - `life.ts` каждый кадр задаёт целиком только эти составляющие: `leftUpperArm.z`, `rightUpperArm.z`, `leftLowerArm.z`, `rightLowerArm.z`, `spine.x`, `head.x`, `head.y`. К ним тело прибавляет своё смещение.
+  - Все остальные кости и составляющие, которые трогает тело (`hips`, плечи, `x`/`y` рук, кисти, пальцы, основания ушей), оно при создании запоминает в исходном виде и каждый кадр пишет как «исходное + смещение».
+  - Так тело ничего не копит между кадрами. Это закрепляет тест «apply не накапливает» (Task 7).
   - Суставы пружин тело не поворачивает напрямую, а меняет их `settings`: от исходных значений, без накопления.
 - **Кадр окна.** Камера `scene/stage.ts`: fov 30, позиция (0, 0.95, 4.3). Руки и хвост не выходят за кадр 400×600.
 - **Мышь.** Перетаскивание, двойной клик, правый клик и пропуск кликов сквозь окно работают как раньше. Поглаживание не вызывает `setInteractive`.
@@ -73,8 +80,8 @@
 1. **Двойной клик** по ней открывает поле ввода и не даёт тычка: ни вздрагивания, ни слов. Тест в Task 3.
 2. **Перетаскивание окна.** Окно едет за мышью, поэтому в координатах окна мышь почти стоит на месте. Тычком это не считается, потому что сравниваются экранные координаты. Тест в Task 3.
 3. **Модель без ушей и хвоста** (например, пример VRM) грузится и двигается без ошибок. Тест в Task 5.
-4. **Серия тычков и тычок во время её речи.** На серию приходит одна реплика за паузу, а речь не перебивается. Тесты в Task 4 (нет сообщения, пока она занята) и Task 7 (пауза, занятость).
-5. **«Помолчи час», выключенные комментарии и показ поверх игры:** тело реагирует, слов нет. Тест в Task 7.
+4. **Серия тычков и тычок во время её речи.** На серию приходит одна реплика за паузу, а речь не перебивается. Тесты в Task 4 (нет сообщения, пока она занята) и Task 8 (пауза, занятость).
+5. **«Помолчи час», выключенные комментарии и показ поверх игры:** тело реагирует, слов нет. Тест в Task 8.
 
 ---
 
@@ -92,6 +99,7 @@
 ```ts
 export type EarPose = 'rest' | 'up' | 'forward' | 'back' | 'side' | 'droop' | 'soft';
 export type TailMode = 'sway' | 'wag' | 'lash' | 'swish' | 'still' | 'limp';
+export type ArmPose = 'rest' | 'crossed' | 'clasped' | 'droop' | 'guard';
 export type BodyAction =
   | { kind: 'ear-twitch'; side: 'left' | 'right' }
   | { kind: 'tail-flick' }
@@ -103,6 +111,7 @@ export const ACTION_MS: Record<BodyAction['kind'], number>; // ear-twitch 400, t
 export interface BodyIntent {
   ears: EarPose;
   tail: TailMode;
+  arms: ArmPose;
   /** One-shots that start this frame; the body plays each for ACTION_MS[kind]. */
   actions: BodyAction[];
   /** Face shown instead of the reply's emotion; null = the chat decides. */
@@ -124,17 +133,27 @@ export interface Body {
 - Produces (`mood.ts`):
 
 ```ts
-export interface MoodInput { emotion: Emotion; listening: boolean; dozing: boolean; petting: boolean; poked: boolean }
+export interface MoodInput {
+  emotion: Emotion; listening: boolean; dozing: boolean; petting: boolean;
+  /** A poke reaction is playing. */
+  poked: boolean;
+  /** That reaction is angry (2nd poke or more within a minute). */
+  angry: boolean;
+}
 export function earsFor(m: MoodInput): EarPose;
 export function tailFor(m: MoodInput): TailMode;
+export function armsFor(m: MoodInput): ArmPose;
 ```
 
-Приоритет для ушей: poked → `back`, petting → `soft`, listening → `forward`, dozing → `droop`, иначе по эмоции. Для хвоста: poked → `lash`, petting → `swish`, dozing → `limp`, иначе по эмоции. Слушание хвост не меняет.
+Приоритеты:
+- **Уши:** poked → `back`, petting → `soft`, listening → `forward`, dozing → `droop`, иначе по эмоции.
+- **Хвост:** poked → `lash`, petting → `swish`, dozing → `limp`, иначе по эмоции. Слушание хвост не меняет.
+- **Руки:** poked → `crossed`, если `angry`, иначе `guard`; petting → `clasped`; dozing → `rest`; иначе по эмоции: annoyed → `crossed`, embarrassed → `clasped`, sad → `droop`, остальные → `rest`. Слушание руки не меняет.
 
 - [ ] **Step 1: Write the failing test** `mood.test.ts`
 
 ```ts
-const base = { emotion: 'neutral', listening: false, dozing: false, petting: false, poked: false } as const;
+const base = { emotion: 'neutral', listening: false, dozing: false, petting: false, poked: false, angry: false } as const;
 it('maps each emotion to ears and tail', () => {
   const cases: [Emotion, EarPose, TailMode][] = [
     ['neutral', 'rest', 'sway'], ['happy', 'up', 'wag'], ['annoyed', 'back', 'lash'],
@@ -162,15 +181,29 @@ it('a poke wins over everything', () => {
   const m = { ...base, emotion: 'happy' as const, listening: true, petting: true, poked: true };
   expect([earsFor(m), tailFor(m)]).toEqual(['back', 'lash']);
 });
+it('maps emotions to arm poses', () => {
+  const cases: [Emotion, ArmPose][] = [
+    ['neutral', 'rest'], ['happy', 'rest'], ['annoyed', 'crossed'], ['embarrassed', 'clasped'],
+    ['sad', 'droop'], ['surprised', 'rest'], ['sleepy', 'rest'],
+  ];
+  for (const [emotion, arms] of cases) expect(armsFor({ ...base, emotion })).toBe(arms);
+  expect(armsFor({ ...base, emotion: 'annoyed', listening: true })).toBe('crossed');
+});
+it('arms: a first poke guards, an angry poke crosses, petting clasps, dozing rests', () => {
+  expect(armsFor({ ...base, emotion: 'sad', poked: true })).toBe('guard');
+  expect(armsFor({ ...base, poked: true, angry: true, petting: true })).toBe('crossed');
+  expect(armsFor({ ...base, emotion: 'annoyed', petting: true })).toBe('clasped');
+  expect(armsFor({ ...base, emotion: 'annoyed', dozing: true })).toBe('rest');
+});
 it('pins the action lengths', () => {
   expect(ACTION_MS).toEqual({ 'ear-twitch': 400, 'tail-flick': 600, shift: 1500, glance: 1800, stretch: 3000, flinch: 300 });
 });
 ```
 
 - [ ] **Step 2: Run it to see it fail.** `npx.cmd vitest run src/renderer/src/behavior/mood.test.ts`. Expected: FAIL, the modules don't exist.
-- [ ] **Step 3: Implement `body-intent.ts` and `mood.ts`** as given in Interfaces.
+- [ ] **Step 3: Implement `body-intent.ts` and `mood.ts`** as given in Interfaces (`earsFor`, `tailFor`, `armsFor`).
 - [ ] **Step 4: Run the test.** Expected: PASS. Then the end-of-task checks, including the behavior-layer grep.
-- [ ] **Step 5: Commit** `feat: body intent and mood for ears and tail`
+- [ ] **Step 5: Commit** `feat: body intent and mood for ears, tail and arms`
 
 ---
 
@@ -421,7 +454,7 @@ export class Behavior {
 - **Поглаживание:** `'start'` → `onTouch({ kind: 'pet' })`, только если `!s.busy`.
 - **Лицо** (`face`): пока идёт реакция на тычок, лицо из `pokeReaction`. Иначе при поглаживании `happy`, если она дремлет, и `embarrassed`, если нет. Иначе `null`.
 - **Веки.** `eyelids`: при поглаживании `PET_EYELIDS`, пока играет потягивание (`ACTION_MS.stretch` от его начала) `STRETCH_EYELIDS`, иначе 0. `eyesOpen`: `s.dozing` и идёт реакция на тычок.
-- **Уши и хвост:** `earsFor` и `tailFor` с `poked` (идёт реакция на тычок) и `petting`.
+- **Уши, хвост и руки:** `earsFor`, `tailFor` и `armsFor` с `poked` (идёт реакция на тычок), `angry` (у этой реакции `count >= 2`) и `petting`.
 - **Мелкие движения:** `IdleScheduler.update(dtMs, { dozing, engaged: talking || listening, reacting: реакция на тычок || petting })`. Результат добавляется в `actions`.
 
 - [ ] **Step 1: Write the failing tests.** Use a fake clock (`let t = 0; now: () => t`), a fake `random` that keeps idle actions far away (`() => 0.999`), and `onTouch` that collects reports.
@@ -436,18 +469,21 @@ function poke(b: Behavior, clock: { t: number }, where: 'head' | 'body') {
 }
 it('a poke flinches, shows a surprised face and reports it', () => {
   // after poke(...): update -> actions contains { kind: 'flinch', strength: 0.5 }, face 'surprised',
-  // ears 'back', tail 'lash'; reports equal [{ kind: 'poke', where: 'body', count: 1 }]
+  // ears 'back', tail 'lash', arms 'guard'; reports equal [{ kind: 'poke', where: 'body', count: 1 }]
 });
 it('the third poke within a minute is angrier; after a minute it counts from one', () => {
-  // three pokes 5 s apart -> last report count 3, face 'annoyed', flinch strength 1;
-  // a poke 61 s after the third -> count 1, face 'surprised'
+  // three pokes 5 s apart -> last report count 3, face 'annoyed', flinch strength 1, arms 'crossed';
+  // a poke 61 s after the third -> count 1, face 'surprised', arms 'guard'
 });
 it('the face returns to the chat after the reaction', () => {
-  // one poke; update at +1499 ms -> face 'surprised'; at +1500 ms -> face null, ears 'rest'
+  // one poke; update at +1499 ms -> face 'surprised'; at +1500 ms -> face null, ears 'rest', arms 'rest'
 });
 it('petting softens the eyes and face and reports once per session', () => {
-  // strokes over head (as in Task 3) -> face 'embarrassed', eyelids 0.5, ears 'soft', tail 'swish';
+  // strokes over head (as in Task 3) -> face 'embarrassed', eyelids 0.5, ears 'soft', tail 'swish', arms 'clasped';
   // reports equal [{ kind: 'pet' }] after continued strokes
+});
+it('the reply emotion poses the arms when nothing else does', () => {
+  // emotion 'annoyed' -> arms 'crossed'; emotion 'sad' -> arms 'droop'
 });
 it('petting while dozing smiles; a poke while dozing opens the eyes', () => {
   // dozing: true -> petting face 'happy'; poke -> eyesOpen true during the reaction, false after
@@ -564,7 +600,7 @@ it('a model without ears, tail or head bone plays any intent without errors', ()
 ```
 
 - [ ] **Step 2: Run them to see them fail.** `npx.cmd vitest run src/renderer/src/scene/cat-parts.test.ts src/renderer/src/scene/head-region.test.ts src/renderer/src/scene/vrm-body.test.ts`
-- [ ] **Step 3: Implement** `findCatParts`, `headCircle`, `earOffset`, `tailForce`, `createVrmBody` (ears, tail, `headRegion`; corpus actions are Task 6: in this task `apply` ignores `shift`, `glance`, `stretch`, `flinch`).
+- [ ] **Step 3: Implement** `findCatParts`, `headCircle`, `earOffset`, `tailForce`, `createVrmBody` (ears, tail, `headRegion`; corpus actions are Task 6 and arms are Task 7: in this task `apply` ignores `shift`, `glance`, `stretch`, `flinch` and `intent.arms`).
 - [ ] **Step 4: Run the tests.** Expected: PASS. Then the end-of-task checks.
 - [ ] **Step 5: Commit** `feat: VRM body moves ears and tail`
 
@@ -595,10 +631,10 @@ export function actionEnvelope(kind: BodyAction['kind'], elapsedMs: number): num
 
 Правила:
 - **`life.ts`.** Вес `blink` = `eyelidWeight(blink, dozeWeight, eyes.minClosed, eyes.forceOpen)`. При `forceOpen` дремотный наклон головы тоже снимается. Без `eyes` всё как раньше.
-- **Действия корпуса** в `apply` прибавляются к позе, которую `life.ts` поставил в этом кадре. Сила = `actionEnvelope(kind, elapsed)` × амплитуда:
+- **Действия корпуса** в `apply` прибавляются к позе по правилу «Кто чем владеет в кадре» из Global Constraints. Сила = `actionEnvelope(kind, elapsed)` × амплитуда:
   - `shift` — наклон `hips` вбок ±3°, направление чередуется;
   - `glance` — поворот `head` по горизонтали на 12° в сторону `dir`;
-  - `stretch` — `upperArm` с обеих сторон поднимается к ~150° от позы покоя, локти выпрямляются, `spine` выгибается назад на 8°. Руки остаются в кадре 400×600, это проверяет пользователь;
+  - `stretch` — `upperArm` с обеих сторон поднимается к ~150° от позы покоя, локти выпрямляются, `spine` выгибается назад на 8°. Руки остаются в кадре 400×600, это проверяет пользователь. Позу рук по настроению потягивание на время приглушает (Task 7);
   - `flinch` — `spine` назад на 6° × `strength`, `head` назад на 8° × `strength`.
 - **Одновременность.** Разные действия играют одновременно. Повтор того же вида начинает его заново.
 - **Огибающая.**
@@ -635,7 +671,149 @@ it('action envelopes start and end at zero and peak at one', () => {
 
 ---
 
-### Task 7: Слова на касание в main
+### Task 7: Руки: позы по настроению, пальцы, дыхание
+
+**Files:**
+- Create: `src/renderer/src/scene/arm-poses.ts`
+- Modify: `src/renderer/src/scene/vrm-body.ts`, `src/renderer/src/scene/life.ts`
+- Test: `src/renderer/src/scene/arm-poses.test.ts`, `src/renderer/src/scene/vrm-body.test.ts`, `src/renderer/src/scene/life.test.ts` (новый)
+
+**Interfaces:**
+- Consumes: `ArmPose` (Task 1), `createVrmBody` (Task 5), `actionEnvelope` (Task 6).
+- Produces:
+
+```ts
+// arm-poses.ts
+/** A pose in human terms, degrees. The right arm mirrors the left. */
+export interface ArmShape {
+  /** Upper arm lifted from the rest drop toward horizontal. */
+  lift: number;
+  /** Upper arm swung forward, toward the camera. */
+  forward: number;
+  /** Extra elbow bend, the forearm folding forward. */
+  elbow: number;
+  /** Hand bent forward at the wrist. */
+  wrist: number;
+  /** Shoulder raised (+) or dropped (−). */
+  shoulder: number;
+  /** Curl of each finger joint. */
+  fingers: number;
+}
+export const ARM_SHAPES: Record<ArmPose, ArmShape>;
+export interface Euler3 { x: number; y: number; z: number } // radians
+export interface ArmOffsets { shoulder: Euler3; upperArm: Euler3; lowerArm: Euler3; hand: Euler3 }
+export function armOffsets(shape: ArmShape, side: 'left' | 'right'): ArmOffsets;
+export const THUMB_CURL_FACTOR = 0.5;
+/** Rotation of one finger joint for a curl; thumb joints curl THUMB_CURL_FACTOR as much. */
+export function fingerRotation(curlDeg: number, side: 'left' | 'right', thumb: boolean): Euler3;
+/** Each field moved from `current` toward `target` by k (0..1). */
+export function blendShape(current: ArmShape, target: ArmShape, k: number): ArmShape;
+export const ARM_BLEND_PER_S = 5, ARM_GUARD_BLEND_PER_S = 14;
+// life.ts
+export const ARM_BREATH_RAD = 0.012;
+```
+
+Стартовые формы в градусах. Их подбираем на живой проверке, тест их не закрепляет:
+
+| Поза | lift | forward | elbow | wrist | shoulder | fingers |
+|---|---|---|---|---|---|---|
+| `rest` | 0 | 0 | 0 | 0 | 0 | 12 |
+| `crossed` | 30 | 40 | 100 | 10 | 3 | 20 |
+| `clasped` | 10 | 25 | 55 | 30 | 0 | 30 |
+| `droop` | −5 | 0 | 0 | 0 | −6 | 8 |
+| `guard` | 25 | 35 | 95 | 20 | 5 | 35 |
+
+Правила:
+- **`armOffsets` для левой руки** (нормализованный скелет: модель смотрит в +Z, левая рука в T-позе вдоль +X), в радианах:
+  - `shoulder.z = shoulder`;
+  - `upperArm.z = lift`, `upperArm.y = −forward`;
+  - `lowerArm.y = −elbow`;
+  - `hand.y = −wrist`;
+  - остальные составляющие 0.
+- **Правая рука** — зеркало: `x` тот же, у `y` и `z` знак меняется.
+- **Пальцы.** `fingerRotation`: для левой `z = −curl`, для правой `z = +curl`, у большого пальца × `THUMB_CURL_FACTOR`. Кости пальцев — 15 на руку из `VRMHumanBoneName`:
+  - большой: `Thumb` `Metacarpal` / `Proximal` / `Distal`;
+  - остальные: `Index`, `Middle`, `Ring`, `Little` × `Proximal` / `Intermediate` / `Distal`.
+- **`vrm-body.ts`, каждый кадр:**
+  - текущая форма идёт к `ARM_SHAPES[intent.arms]`: `blendShape(current, target, 1 − exp(−rate·dt))`. Скорость `ARM_GUARD_BLEND_PER_S`, когда цель `guard` (рывок к груди быстрый), иначе `ARM_BLEND_PER_S`;
+  - смещения рук пишутся по правилу «Кто чем владеет в кадре»: `upperArm.z` прибавляется к значению из `life.ts`, а `lowerArm.y`, `upperArm.y`, плечи и кисти пишутся как «исходное + смещение»;
+  - пока играет потягивание, смещения рук (не пальцев) умножаются на `1 − actionEnvelope('stretch', elapsed)`: руки отдаются потягиванию, а после него возвращаются в позу. Потягивание (Task 6) двигает только `z` рук и `spine.x`;
+  - пальцы — «исходное + `fingerRotation`» каждый кадр;
+  - отсутствующие кости (в том числе все пальцы) пропускаются без ошибок.
+- **`life.ts`.** Руки чуть расходятся на вдохе в такт дыханию корпуса: `leftUpperArm.z = −drop + ARM_BREATH_RAD·s`, `rightUpperArm.z = drop − ARM_BREATH_RAD·s`, где `s` — тот же синус, что у `spine.x`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+// arm-poses.test.ts
+it('rest adds nothing to the arms and only relaxes the fingers', () => {
+  const o = armOffsets(ARM_SHAPES.rest, 'left');
+  for (const e of Object.values(o)) expect(e).toEqual({ x: 0, y: 0, z: 0 });
+  expect(ARM_SHAPES.rest.fingers).toBeGreaterThan(0);
+});
+it('the right arm mirrors the left', () => {
+  for (const pose of ['crossed', 'clasped', 'droop', 'guard'] as const) {
+    const l = armOffsets(ARM_SHAPES[pose], 'left');
+    const r = armOffsets(ARM_SHAPES[pose], 'right');
+    for (const b of ['shoulder', 'upperArm', 'lowerArm', 'hand'] as const) {
+      expect(r[b].x).toBeCloseTo(l[b].x);
+      expect(r[b].y).toBeCloseTo(-l[b].y);
+      expect(r[b].z).toBeCloseTo(-l[b].z);
+    }
+  }
+});
+it('crossed, clasped and guard bring the arms forward; droop lowers the shoulders', () => {
+  for (const pose of ['crossed', 'clasped', 'guard'] as const) {
+    expect(armOffsets(ARM_SHAPES[pose], 'left').upperArm.y).toBeLessThan(0);
+    expect(armOffsets(ARM_SHAPES[pose], 'left').lowerArm.y).toBeLessThan(0);
+  }
+  expect(armOffsets(ARM_SHAPES.droop, 'left').shoulder.z).toBeLessThan(0);
+});
+it('fingers curl toward the palm, mirrored, the thumb less', () => {
+  const l = fingerRotation(20, 'left', false);
+  expect(l.z).toBeCloseTo(-MathUtils.degToRad(20));
+  expect(fingerRotation(20, 'right', false).z).toBeCloseTo(-l.z);
+  expect(fingerRotation(20, 'left', true).z).toBeCloseTo(l.z * THUMB_CURL_FACTOR);
+});
+it('blendShape moves every field by k', () => {
+  const half = blendShape(ARM_SHAPES.rest, ARM_SHAPES.crossed, 0.5);
+  expect(half.elbow).toBeCloseTo(ARM_SHAPES.crossed.elbow / 2);
+  expect(blendShape(ARM_SHAPES.rest, ARM_SHAPES.crossed, 1)).toEqual(ARM_SHAPES.crossed);
+});
+// vrm-body.test.ts
+// fake vrm: humanoid.getNormalizedBoneNode returns Object3Ds for hips, spine, head, left/right Shoulder, UpperArm,
+// LowerArm, Hand, IndexProximal, ThumbProximal; springBoneManager.joints empty. Before each apply, simulate life:
+// leftUpperArm.z = -1.2, rightUpperArm.z = 1.2, leftLowerArm.z = -0.2, rightLowerArm.z = 0.2, spine.x = 0, head.x = head.y = 0.
+it('apply does not accumulate: the same intent gives the same pose frame after frame', () => {
+  // arms 'crossed', no actions, dt 0.1: after 100 frames record every bone's rotation; after 100 more each value is the same (±1e-6)
+});
+it('arms ease into a pose and back to rest', () => {
+  // arms 'crossed' for 100 frames -> leftLowerArm.rotation.y ≈ -degToRad(ARM_SHAPES.crossed.elbow) (±1e-3);
+  // then 'rest' for 100 frames -> leftLowerArm.rotation.y ≈ 0 and leftIndexProximal.rotation.z ≈ -degToRad(ARM_SHAPES.rest.fingers) (±1e-3)
+});
+it('a stretch takes the arms over and gives them back', () => {
+  // arms 'crossed' settled; one frame with actions [{ kind: 'stretch' }], then frames of 0.1 s:
+  // at 1.5 s leftLowerArm.rotation.y ≈ 0 (±1e-6); after 3.5 s it is back near the crossed value (±1e-2)
+});
+// life.test.ts
+it('the arms sway with the breath, mirrored, within ARM_BREATH_RAD', () => {
+  // fake vrm: humanoid.getNormalizedBoneNode returns Object3Ds for leftUpperArm and rightUpperArm, null otherwise;
+  // lookAt null; expressionManager { setValue() {} }; createLife(vrm, new PerspectiveCamera())
+  // 40 updates of 0.1 s (one breath): leftUpperArm.z stays within -degToRad(70) ± ARM_BREATH_RAD (+1e-9),
+  // its range is more than ARM_BREATH_RAD, and after each update rightUpperArm.z === -leftUpperArm.z
+});
+```
+
+Заготовки внутри тестов исполнитель дописывает сам. Значения в комментариях — это утверждения теста.
+
+- [ ] **Step 2: Run them to see them fail.** `npx.cmd vitest run src/renderer/src/scene/arm-poses.test.ts src/renderer/src/scene/vrm-body.test.ts src/renderer/src/scene/life.test.ts`
+- [ ] **Step 3: Implement** `arm-poses.ts`, the arms and fingers in `apply`, and the arm breath in `life.ts`.
+- [ ] **Step 4: Run the tests.** Expected: PASS, the Task 5 test about a model without parts too. Then the end-of-task checks.
+- [ ] **Step 5: Commit** `feat: arms show her mood`
+
+---
+
+### Task 8: Слова на касание в main
 
 **Files:**
 - Modify: `src/main/events/types.ts`, `src/main/events/event-notes.ts`, `src/main/director/director.ts`, `config/event-lines.json`
@@ -736,7 +914,7 @@ it('the shipped event-lines.json has three lines each for pet and poke and no un
 
 ---
 
-### Task 8: Проводка и заметки
+### Task 9: Проводка и заметки
 
 **Files:**
 - Modify: `src/shared/ipc.ts`, `src/preload/index.ts`, `src/renderer/src/ui/chat-controller.ts`, `src/renderer/src/main.ts`, `src/main/index.ts`, `docs/plans/2026-12-11-stage-3-4-notes.md`
@@ -805,7 +983,7 @@ ipcMain.on(IPC.touch, (e, raw) => {
 - **Заметки.** В `docs/plans/2026-12-11-stage-3-4-notes.md`, раздел «Заметки для следующих планов», добавить:
   - подход 3 дизайна «Живости» (VRMA для потягивания и больших движений);
   - для плана Live2D: реализовать `Body` (`headRegion`, `apply(BodyIntent)`) на параметрах Live2D, поведение берётся из `src/renderer/src/behavior/` как есть;
-  - углы и силы `vrm-body.ts` подобраны на модели пользователя.
+  - углы и силы `vrm-body.ts` и формы рук `arm-poses.ts` подобраны на модели пользователя.
 
 - [ ] **Step 1: Implement the wiring** by the rules above.
 - [ ] **Step 2: Run the end-of-task checks.** Plus:
@@ -821,11 +999,16 @@ ipcMain.on(IPC.touch, (e, raw) => {
 
 1. **Сама по себе.** Запустить Mochi и понаблюдать минуты две: видно 2–3 мелких движения (ухо, хвост, переступила, глянула в сторону). Ничего не дёргается и не обрезается краем окна.
 2. **Настроение.** Сказать ей что-то приятное, потом что-то обидное. Уши и хвост меняются вместе с лицом: при радости хвост машет, при злости уши прижаты, а хвост хлещет.
-3. **Микрофон.** Нажать `` ` ``: уши торчком. После ответа они возвращаются.
-4. **Поглаживание.** Водить мышью по голове, не нажимая: через долю секунды она смущается, глаза прикрыты, уши мягко прижаты. Если остановиться, через секунду она прежняя.
-5. **Тычок.** Клик по телу: через полсекунды она вздрагивает. Три клика подряд с паузами: сердится сильнее. Иногда что-то говорит, на Normal не чаще раза в 3 минуты.
-6. **Другие клики.** Двойной клик открывает поле ввода без вздрагивания. Перетаскивание без вздрагивания. Правый клик открывает меню.
-7. **Во время речи.** Ткнуть, пока она отвечает: вздрагивает, речь не обрывается, новой реплики нет.
-8. **«Помолчи час».** Тычки и поглаживание только телом, без слов. Потом выключить.
-9. **Хвост.** Хвост заметно двигается, не проходит сквозь тело и не улетает за кадр. Если выглядит плохо, сказать, как именно: углы и силы подберём.
-10. **Лог.** В `%APPDATA%\neko-companion\logs\mochi.log` есть строки вида `[touch] poke body 1: speak`, но нет текста её реплик.
+3. **Руки.**
+   - Пальцы чуть согнуты, а не прямые; руки еле заметно дышат.
+   - Когда она злится, руки скрещены на груди; смущается — сцеплены перед собой; грустит — плечи опущены.
+   - От первого тычка руки дёргаются к груди, от повторных она скрещивает руки.
+   - Руки не проходят сквозь грудь и одежду и не уходят за кадр. Если проходят, сказать, в какой позе: углы подберём.
+4. **Микрофон.** Нажать `` ` ``: уши торчком. После ответа они возвращаются.
+5. **Поглаживание.** Водить мышью по голове, не нажимая: через долю секунды она смущается, глаза прикрыты, уши мягко прижаты, руки сцеплены. Если остановиться, через секунду она прежняя.
+6. **Тычок.** Клик по телу: через полсекунды она вздрагивает. Три клика подряд с паузами: сердится сильнее. Иногда что-то говорит, на Normal не чаще раза в 3 минуты.
+7. **Другие клики.** Двойной клик открывает поле ввода без вздрагивания. Перетаскивание без вздрагивания. Правый клик открывает меню.
+8. **Во время речи.** Ткнуть, пока она отвечает: вздрагивает, речь не обрывается, новой реплики нет.
+9. **«Помолчи час».** Тычки и поглаживание только телом, без слов. Потом выключить.
+10. **Хвост.** Хвост заметно двигается, не проходит сквозь тело и не улетает за кадр. Если выглядит плохо, сказать, как именно: углы и силы подберём.
+11. **Лог.** В `%APPDATA%\neko-companion\logs\mochi.log` есть строки вида `[touch] poke body 1: speak`, но нет текста её реплик.
