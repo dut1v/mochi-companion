@@ -13,6 +13,8 @@ const ELBOW_BEND_DEG = 12;
 
 const BREATH_AMPLITUDE_RAD = 0.02;
 const BREATH_PERIOD_S = 4;
+/** On an inhale the upper arms spread this far from the rest drop; on the exhale they come back. */
+export const ARM_BREATH_RAD = 0.012;
 
 const MAX_HEAD_YAW_DEG = 20;
 const MAX_HEAD_PITCH_DEG = 10;
@@ -64,16 +66,16 @@ export function createLife(vrm: VRM, camera: Camera): Life {
     update(dt, cursorNdc, eyes) {
       time += dt;
 
-      // Rest pose, then breathing on top.
+      // Rest pose, then breathing on top: the spine, and the arms spreading a little on the inhale.
+      const breath = Math.sin((2 * Math.PI * time) / BREATH_PERIOD_S);
       const drop = MathUtils.degToRad(ARM_DROP_DEG);
       const bend = MathUtils.degToRad(ELBOW_BEND_DEG);
-      if (leftUpperArm) leftUpperArm.rotation.z = -drop;
-      if (rightUpperArm) rightUpperArm.rotation.z = drop;
+      const sway = ARM_BREATH_RAD * breath;
+      if (leftUpperArm) leftUpperArm.rotation.z = -drop + sway;
+      if (rightUpperArm) rightUpperArm.rotation.z = drop - sway;
       if (leftLowerArm) leftLowerArm.rotation.z = -bend;
       if (rightLowerArm) rightLowerArm.rotation.z = bend;
-      if (spine) {
-        spine.rotation.x = BREATH_AMPLITUDE_RAD * Math.sin((2 * Math.PI * time) / BREATH_PERIOD_S);
-      }
+      if (spine) spine.rotation.x = BREATH_AMPLITUDE_RAD * breath;
 
       const forceOpen = eyes?.forceOpen ?? false;
       const dozeWeight = doze.update(dt);

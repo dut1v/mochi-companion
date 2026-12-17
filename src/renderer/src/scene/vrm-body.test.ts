@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Euler, Object3D, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { Euler, MathUtils, Object3D, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import type { VRM } from '@pixiv/three-vrm';
-import { ACTION_MS, type Body, type BodyAction, type BodyIntent } from '../behavior/body-intent';
+import { ACTION_MS, type ArmPose, type Body, type BodyAction, type BodyIntent } from '../behavior/body-intent';
+import { ARM_BLEND_PER_S, ARM_GUARD_BLEND_PER_S, ARM_SHAPES } from './arm-poses';
 import type { SpringJointLike } from './cat-parts';
 import { headCircle } from './head-region';
 import { LASH_PERIOD_S, SWAY_PERIOD_S, WAG_PERIOD_S, actionEnvelope, createVrmBody, earOffset, tailForce } from './vrm-body';
@@ -66,12 +67,25 @@ function earedModel() {
 /** What life.ts writes every frame into the components it owns; the body adds to these. */
 const LIFE = { upperArm: 1.2, lowerArm: 0.2, spine: 0.01, headPitch: 0.05, headYaw: 0.1 };
 const ARM_BONES = ['leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm'] as const;
-const TORSO_BONES = ['hips', 'spine', 'head', ...ARM_BONES] as const;
+/** Bones only the body turns in an arm pose; every other finger bone is missing, as on a model without them. */
+const POSE_BONES = [
+  'leftShoulder',
+  'rightShoulder',
+  'leftHand',
+  'rightHand',
+  'leftIndexProximal',
+  'rightIndexProximal',
+  'leftThumbProximal',
+  'rightThumbProximal'
+] as const;
+const TORSO_BONES = ['hips', 'spine', 'head', ...ARM_BONES, ...POSE_BONES] as const;
 
 /** Humanoid bones, no springs; `live` runs each frame as the app does: life.ts first, then the body. */
 function torsoModel() {
   const b = Object.fromEntries(TORSO_BONES.map((n) => [n, bone(n)])) as Record<(typeof TORSO_BONES)[number], Object3D>;
   b.hips.rotation.set(0.05, -0.1, 0.02); // a rest pose that is not identity
+  b.leftShoulder.rotation.set(0.03, -0.02, 0.05); // so are these
+  b.rightHand.rotation.set(-0.04, 0.06, 0.01);
   const nodes: Record<string, Object3D> = b;
   const vrm = {
     humanoid: { getNormalizedBoneNode: (name: string) => nodes[name] ?? null },
@@ -410,6 +424,65 @@ describe('createVrmBody', () => {
     play(again.live, glance, 1.5);
     play(again.live, glance, 1); // at 2.5 s the first glance alone would be over; the second one holds
     expect(again.b.head.rotation.y - LIFE.headYaw).toBeGreaterThan(0.1);
+  });
+
+  it('apply does not accumulate: the same intent gives the same pose frame after frame', () => {
+    const { b, live } = torsoModel();
+    const crossed = intent({ arms: 'crossed' });
+    const pose = () => Object.values(b).flatMap((o) => [o.rotation.x, o.rotation.y, o.rotation.z]);
+    for (let i = 0; i < 100; i++) live.apply(crossed, 0.1);
+    expect(b.leftLowerArm.rotation.y).toBeLessThan(-1); // the pose is on
+    const settled = pose();
+    for (let i = 0; i < 100; i++) live.apply(crossed, 0.1);
+    pose().forEach((v, i) => expect(Math.abs(v - settled[i])).toBeLessThanOrEqual(1e-6));
+  });
+
+  it('arms ease into a pose and back to rest', () => {
+    const { b, live } = torsoModel();
+    const shoulderRest = b.leftShoulder.rotation.clone();
+    const handRest = b.rightHand.rotation.clone();
+
+    for (let i = 0; i < 100; i++) live.apply(intent({ arms: 'crossed' }), 0.1);
+    expect(b.leftLowerArm.rotation.y).toBeCloseTo(-MathUtils.degToRad(ARM_SHAPES.crossed.elbow), 3);
+
+    for (let i = 0; i < 100; i++) live.apply(intent({ arms: 'rest' }), 0.1);
+    expect(b.leftLowerArm.rotation.y).toBeCloseTo(0, 3);
+    expect(b.leftIndexProximal.rotation.z).toBeCloseTo(-MathUtils.degToRad(ARM_SHAPES.rest.fingers), 3);
+    // The bones the body owns go back to their own rest pose, not to zero.
+    for (const [o, rest] of [
+      [b.leftShoulder, shoulderRest],
+      [b.rightHand, handRest]
+    ] as const) {
+      expect(o.rotation.x).toBeCloseTo(rest.x, 6);
+      expect(o.rotation.y).toBeCloseTo(rest.y, 6);
+      expect(o.rotation.z).toBeCloseTo(rest.z, 6);
+    }
+  });
+
+  it('arms come to guard quicker than to the other poses', () => {
+    const firstStep = (pose: ArmPose) => {
+      const { b, live } = torsoModel();
+      live.apply(intent({ arms: pose }), 0.1);
+      return b.leftLowerArm.rotation.y / -MathUtils.degToRad(ARM_SHAPES[pose].elbow); // share of the way
+    };
+    expect(firstStep('guard')).toBeCloseTo(1 - Math.exp(-ARM_GUARD_BLEND_PER_S * 0.1), 9);
+    expect(firstStep('crossed')).toBeCloseTo(1 - Math.exp(-ARM_BLEND_PER_S * 0.1), 9);
+  });
+
+  it('a stretch takes the arms over and gives them back', () => {
+    const { b, live } = torsoModel();
+    const crossed = intent({ arms: 'crossed' });
+    const elbow = -MathUtils.degToRad(ARM_SHAPES.crossed.elbow);
+    const fingers = b.leftIndexProximal.rotation;
+    for (let i = 0; i < 100; i++) live.apply(crossed, 0.1);
+
+    live.apply({ ...crossed, actions: [{ kind: 'stretch' }] }, 0.1);
+    for (let i = 1; i < 15; i++) live.apply(crossed, 0.1); // 1.5 s into the stretch
+    expect(Math.abs(b.leftLowerArm.rotation.y)).toBeLessThanOrEqual(1e-6);
+    expect(fingers.z).toBeCloseTo(-MathUtils.degToRad(ARM_SHAPES.crossed.fingers), 6); // the fingers keep their curl
+
+    for (let i = 15; i < 35; i++) live.apply(crossed, 0.1); // 3.5 s
+    expect(Math.abs(b.leftLowerArm.rotation.y - elbow)).toBeLessThanOrEqual(1e-2);
   });
 
   it('reports the head circle of the head bone', () => {

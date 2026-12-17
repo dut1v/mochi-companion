@@ -1,7 +1,25 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import type { Camera, Object3D } from 'three';
 import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
-import { ACTION_MS, type Body, type BodyAction, type BodyIntent, type EarPose, type TailMode } from '../behavior/body-intent';
+import {
+  ACTION_MS,
+  type ArmPose,
+  type Body,
+  type BodyAction,
+  type BodyIntent,
+  type EarPose,
+  type TailMode
+} from '../behavior/body-intent';
+import {
+  ARM_BLEND_PER_S,
+  ARM_GUARD_BLEND_PER_S,
+  ARM_SHAPES,
+  armOffsets,
+  blendShape,
+  fingerRotation,
+  type ArmShape,
+  type Euler3
+} from './arm-poses';
 import { findCatParts, type EarPart, type SpringJointLike } from './cat-parts';
 import { headCircle } from './head-region';
 
@@ -86,6 +104,24 @@ const PEAK_AT = 0.3;
 
 /** Below this length an added gravity counts as none. */
 const ZERO_FORCE = 1e-9;
+
+// ---- Arms: the poses, finger curl and blend rates are in arm-poses.ts.
+/** A hand's finger joints (VRMHumanBoneName after the side): the thumb's, then the other fingers'. */
+const THUMB_JOINTS = ['ThumbMetacarpal', 'ThumbProximal', 'ThumbDistal'] as const;
+const FINGER_JOINTS = [
+  'IndexProximal',
+  'IndexIntermediate',
+  'IndexDistal',
+  'MiddleProximal',
+  'MiddleIntermediate',
+  'MiddleDistal',
+  'RingProximal',
+  'RingIntermediate',
+  'RingDistal',
+  'LittleProximal',
+  'LittleIntermediate',
+  'LittleDistal'
+] as const;
 
 const TAIL_MODES: readonly TailMode[] = ['sway', 'wag', 'lash', 'swish', 'still', 'limp'];
 
@@ -274,13 +310,85 @@ function createTail(joints: SpringJointLike[]): Part {
   };
 }
 
+type BoneLookup = (name: VRMHumanBoneName) => Object3D | null;
+
+/** A bone and its rotation at creation, the rest the body writes its offsets from. */
+interface Rested {
+  bone: Object3D;
+  rest: Euler3;
+}
+
+const rested = (b: Object3D | null): Rested | null =>
+  b && { bone: b, rest: { x: b.rotation.x, y: b.rotation.y, z: b.rotation.z } };
+
+/** rest + offset × k on every axis: the body owns this bone. */
+function setFromRest(r: Rested | null, o: Euler3, k: number): void {
+  r?.bone.rotation.set(r.rest.x + o.x * k, r.rest.y + o.y * k, r.rest.z + o.z * k);
+}
+
+/** life.ts sets z in full every frame: the offset adds to it; x and y are the body's, rest + offset. */
+function addToLife(r: Rested | null, o: Euler3, k: number): void {
+  if (!r) return;
+  const rotation = r.bone.rotation;
+  rotation.set(r.rest.x + o.x * k, r.rest.y + o.y * k, rotation.z + o.z * k);
+}
+
+interface Arm {
+  side: 'left' | 'right';
+  shoulder: Rested | null;
+  upperArm: Rested | null;
+  lowerArm: Rested | null;
+  hand: Rested | null;
+  fingers: { joint: Rested; thumb: boolean }[];
+}
+
 /**
- * Shift, glance, stretch and flinch; different actions play at once and their offsets add up.
- * Who owns what in the frame: life.ts sets the arms' z, spine.x and head.x/y in full every frame
- * and this part adds to them; the hips are the body's alone, written as rest + offset.
+ * The arms in her mood's pose, the fingers always a little curled. The pose is eased toward
+ * ARM_SHAPES[pose] as a shape, then written to the bones whole every frame: nothing piles up in them.
+ * Missing bones, all fingers included, are skipped.
+ */
+function createArms(bone: BoneLookup): { update(pose: ArmPose, dt: number, stretch: number): void } {
+  const arms: Arm[] = (['left', 'right'] as const).map((side) => ({
+    side,
+    shoulder: rested(bone(`${side}Shoulder`)),
+    upperArm: rested(bone(`${side}UpperArm`)),
+    lowerArm: rested(bone(`${side}LowerArm`)),
+    hand: rested(bone(`${side}Hand`)),
+    fingers: [
+      ...THUMB_JOINTS.map((j) => ({ joint: rested(bone(`${side}${j}`)), thumb: true })),
+      ...FINGER_JOINTS.map((j) => ({ joint: rested(bone(`${side}${j}`)), thumb: false }))
+    ].filter((f): f is { joint: Rested; thumb: boolean } => f.joint !== null)
+  }));
+  let shape: ArmShape = ARM_SHAPES.rest;
+  return {
+    /** `stretch`: the stretch envelope (0..1); the arms give their pose over to it, the fingers keep their curl. */
+    update(pose, dt, stretch) {
+      const rate = pose === 'guard' ? ARM_GUARD_BLEND_PER_S : ARM_BLEND_PER_S;
+      shape = blendShape(shape, ARM_SHAPES[pose], 1 - Math.exp(-rate * dt));
+      const k = 1 - stretch;
+      for (const arm of arms) {
+        const o = armOffsets(shape, arm.side);
+        setFromRest(arm.shoulder, o.shoulder, k);
+        addToLife(arm.upperArm, o.upperArm, k);
+        addToLife(arm.lowerArm, o.lowerArm, k);
+        setFromRest(arm.hand, o.hand, k);
+        const curl = fingerRotation(shape.fingers, arm.side, false);
+        const thumbCurl = fingerRotation(shape.fingers, arm.side, true);
+        for (const f of arm.fingers) setFromRest(f.joint, f.thumb ? thumbCurl : curl, 1);
+      }
+    }
+  };
+}
+
+/**
+ * Shift, glance, stretch and flinch, and the arms' pose, which gives way to a stretch; different actions
+ * play at once and their offsets add up. Who owns what in the frame: life.ts sets the arms' z, spine.x
+ * and head.x/y in full every frame and this part adds to them; the hips, shoulders, the arms' x and y,
+ * hands and fingers are the body's alone, written as rest + offset.
  * Nothing accumulates between frames. Missing bones are skipped.
  */
-function createTorso(bone: (name: VRMHumanBoneName) => Object3D | null): Part {
+function createTorso(bone: BoneLookup): Part {
+  const arms = createArms(bone);
   const hips = bone('hips');
   const spine = bone('spine');
   const head = bone('head');
@@ -315,11 +423,12 @@ function createTorso(bone: (name: VRMHumanBoneName) => Object3D | null): Part {
           break;
       }
     },
-    update(_intent, dt) {
+    update(intent, dt) {
       const shiftK = shift.step(dt);
       const glanceK = glance.step(dt);
       const stretchK = stretch.step(dt);
       const flinchK = flinch.step(dt) * flinchStrength;
+      arms.update(intent.arms, dt, stretchK); // first: the stretch below works on the posed arms
       if (hips) hips.rotation.z = hipsRestZ + shiftSide * SHIFT_HIPS_RAD * shiftK;
       if (spine) spine.rotation.x -= STRETCH_SPINE_RAD * stretchK + FLINCH_SPINE_RAD * flinchK;
       if (head) {
@@ -335,9 +444,9 @@ function createTorso(bone: (name: VRMHumanBoneName) => Object3D | null): Part {
 }
 
 /**
- * The VRM body: ears and tail show the intent, the torso plays its actions; the head's place on screen
- * is reported for touches. Create it before the first frame: rest rotations and spring settings are
- * read once, here.
+ * The VRM body: ears, tail and arms show the intent, the torso plays its actions; the head's place on
+ * screen is reported for touches. Create it before the first frame: rest rotations and spring settings
+ * are read once, here.
  */
 export function createVrmBody(vrm: VRM, camera: Camera, viewport: () => { width: number; height: number }): Body {
   const cat = findCatParts(vrm.springBoneManager?.joints ?? []);
@@ -360,7 +469,6 @@ export function createVrmBody(vrm: VRM, camera: Camera, viewport: () => { width:
     },
     apply(intent, dtSec) {
       timeS += dtSec;
-      // intent.arms is ignored so far.
       for (const action of intent.actions) for (const p of parts) p.start(action);
       for (const p of parts) p.update(intent, dtSec, timeS);
     }
