@@ -13,7 +13,12 @@ export interface SetupDeps {
   onChange(v: SetupView): void;
   /** Ids, statuses and phases only: never error text (it can hold paths with the user's name). */
   log(line: string): void;
+  /** Clock for the progress throttle (ms). Default Date.now. */
+  now?(): number;
 }
+
+/** Progress reaches the window at most this often (ms): a download sends a chunk every few ms. */
+const PROGRESS_EVERY_MS = 100;
 
 /** True when Mochi cannot work as configured: no Ollama, her model is not pulled, or voice is on without the helper. */
 export function needsSetup(i: Installed, s: { model: string; voiceEnabled: boolean }, helperFound: boolean): boolean {
@@ -38,13 +43,16 @@ export class SetupService {
   private choice: Choice = { chatModel: 'big', voice: true };
   private chosen = false;
   private running = false;
+  /** A run finished without failure and the choice has not changed since: the window says "All set". */
+  private completed = false;
   private items: (ItemState & { model?: string })[] = [];
   private ctl: AbortController | null = null;
 
   constructor(private readonly d: SetupDeps) {}
 
   view(): SetupView {
-    const finished = this.items.length > 0 && this.items.every((i) => i.status === 'present' || i.status === 'done');
+    // Finished only after a run: with nothing to download, Start applies the choice (voice off, another model).
+    const finished = this.completed && this.items.length > 0 && this.items.every((i) => i.status === 'present' || i.status === 'done');
     return {
       hardware: this.hardware,
       plan: this.plan,
@@ -59,6 +67,8 @@ export class SetupService {
     if (this.running) return this.view();
     const [hardware, installed] = await Promise.all([this.d.probe(), this.d.installed()]);
     this.hardware = hardware;
+    // Start was pressed while this check ran: the run owns the parts list now.
+    if (this.running) return this.view();
     this.installedNow = installed;
     if (!this.chosen) {
       this.choice = recommendChoice(hardware);
@@ -72,6 +82,7 @@ export class SetupService {
     if (this.running) return this.view();
     this.choice = { ...c };
     this.chosen = true;
+    this.completed = false;
     this.replan();
     return this.view();
   }
@@ -84,6 +95,7 @@ export class SetupService {
     const plan = this.plan;
     if (this.running || !plan || plan.blocked) return;
     this.running = true;
+    this.completed = false;
     const ctl = new AbortController();
     this.ctl = ctl;
     this.emit();
@@ -98,10 +110,17 @@ export class SetupService {
         }
         Object.assign(item, { status: 'running', done: null, total: null, phase: '', error: null });
         this.emit();
+        const now = this.d.now ?? Date.now;
+        let lastProgress = -Infinity;
         try {
           await this.runPart(planItem, plan, (p) => {
+            const phaseChanged = p.phase !== item.phase;
             Object.assign(item, { done: p.done, total: p.total, phase: p.phase });
-            this.emit();
+            const t = now();
+            if (phaseChanged || t - lastProgress >= PROGRESS_EVERY_MS) {
+              lastProgress = t;
+              this.emit();
+            }
           }, ctl.signal);
           if (ctl.signal.aborted) throw new Error('cancelled');
           item.status = 'done';
@@ -126,6 +145,7 @@ export class SetupService {
               ]
             : [{ path: ['voice', 'enabled'], value: false }]
         );
+        this.completed = true;
       }
     } finally {
       this.running = false;

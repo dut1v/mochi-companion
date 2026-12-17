@@ -100,6 +100,19 @@ describe('viewModel', () => {
     const none = viewModel(view({ hardware: { gpu: { kind: 'none' }, ramMiB: 4096, freeDiskBytes: null } }), 'en').hardware;
     expect(none.map((l) => l.ok)).toEqual([false, false, true]);
   });
+  it('nothing to download: the button applies the choice', () => {
+    const items = [item('ollama', 'present'), item('model', 'present'), item('voice', 'present')];
+    const vm = viewModel(view({ items, plan: plan({ totalBytes: 0, neededBytes: 2 * 1024 ** 3 }) }), 'ru');
+    expect(vm.startEnabled).toBe(true);
+    expect(vm.startText).toBe(TEXTS.ru.apply);
+    expect(vm.doneText).toBeNull();
+  });
+  it('finished with voice off: the done text does not tell to hold the key', () => {
+    const items = [item('ollama', 'present'), item('model', 'done')];
+    const vm = viewModel(view({ finished: true, items, choice: { chatModel: 'big', voice: false } }), 'en', true);
+    expect(vm.doneText).toBe(TEXTS.en.finishedNoVoice);
+    expect(vm.doneText).not.toContain('`');
+  });
   it('before the first check: nothing to start', () => {
     const vm = viewModel(view({ plan: null, hardware: null, items: [] }), 'en');
     expect(vm.startEnabled).toBe(false);

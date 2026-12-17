@@ -113,6 +113,11 @@ function hardwareLines(v: SetupView, lang: Lang): HardwareLine[] {
   return [gpu, ram, disk];
 }
 
+function doneText(lang: Lang, voice: boolean, restartByHand: boolean): string {
+  const done = voice ? TEXTS[lang].finished : TEXTS[lang].finishedNoVoice;
+  return restartByHand ? `${done} ${TEXTS[lang].restartManual}` : done;
+}
+
 /** Everything the page shows, from the service's view. The page only copies this into the DOM. */
 export function viewModel(v: SetupView, lang: Lang, canRestart = false): SetupViewModel {
   const plan = v.plan;
@@ -126,11 +131,15 @@ export function viewModel(v: SetupView, lang: Lang, canRestart = false): SetupVi
     totalText: plan ? (plan.totalBytes > 0 ? t(lang, 'total', { size: formatBytes(plan.totalBytes, lang) }) : TEXTS[lang].nothingToDownload) : TEXTS[lang].checking,
     warnings: plan ? plan.warnings.map((w) => TEXTS[lang][`warn_${w}` as TextKey]) : [],
     startEnabled: plan !== null && !plan.blocked && !v.running && !v.finished,
-    startText: v.items.some((i) => i.status === 'failed') ? TEXTS[lang].retry : TEXTS[lang].start,
+    startText: v.items.some((i) => i.status === 'failed')
+      ? TEXTS[lang].retry
+      : plan !== null && plan.totalBytes === 0
+        ? TEXTS[lang].apply
+        : TEXTS[lang].start,
     cancelVisible: v.running,
     choiceEnabled: plan !== null && !v.running,
     restartVisible: needsRestart && canRestart,
     blockedText: plan?.blocked ? t(lang, 'blocked', { size: formatBytes(Math.max(0, plan.neededBytes - (free ?? 0)), lang) }) : null,
-    doneText: v.finished ? (needsRestart && !canRestart ? `${TEXTS[lang].finished} ${TEXTS[lang].restartManual}` : TEXTS[lang].finished) : null
+    doneText: v.finished ? doneText(lang, v.choice.voice, needsRestart && !canRestart) : null
   };
 }

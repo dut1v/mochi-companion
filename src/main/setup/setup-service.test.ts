@@ -178,6 +178,62 @@ describe('SetupService.start', () => {
   });
 });
 
+describe('SetupService while running', () => {
+  it('a check that returns during a run does not replace the parts being installed', async () => {
+    const f = fakeParts();
+    f.hangOllama();
+    let releaseProbe!: () => void;
+    let gated = false;
+    const s = new SetupService({
+      probe: () => (gated ? new Promise<Hardware>((r) => (releaseProbe = () => r(STRONG))) : Promise.resolve(STRONG)),
+      installed: async () => NOTHING,
+      parts: f.parts,
+      save: () => {},
+      onChange: () => {},
+      log: () => {}
+    });
+    await s.check();
+    gated = true;
+    const checking = s.check(); // the window reopened: a re-check is in flight
+    const running = s.start(); // Start clicked before it returns
+    releaseProbe();
+    await checking;
+    expect(s.view().items.find((i) => i.id === 'ollama')!.status).toBe('running');
+    f.release();
+    await running;
+    expect(s.view().items.every((i) => i.status === 'done')).toBe(true);
+  });
+
+  it('progress reaches the window at most every 100 ms; status changes always do', async () => {
+    let t = 0;
+    const views: SetupView[] = [];
+    const parts: Parts = {
+      installOllama: async (p) => {
+        for (let i = 0; i < 50; i++) p({ done: i, total: 50, phase: 'downloading' }); // same instant
+        t += 150;
+        p({ done: 50, total: 50, phase: 'downloading' });
+      },
+      pullModel: async () => {},
+      installVoice: async () => {},
+      downloadWhisper: async () => {}
+    };
+    const s = new SetupService({
+      probe: async () => STRONG,
+      installed: async () => NOTHING,
+      parts,
+      save: () => {},
+      onChange: (v) => views.push(v),
+      log: () => {},
+      now: () => t
+    });
+    await s.check();
+    await s.start();
+    const ollamaDownloading = views.filter((v) => v.items[0]!.status === 'running' && v.items[0]!.phase === 'downloading');
+    expect(ollamaDownloading.map((v) => v.items[0]!.done)).toEqual([0, 50]);
+    expect(views.at(-1)!.items.every((i) => i.status === 'done')).toBe(true);
+  });
+});
+
 describe('SetupService.check', () => {
   it('the first check picks the recommended choice, later ones keep the user’s', async () => {
     const f = fakeParts();
@@ -188,13 +244,43 @@ describe('SetupService.check', () => {
     expect((await s.check()).choice).toEqual({ chatModel: 'big', voice: true });
   });
 
-  it('nothing missing: finished right away', async () => {
+  it('nothing to download: not finished until applied, and Apply saves the choice', async () => {
     const f = fakeParts();
     const installed: Installed = { ollamaExe: 'C:\\o.exe', models: [BIG_CHAT_MODEL.name], voiceEnv: true, whisper: ['small', 'medium'] };
-    const { s } = service({ installed, parts: f.parts });
+    const { s, saves } = service({ installed, parts: f.parts });
     const v = await s.check();
     expect(v.items.every((i) => i.status === 'present')).toBe(true);
-    expect(v.finished).toBe(true);
+    expect(v.plan?.totalBytes).toBe(0);
+    expect(v.finished).toBe(false);
+    await s.start();
+    expect(f.calls).toEqual([]);
+    expect(saves.flat()).toContainEqual({ path: ['voice', 'enabled'], value: true });
+    expect(s.view().finished).toBe(true);
+  });
+
+  it('voice turned off while the rest is there: Apply saves voice.enabled = false', async () => {
+    const f = fakeParts();
+    const installed: Installed = { ollamaExe: 'C:\\o.exe', models: [BIG_CHAT_MODEL.name], voiceEnv: false, whisper: [] };
+    const { s, saves } = service({ installed, parts: f.parts });
+    await s.check();
+    const v = s.setChoice({ chatModel: 'big', voice: false });
+    expect(v.plan?.totalBytes).toBe(0);
+    expect(v.finished).toBe(false);
+    await s.start();
+    expect(f.calls).toEqual([]);
+    expect(saves.flat()).toContainEqual({ path: ['voice', 'enabled'], value: false });
+    expect(s.view().finished).toBe(true);
+  });
+
+  it('a new choice after a finished run needs another Apply', async () => {
+    const f = fakeParts();
+    const installed: Installed = { ollamaExe: 'C:\\o.exe', models: [BIG_CHAT_MODEL.name, SMALL_CHAT_MODEL.name], voiceEnv: true, whisper: ['small'] };
+    const { s } = service({ installed, parts: f.parts });
+    await s.check();
+    await s.start();
+    expect(s.view().finished).toBe(true);
+    expect((await s.check()).finished).toBe(true);
+    expect(s.setChoice({ chatModel: 'small', voice: true }).finished).toBe(false);
   });
 });
 

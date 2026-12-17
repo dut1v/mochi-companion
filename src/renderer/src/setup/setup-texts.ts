@@ -39,6 +39,7 @@ const ru = {
   blocked: 'Не хватает места на диске: освободите ещё {size}.',
   later: 'Позже',
   start: 'Начать',
+  apply: 'Применить',
   retry: 'Повторить',
   stop: 'Остановить',
   ollamaSite: 'Скачать Ollama вручную',
@@ -50,6 +51,7 @@ const ru = {
   phase_python: 'ставится Python',
   phase_packages: 'ставятся пакеты (это долго)',
   finished: 'Готово! Удерживайте ` и говорите или дважды щёлкните по Mochi, чтобы написать.',
+  finishedNoVoice: 'Готово! Дважды щёлкните по Mochi, чтобы написать.',
   restart: 'Перезапустить Mochi',
   restartManual: 'Перезапустите Mochi (npm run dev), чтобы включился голос.'
 };
@@ -86,6 +88,7 @@ const en: Record<keyof typeof ru, string> = {
   blocked: 'Not enough disk space: free up {size} more.',
   later: 'Later',
   start: 'Start',
+  apply: 'Apply',
   retry: 'Retry',
   stop: 'Stop',
   ollamaSite: 'Download Ollama manually',
@@ -97,6 +100,7 @@ const en: Record<keyof typeof ru, string> = {
   phase_python: 'installing Python',
   phase_packages: 'installing packages (this takes a while)',
   finished: 'All set! Hold ` and talk, or double-click Mochi to type.',
+  finishedNoVoice: 'All set! Double-click Mochi to type.',
   restart: 'Restart Mochi',
   restartManual: 'Restart Mochi (npm run dev) to turn the voice on.'
 };
