@@ -27,5 +27,13 @@ export const IPC = {
   settingsClearMemory: 'settings:clear-memory',
   settingsChangeHotkey: 'settings:change-hotkey',
   settingsRestart: 'settings:restart',
-  settingsRunningApps: 'settings:running-apps'
+  settingsRunningApps: 'settings:running-apps',
+  setupView: 'setup:view', // invoke -> SetupPageState
+  setupCheck: 'setup:check', // invoke -> SetupPageState (checks the PC again)
+  setupChoice: 'setup:choice', // invoke, Choice -> SetupPageState
+  setupStart: 'setup:start',
+  setupCancel: 'setup:cancel',
+  setupRestart: 'setup:restart',
+  setupOllamaSite: 'setup:ollama-site', // opens the fixed Ollama download page, no data
+  setupChanged: 'setup:changed' // main -> setup window, SetupPageState
 } as const;

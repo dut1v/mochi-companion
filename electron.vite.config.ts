@@ -8,12 +8,24 @@ export default defineConfig({
   preload: {
     build: {
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/preload/index.ts'), settings: resolve(__dirname, 'src/preload/settings.ts') }
+        input: {
+          index: resolve(__dirname, 'src/preload/index.ts'),
+          settings: resolve(__dirname, 'src/preload/settings.ts'),
+          setup: resolve(__dirname, 'src/preload/setup.ts')
+        }
       }
     }
   },
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
-    build: { rollupOptions: { input: { index: resolve(__dirname, 'src/renderer/index.html'), settings: resolve(__dirname, 'src/renderer/settings.html') } } }
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve(__dirname, 'src/renderer/index.html'),
+          settings: resolve(__dirname, 'src/renderer/settings.html'),
+          setup: resolve(__dirname, 'src/renderer/setup.html')
+        }
+      }
+    }
   }
 });

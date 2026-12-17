@@ -1,0 +1,70 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+    <title>Mochi Setup</title>
+    <style>
+      html, body { margin: 0; background: #faf7fb; color: #2a2430; font: 14px sans-serif; }
+      body { padding: 14px 20px 18px; }
+      h1 { margin: 0 0 10px; font-size: 18px; color: #8a4fa0; }
+      h2 { margin: 14px 0 6px; padding-bottom: 3px; border-bottom: 2px solid #c58ad6; font-size: 14px; color: #8a4fa0; }
+      ul { list-style: none; margin: 0; padding: 0; }
+      #hardware li { margin: 3px 0; }
+      #hardware li::before { content: '✓ '; color: #2e8b57; }
+      #hardware li.warn::before { content: '⚠ '; color: #b8860b; }
+      .choice { margin: 6px 0; }
+      .choice label { display: block; margin: 3px 0; }
+      #models { margin-left: 4px; }
+      .part { margin: 6px 0; }
+      .part .head { display: flex; gap: 8px; }
+      .part .label { flex: 1 1 auto; }
+      .part .size { color: #6d6376; }
+      .part .status { color: #6d6376; font-size: 12px; }
+      .part .bar { height: 6px; margin-top: 3px; border-radius: 3px; background: #eadcf0; overflow: hidden; }
+      .part .bar > div { height: 100%; width: 0; background: #c58ad6; }
+      .part .bar.busy > div { width: 30%; animation: busy 1.2s ease-in-out infinite alternate; }
+      @keyframes busy { from { margin-left: 0; } to { margin-left: 70%; } }
+      .part .error { color: #c0392b; font-size: 12px; }
+      .part.done .size::after { content: ' ✓'; color: #2e8b57; }
+      #total { margin-top: 8px; font-weight: 600; }
+      #warnings li, #blocked { margin: 4px 0; color: #8a5a00; font-size: 13px; }
+      #done { margin-top: 10px; color: #2e6b3e; font-weight: 600; }
+      #buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+      button { padding: 6px 14px; border: 1px solid #c58ad6; border-radius: 8px; background: #fff; color: #8a4fa0; font: inherit; cursor: pointer; }
+      button:hover:not(:disabled) { background: #f3e6f7; }
+      button:disabled { opacity: 0.5; cursor: default; }
+      button.primary { background: #c58ad6; color: #fff; }
+      button.primary:hover:not(:disabled) { background: #b676c8; }
+      button.link { border: none; padding: 0; background: none; color: #8a4fa0; text-decoration: underline; font-size: 12px; }
+      button:focus-visible, input:focus-visible { outline: 2px solid #c58ad6; outline-offset: 1px; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <h1 id="title"></h1>
+    <h2 id="yourPc"></h2>
+    <ul id="hardware"></ul>
+    <h2 id="toDownload"></h2>
+    <div class="choice">
+      <label><input id="voice" type="checkbox" /> <span id="voiceLabel"></span></label>
+      <div id="models">
+        <span id="modelLabel"></span>:
+        <label><input type="radio" name="model" value="big" /> <span id="modelBig"></span></label>
+        <label><input type="radio" name="model" value="small" /> <span id="modelSmall"></span></label>
+      </div>
+    </div>
+    <div id="parts"></div>
+    <div id="total"></div>
+    <ul id="warnings"></ul>
+    <div id="blocked" hidden></div>
+    <div id="done" hidden></div>
+    <div id="buttons">
+      <button id="later" type="button"></button>
+      <button id="restart" type="button" class="primary" hidden></button>
+      <button id="stop" type="button" hidden></button>
+      <button id="start" type="button" class="primary"></button>
+    </div>
+    <script type="module" src="./src/setup/setup-page.ts"></script>
+  </body>
+</html>
