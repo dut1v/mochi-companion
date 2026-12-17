@@ -11,6 +11,15 @@ describe('login item', () => {
     });
   });
 
+  it('the installed program starts with no argument (null app folder)', () => {
+    expect(loginItemSettings('C:\\M\\Mochi.exe', null, true)).toEqual({
+      openAtLogin: true,
+      path: 'C:\\M\\Mochi.exe',
+      args: [],
+      name: 'Mochi'
+    });
+  });
+
   it('createAutostart reads and writes through the app', () => {
     const calls: unknown[] = [];
     const queries: unknown[] = [];

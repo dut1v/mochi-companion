@@ -10,6 +10,8 @@ export interface OverlayOptions {
   preload: string;
   statePath: string;
   settings: Settings;
+  /** Where a relative vrmPath resolves (app-paths contentRoot). */
+  contentRoot: string;
   /** Context menu, rebuilt on every right-click (it includes Quit). */
   menu: () => Electron.MenuItemConstructorOptions[];
 }
@@ -81,7 +83,7 @@ export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
     console.log(`[renderer:${event.level}] ${event.message}`);
   });
 
-  ipcMain.handle(IPC.getVrm, () => readVrmFile(app.getAppPath(), opts.settings.vrmPath));
+  ipcMain.handle(IPC.getVrm, () => readVrmFile(opts.contentRoot, opts.settings.vrmPath));
   ipcMain.on(IPC.setInteractive, (_e, on: boolean) => {
     if (!win.isDestroyed()) win.setIgnoreMouseEvents(!on, { forward: true });
   });

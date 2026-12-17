@@ -1,6 +1,6 @@
 import { app, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, session, shell } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { IPC } from '../shared/ipc';
 import { loadSettings } from '../shared/settings';
@@ -58,6 +58,8 @@ import { createTray } from './tray';
 import { trayIconBitmap } from './tray-icon';
 import { BUILD_TIMEOUT_MS, ensureFreshBuild, REBUILT_FLAG, type StatFs } from './launch/build-check';
 import { createAutostart } from './launch/login-item';
+import { resolveAppPaths, USER_DATA_DIR_NAME } from './app-paths';
+import { ensureUserConfig, type ConfigFs } from './user-config';
 import { checkVrmFile } from './overlay/vrm-file';
 import { SettingsService } from './settings/settings-service';
 import { registerSettingsIpc } from './settings/settings-ipc';
@@ -98,6 +100,13 @@ function startOllamaInBackground(cfg: OllamaSettings, mayWarm: () => boolean, on
 }
 
 /** Real file system for the build check: list() is null for a file or a missing path, [] for an empty folder. */
+const realConfigFs: ConfigFs = {
+  exists: (p) => existsSync(p),
+  read: (p) => readFileSync(p, 'utf8'),
+  write: (p, text) => writeFileSync(p, text, { encoding: 'utf8', flag: 'wx' }), // never overwrite a user file
+  mkdir: (p) => mkdirSync(p, { recursive: true })
+};
+
 const realFs: StatFs = {
   mtime: (p) => {
     try {
@@ -176,6 +185,17 @@ function runBuild(root: string): Promise<boolean> {
 type LaunchState = Awaited<ReturnType<typeof ensureFreshBuild>>;
 const dev = Boolean(process.env['ELECTRON_RENDERER_URL']); // electron-vite dev: it builds and serves the renderer itself
 
+// First of all: the data folder stays %APPDATA%\neko-companion for the dev copy and the installed program alike
+// (the installer's product name "Mochi" would otherwise move it), so both keep her memory and share one lock.
+app.setPath('userData', join(app.getPath('appData'), USER_DATA_DIR_NAME));
+const paths = resolveAppPaths({
+  packaged: app.isPackaged,
+  appPath: app.getAppPath(),
+  resourcesPath: process.resourcesPath,
+  appData: app.getPath('appData'),
+  localAppData: process.env['LOCALAPPDATA'] ?? join(app.getPath('home'), 'AppData', 'Local')
+});
+
 // Two Mochis would share one memory database, one hotkey and one overlay position: the second one quits at once.
 // The first one gets a second-instance event and says she is already here (handler set up below).
 const gotLock = app.requestSingleInstanceLock();
@@ -189,7 +209,7 @@ if (!gotLock) {
   // The shortcut runs the built out/: when the sources are newer it is rebuilt once and Mochi starts again.
   launch = ensureFreshBuild({
     root: app.getAppPath(),
-    dev,
+    dev: dev || app.isPackaged, // the installed program never rebuilds itself
     rebuilt: process.argv.includes(REBUILT_FLAG),
     fs: realFs,
     build: () => runBuild(app.getAppPath()),
@@ -211,8 +231,14 @@ app.whenReady().then(async () => {
   if (built === 'failed') console.warn('[launch] rebuild failed, running the old build');
   Menu.setApplicationMenu(null);
   const appStartedAt = Date.now(); // reminders due before this came due while the app was off
-  const root = app.getAppPath();
-  const settings = loadSettings(join(root, 'config', 'settings.json'));
+  try {
+    const seeded = ensureUserConfig(paths, realConfigFs);
+    console.log(`[config] settings: ${seeded.settings}, character: ${seeded.character}`);
+  } catch (err) {
+    console.error('[config] could not prepare the user files:', err instanceof Error ? err.message : err);
+  }
+  const root = paths.contentRoot;
+  const settings = loadSettings(paths.settingsFile);
   const noModel = !settings.ollama.model;
   if (noModel) console.warn('[brain] ollama.model is empty in config/settings.json; chat will fail');
   // Config problems are shown in the bubble, but only once the renderer can show them.
@@ -225,7 +251,7 @@ app.whenReady().then(async () => {
     }
     noticeChannel.post(NOTICE_CHARACTER_BROKEN);
   };
-  const characterFile = new CharacterFile(join(root, 'config', 'character.md'), {
+  const characterFile = new CharacterFile(paths.characterFile, {
     read: (p) => readFileSync(p, 'utf8'),
     mtime: realFs.mtime,
     onBroken: postCharacterBroken,
@@ -233,7 +259,7 @@ app.whenReady().then(async () => {
   });
   characterFile.get(); // detect a broken file at startup
 
-  const settingsPath = join(root, 'config', 'settings.json');
+  const settingsPath = paths.settingsFile;
   const log = (line: string): void => console.log(line);
   let muted = false;
   const silent = settings.voice.mode === 'silent'; // no sound at all; hearing still works
@@ -307,6 +333,7 @@ app.whenReady().then(async () => {
     preload: join(__dirname, '../preload/index.js'),
     statePath: join(app.getPath('userData'), 'window-state.json'),
     settings,
+    contentRoot: paths.contentRoot,
     menu
   });
   // Only the overlay may use the microphone (audio only); every other permission is denied.
@@ -413,7 +440,7 @@ app.whenReady().then(async () => {
     longSessionHours: settings.events.longSessionHours,
     store: createPresenceStore(join(app.getPath('userData'), 'presence.json'), log)
   });
-  const picker = new LinePicker(loadEventLines(join(root, 'config', 'event-lines.json'), log));
+  const picker = new LinePicker(loadEventLines(paths.eventLinesFile, log));
   const speaker = new EventSpeaker({ runner, modelLoaded: () => isModelLoaded(settings.ollama),
     canStart: () => !(quiet?.active ?? false),
     picker,
@@ -564,7 +591,7 @@ app.whenReady().then(async () => {
     root,
     save: (changes) => saveSettings(settingsPath, changes),
     checkVrm: checkVrmFile,
-    autostart: createAutostart(app, process.execPath, app.getAppPath()),
+    autostart: createAutostart(app, process.execPath, app.isPackaged ? null : app.getAppPath()),
     apply: {
       chattiness: applyChattiness, // the file is already written by the service
       vrmChanged: () => {
@@ -606,8 +633,8 @@ app.whenReady().then(async () => {
       return picked.canceled || picked.filePaths.length === 0 ? null : picked.filePaths[0];
     },
     openCharacter: () => {
-      void shell.openPath(join(root, 'config', 'character.md')).then((err) => {
-        if (err) log(`[settings] could not open config/character.md: ${err}`);
+      void shell.openPath(paths.characterFile).then((err) => {
+        if (err) log(`[settings] could not open the character file: ${err}`);
       });
     },
     clearMemory: async (kind) => {
@@ -679,7 +706,7 @@ app.whenReady().then(async () => {
     });
     win.on('blur', () => capture?.cancel());
     app.on('will-quit', () => globalShortcut.unregisterAll());
-    const helper = startHelper(settings.voice, root, helperClient);
+    const helper = startHelper(settings.voice, paths.appRoot, helperClient);
     app.on('will-quit', () => helper.stop());
     let shownNoEars = false;
     const health = new HealthWatcher({
