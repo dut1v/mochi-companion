@@ -77,15 +77,19 @@ function Test-OllamaModel([string]$ollamaExe, [string]$name) {
 }
 
 try {
-    # Once Mochi has run, her settings live in the data folder (%APPDATA%\neko-companion\config);
-    # before the first run only the project's config\settings.json exists (she copies it on first start).
+    # Once Mochi has run, her settings live in the data folder (%APPDATA%\neko-companion\config).
+    # Before the first run: an old project copy config\settings.json if there is one (she copies it on
+    # first start), else the factory config\settings.default.json (a fresh clone has only that one).
     $settingsPath = Join-Path $root 'config\settings.json'
     $userSettings = Join-Path $env:APPDATA 'neko-companion\config\settings.json'
     if (Test-Path $userSettings) {
         $settingsPath = $userSettings
         Write-Host 'Settings: the data folder copy (%APPDATA%\neko-companion\config)'
-    } else {
+    } elseif (Test-Path $settingsPath) {
         Write-Host 'Settings: the project copy (config\settings.json)'
+    } else {
+        $settingsPath = Join-Path $root 'config\settings.default.json'
+        Write-Host 'Settings: the factory settings (config\settings.default.json)'
     }
 
     # 1. Node.js >= 22

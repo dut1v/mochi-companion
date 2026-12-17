@@ -14,3 +14,6 @@ __pycache__/
 resources/sounds/*/*
 !resources/sounds/*/.gitkeep
 dist/
+
+# Personal settings: Mochi keeps them in %APPDATA%\neko-companion\config. The factory file is settings.default.json.
+config/settings.json
