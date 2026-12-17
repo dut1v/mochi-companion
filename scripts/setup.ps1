@@ -263,22 +263,22 @@ try {
         Write-Host 'OK: build'
     }
 
-    # 9. Desktop shortcut
+    # 9. Desktop shortcut. Not "Mochi.lnk": the installed program owns that name, and its uninstaller deletes it.
     $desktop = [Environment]::GetFolderPath('Desktop')
-    $lnkPath = Join-Path $desktop 'Mochi.lnk'
+    $lnkPath = Join-Path $desktop 'Mochi (dev).lnk'
     $target = Join-Path $root 'node_modules\electron\dist\electron.exe'
     $arguments = '"' + $root + '"'
     $icon = (Join-Path $root 'resources\mochi.ico') + ',0'
     $verb = 'Create'
     if (Test-Path $lnkPath) { $verb = 'Update' }
     if ($DryRun) {
-        Write-Host "Would $($verb.ToLower()) the desktop shortcut `"Mochi`": $lnkPath"
+        Write-Host "Would $($verb.ToLower()) the desktop shortcut `"Mochi (dev)`": $lnkPath"
         Write-Host "  TargetPath:       $target"
         Write-Host "  Arguments:        $arguments"
         Write-Host "  WorkingDirectory: $root"
         Write-Host "  IconLocation:     $icon"
     } else {
-        Confirm-Step "$verb the desktop shortcut `"Mochi`""
+        Confirm-Step "$verb the desktop shortcut `"Mochi (dev)`""
         $shell = New-Object -ComObject WScript.Shell
         $lnk = $shell.CreateShortcut($lnkPath)
         $lnk.TargetPath = $target
@@ -291,7 +291,7 @@ try {
     }
 
     # 10. Done
-    Write-Host 'Done. Start Mochi with the "Mochi" shortcut on your desktop.'
+    Write-Host 'Done. Start Mochi with the "Mochi (dev)" shortcut on your desktop.'
     exit 0
 } catch {
     Write-Host "Setup failed: $($_.Exception.Message)"
