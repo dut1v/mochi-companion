@@ -13,6 +13,8 @@ export interface BehaviorState {
 export interface BehaviorDeps { now(): number; random?: () => number; onTouch(t: TouchReport): void }
 
 export const POKE_COUNT_WINDOW_MS = 60_000;
+/** After a poke while dozing the eyes stay forced open until dozing ends, but never longer than this. */
+export const POKE_WAKE_MAX_MS = 10_000;
 export const PET_EYELIDS = 0.5, STRETCH_EYELIDS = 0.8;
 
 export function pokeReaction(count: number): { face: Emotion; ms: number; strength: number } {
@@ -33,6 +35,7 @@ export class Behavior {
   private pokeTimes: number[] = [];
   private reaction: { until: number; count: number } | null = null;
   private stretchUntil = 0;
+  private wakeSince: number | null = null;
 
   constructor(private readonly deps: BehaviorDeps) {
     this.idle = new IdleScheduler(deps.random);
@@ -68,6 +71,7 @@ export class Behavior {
       this.pokeTimes.push(now);
       const count = this.pokeTimes.length;
       const r = pokeReaction(count);
+      if (s.dozing) this.wakeSince = now;
       this.reaction = { until: now + r.ms, count };
       actions.push({ kind: 'flinch', strength: r.strength });
       if (!s.busy) this.deps.onTouch({ kind: 'poke', where: poked.where, count });
@@ -78,11 +82,14 @@ export class Behavior {
     const reacting = this.reaction !== null;
     const petting = this.pet.petting;
 
-    const small = this.idle.update(dtMs, { dozing: s.dozing, engaged: s.talking || s.listening, reacting: reacting || petting });
+    const small = this.idle.update(dtMs, { dozing: s.dozing, engaged: s.talking || s.listening || s.busy, reacting: reacting || petting });
     if (small) {
       actions.push(small);
       if (small.kind === 'stretch') this.stretchUntil = now + ACTION_MS.stretch;
     }
+
+    if (!s.dozing) this.wakeSince = null;
+    const wakeLatched = this.wakeSince !== null && now - this.wakeSince < POKE_WAKE_MAX_MS;
 
     const mood = { emotion: s.emotion, listening: s.listening, dozing: s.dozing, petting, poked: reacting, angry: (this.reaction?.count ?? 0) >= 2 };
     let face: Emotion | null = null;
@@ -96,7 +103,7 @@ export class Behavior {
       actions,
       face,
       eyelids: petting ? PET_EYELIDS : now < this.stretchUntil ? STRETCH_EYELIDS : 0,
-      eyesOpen: s.dozing && reacting,
+      eyesOpen: s.dozing && (reacting || wakeLatched),
     };
   }
 }

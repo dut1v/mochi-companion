@@ -7,7 +7,7 @@ export const SMALL_ACTIONS = ['ear-twitch', 'tail-flick', 'shift', 'glance'] as 
 
 export interface IdleContext {
   dozing: boolean;
-  /** Talking or listening: no stretch. */
+  /** Talking, listening or busy (typing to her, bubble up): no stretch. */
   engaged: boolean;
   /** A touch reaction is playing: nothing new starts. */
   reacting: boolean;

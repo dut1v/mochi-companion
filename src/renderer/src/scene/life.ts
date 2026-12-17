@@ -19,6 +19,8 @@ export const ARM_BREATH_RAD = 0.012;
 const MAX_HEAD_YAW_DEG = 20;
 const MAX_HEAD_PITCH_DEG = 10;
 const HEAD_SMOOTHING_PER_S = 6; // exponential rate; frame-rate independent
+/** How fast the eyelid floor (petting, stretching) eases toward its target, per second (~0.1 s to mostly there). */
+export const EYELID_FLOOR_RATE = 11;
 
 /** The eyes the behavior asks for this frame (from BodyIntent). */
 export interface EyeIntent {
@@ -58,6 +60,7 @@ export function createLife(vrm: VRM, camera: Camera): Life {
   let time = 0;
   let yaw = 0;
   let pitch = 0;
+  let eyelidFloor = 0;
 
   return {
     setDozing(on) {
@@ -77,14 +80,18 @@ export function createLife(vrm: VRM, camera: Camera): Life {
       if (rightLowerArm) rightLowerArm.rotation.z = bend;
       if (spine) spine.rotation.x = BREATH_AMPLITUDE_RAD * breath;
 
-      const forceOpen = eyes?.forceOpen ?? false;
-      const dozeWeight = doze.update(dt);
-      vrm.expressionManager?.setValue(
-        'blink',
-        eyelidWeight(blink.update(dt * 1000), dozeWeight, eyes?.minClosed ?? 0, forceOpen)
-      );
-      // Forced open, she is awake for the moment: the dozing head tilt goes with the dozing eyelids.
-      const headDoze = forceOpen ? 0 : dozeWeight;
+      // Forced open (poked while dozing) wakes the doze; if she is still dozing afterwards the eyes and
+      // head drift back down over the doze close time, no jump.
+      let dozeWeight: number;
+      if (eyes?.forceOpen) {
+        doze.wake();
+        dozeWeight = 0;
+      } else {
+        dozeWeight = doze.update(dt);
+      }
+      eyelidFloor += ((eyes?.minClosed ?? 0) - eyelidFloor) * (1 - Math.exp(-EYELID_FLOOR_RATE * dt));
+      vrm.expressionManager?.setValue('blink', eyelidWeight(blink.update(dt * 1000), dozeWeight, eyelidFloor));
+      const headDoze = dozeWeight;
 
       // Head follows the cursor, smoothed, within limits; neutral when there is no data.
       let targetYaw = 0;

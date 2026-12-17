@@ -41,11 +41,48 @@ describe('life eyes', () => {
     expect(head.rotation.x).toBe(0);
   });
 
-  it('minClosed keeps the eyes at least that closed', () => {
+  it('minClosed eases the eyes shut instead of snapping', () => {
     const m = fakeVrm();
     const life = createLife(m.vrm, new PerspectiveCamera());
-    life.update(0.1, null, { minClosed: 0.5, forceOpen: false });
-    expect(m.blink.value).toBe(0.5);
+    const eyes = { minClosed: 0.5, forceOpen: false };
+    life.update(0.016, null, eyes);
+    expect(m.blink.value).toBeGreaterThan(0);
+    expect(m.blink.value).toBeLessThan(0.25);
+    let prev = m.blink.value;
+    for (let i = 0; i < 60; i++) {
+      life.update(0.016, null, eyes);
+      expect(m.blink.value).toBeGreaterThanOrEqual(prev - 1e-9);
+      prev = m.blink.value;
+    }
+    expect(m.blink.value).toBeGreaterThanOrEqual(0.49);
+  });
+
+  it('the eyelid floor falls back smoothly when minClosed returns to 0', () => {
+    const m = fakeVrm();
+    const life = createLife(m.vrm, new PerspectiveCamera());
+    for (let i = 0; i < 100; i++) life.update(0.016, null, { minClosed: 0.5, forceOpen: false });
+    life.update(0.016, null, { minClosed: 0, forceOpen: false });
+    expect(m.blink.value).toBeGreaterThan(0.25);
+    expect(m.blink.value).toBeLessThan(0.5);
+    for (let i = 0; i < 100; i++) life.update(0.016, null, { minClosed: 0, forceOpen: false });
+    expect(m.blink.value).toBeLessThan(0.01);
+  });
+
+  it('after forceOpen ends with dozing still on, the eyes drift shut gradually', () => {
+    const m = fakeVrm();
+    const life = createLife(m.vrm, new PerspectiveCamera());
+    life.setDozing(true);
+    for (let i = 0; i < 18; i++) life.update(0.1, null);
+    expect(m.blink.value).toBe(1);
+    const dozedPitch = m.head.rotation.x;
+    life.update(0.016, null, { minClosed: 0, forceOpen: true });
+    expect(m.blink.value).toBe(0);
+    life.update(0.016, null, { minClosed: 0, forceOpen: false });
+    expect(m.blink.value).toBeGreaterThan(0);
+    expect(m.blink.value).toBeLessThan(0.1);
+    expect(Math.abs(m.head.rotation.x - dozedPitch)).toBeLessThan(0.05); // the head eases (a snap would be ~0.14), no jump
+    for (let i = 0; i < 100; i++) life.update(0.016, null, { minClosed: 0, forceOpen: false });
+    expect(m.blink.value).toBe(1);
   });
 });
 

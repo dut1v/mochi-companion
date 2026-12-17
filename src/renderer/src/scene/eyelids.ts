@@ -1,8 +1,8 @@
 /**
  * Eyelid closure 0..1 for the 'blink' expression: the strongest closure wins.
- * `forceOpen` (poked while dozing) cancels the dozing closure only: a blink still blinks and
- * `minClosed` (petting, stretching) still holds.
+ * `minClosed` is the smoothed floor (petting, stretching). Waking from a doze (poke) is done by
+ * `Doze.wake()` before this is called, so the doze value here is already 0.
  */
-export function eyelidWeight(blink: number, doze: number, minClosed: number, forceOpen: boolean): number {
-  return Math.max(blink, forceOpen ? 0 : doze, minClosed);
+export function eyelidWeight(blink: number, doze: number, minClosed: number): number {
+  return Math.max(blink, doze, minClosed);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Behavior, pokeReaction, type BehaviorState, type PointerSample } from './behavior';
+import { Behavior, POKE_WAKE_MAX_MS, pokeReaction, type BehaviorState, type PointerSample } from './behavior';
 import type { TouchReport } from '../../../shared/types';
 
 const awake: BehaviorState = { emotion: 'neutral', listening: false, talking: false, dozing: false, busy: false };
@@ -119,8 +119,55 @@ describe('Behavior', () => {
     expect(b.update(16, dozing).eyesOpen).toBe(false);
     poke(b, clock, 'body');
     expect(b.update(600, dozing).eyesOpen).toBe(true);
-    clock.t += 1500;
-    expect(b.update(1500, dozing).eyesOpen).toBe(false);
+  });
+
+  it('a poke while dozing keeps the eyes forced open after the reaction while dozing stays on', () => {
+    const dozing = { ...awake, dozing: true };
+    const { b, clock } = setup();
+    poke(b, clock, 'body');
+    expect(b.update(600, dozing).eyesOpen).toBe(true);
+    clock.t += 1500; // the 1.5 s reaction is over
+    expect(b.update(1500, dozing).eyesOpen).toBe(true);
+    clock.t += 3000;
+    expect(b.update(3000, dozing).eyesOpen).toBe(true);
+  });
+
+  it('the forced-open latch releases when dozing ends', () => {
+    const dozing = { ...awake, dozing: true };
+    const { b, clock } = setup();
+    poke(b, clock, 'body');
+    b.update(600, dozing);
+    clock.t += 2000;
+    expect(b.update(2000, dozing).eyesOpen).toBe(true);
+    expect(b.update(16, awake).eyesOpen).toBe(false);
+    clock.t += 16;
+    expect(b.update(16, dozing).eyesOpen).toBe(false); // dozing again later: no stale latch
+  });
+
+  it('the forced-open latch releases at POKE_WAKE_MAX_MS', () => {
+    const dozing = { ...awake, dozing: true };
+    const { b, clock } = setup();
+    poke(b, clock, 'body'); // poked 500 ms before the first update
+    b.update(0, dozing);
+    clock.t += POKE_WAKE_MAX_MS - 1000;
+    expect(b.update(0, dozing).eyesOpen).toBe(true);
+    clock.t += 1000;
+    expect(b.update(0, dozing).eyesOpen).toBe(false);
+  });
+
+  it('a poke while awake does not latch anything', () => {
+    const { b, clock } = setup();
+    poke(b, clock, 'body');
+    b.update(600, awake);
+    clock.t += 2000;
+    expect(b.update(2000, { ...awake, dozing: true }).eyesOpen).toBe(false);
+  });
+
+  it('no idle stretch while busy (typing to her), even when the timer is due', () => {
+    const seq = [0.999, 0];
+    const { b, clock } = setup(() => seq.shift() ?? 0.999);
+    clock.t += 600_000;
+    expect(b.update(600_000, { ...awake, busy: true }).actions.some((a) => a.kind === 'stretch')).toBe(false);
   });
 
   it('no touch reports while she is busy, but the body still reacts', () => {
