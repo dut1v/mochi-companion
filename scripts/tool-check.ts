@@ -1,4 +1,4 @@
-// Live check of the local model's tool calling. Usage: npx tsx scripts/tool-check.ts [--runs N]
+// Live check of the local model's tool calling. Usage: npx tsx scripts/tool-check.ts [--runs N] [--model <tag>]
 // Real Ollama, real system prompt and the real 13 tool schemas; the tools are fakes that only record the call
 // (nothing is opened, pressed or captured). Prints the tool name and time per prompt, never argument values
 // and never raw error text (only the error class). Exit code 1 when a run is below 90% of the tool prompts or any
@@ -79,9 +79,18 @@ async function measureContext(host: string, model: string, system: string, tools
   console.log(`context: worst case (full memory + 20 messages) ~${worst} tokens = ${Number.isFinite(ctx) ? Math.round((worst / ctx) * 100) : '?'}% of the context (concern above 75%)`);
 }
 
+/** --model <tag> checks another model than the one in the settings (used to pick the smaller model). */
+function modelArg(): string | null {
+  const i = process.argv.indexOf('--model');
+  const tag = i >= 0 ? process.argv[i + 1] : undefined;
+  return tag && !tag.startsWith('--') ? tag : null;
+}
+
 async function main(): Promise<void> {
   const runs = runsArg();
   const settings = loadSettings('config/settings.json');
+  const model = modelArg();
+  if (model) settings.ollama.model = model;
   if (!(await pingOllama(settings.ollama.host))) {
     console.error(`Ollama is not reachable at ${settings.ollama.host}`);
     process.exit(1);
