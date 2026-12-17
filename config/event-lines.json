@@ -8,5 +8,15 @@
   "long-session": ["[annoyed] {hours} hours straight, dummy. Stand up and stretch.", "[neutral] You've been sitting for {hours} hours. Drink some water. N-not for me."],
   "high-load": ["[surprised] Your PC is wheezing. What are you doing to it?", "[annoyed] Everything is so slow. Close something, baka."],
   "download-done": ["[neutral] Your download finished: {file}. You're welcome.", "[happy] {file} is done downloading. Hmph, I kept an eye on it."],
-  "quiet-end": ["[annoyed] {minutes} minutes of that? Finally you remember I exist.", "[neutral] Done already? I was napping anyway."]
+  "quiet-end": ["[annoyed] {minutes} minutes of that? Finally you remember I exist.", "[neutral] Done already? I was napping anyway."],
+  "pet": [
+    "[embarrassed] H-hey! Who said you could pet me?! ...Don't stop.",
+    "[embarrassed] Mmh... f-fine, just a little longer, nya.",
+    "[embarrassed] I'm not your cat! ...Okay, maybe a little."
+  ],
+  "poke": [
+    "[annoyed] Hey! Stop poking me, baka!",
+    "[surprised] Eep! Don't do that!",
+    "[annoyed] Poke me one more time and see what happens, dummy."
+  ]
 }

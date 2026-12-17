@@ -10,7 +10,9 @@ export type PcEvent =
   | { kind: 'long-session'; hours: number }
   | { kind: 'high-load'; what: 'cpu' | 'ram' }
   | { kind: 'download-done'; file: string }
-  | { kind: 'quiet-end'; ms: number };
+  | { kind: 'quiet-end'; ms: number }
+  | { kind: 'pet' }
+  | { kind: 'poke'; where: 'head' | 'body'; count: number };
 
 export type EventKind = PcEvent['kind'];
 
@@ -25,6 +27,8 @@ export const EVENT_KINDS: readonly EventKind[] = [
   'high-load',
   'download-done',
   'quiet-end',
+  'pet',
+  'poke',
 ];
 
 /** 'Code.exe' -> 'Code' (case-insensitive .exe tail). */

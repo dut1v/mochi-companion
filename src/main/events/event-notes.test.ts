@@ -41,4 +41,11 @@ describe('eventNote', () => {
       'The user switched to Code and has stayed there for a while.',
     );
   });
+  it('describes touches', () => {
+    expect(eventNote({ kind: 'pet' })).toBe('The user is petting your head.');
+    expect(eventNote({ kind: 'poke', where: 'head', count: 1 })).toBe('The user poked you on the head.');
+    expect(eventNote({ kind: 'poke', where: 'body', count: 3 })).toBe(
+      "The user poked you on the body. That's 3 times in a minute.",
+    );
+  });
 });

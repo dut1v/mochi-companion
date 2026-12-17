@@ -31,5 +31,9 @@ export function eventNote(e: PcEvent): string {
       return `A download just finished: "${e.file}".`;
     case 'quiet-end':
       return `The user just finished a fullscreen game or video after ${min(e.ms)} minutes.`;
+    case 'pet':
+      return 'The user is petting your head.';
+    case 'poke':
+      return `The user poked you on the ${e.where}.${e.count > 1 ? ` That's ${e.count} times in a minute.` : ''}`;
   }
 }

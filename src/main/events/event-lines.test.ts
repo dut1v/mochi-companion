@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { EVENT_KINDS } from './types';
 import { parseEventLines, loadEventLines, fillLine, LinePicker } from './event-lines';
 
@@ -39,6 +40,16 @@ describe('loadEventLines', () => {
     const log = vi.fn();
     expect(loadEventLines(join(process.cwd(), 'config', 'nope-event-lines.json'), log)).toEqual({});
     expect(log).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('shipped touch lines', () => {
+  it('the shipped event-lines.json has three lines each for pet and poke and no unknown kinds', () => {
+    const log = vi.fn();
+    const lines = parseEventLines(readFileSync(join(process.cwd(), 'config', 'event-lines.json'), 'utf8'), log);
+    expect(lines.pet).toHaveLength(3);
+    expect(lines.poke).toHaveLength(3);
+    expect(log).not.toHaveBeenCalled();
   });
 });
 
