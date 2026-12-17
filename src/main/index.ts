@@ -15,7 +15,7 @@ import { createOllamaChat, ensureOllama, findOllamaExe, isModelLoaded, pingOllam
 import { createOverlayWindow } from './overlay/overlay-window';
 import { createNoticeChannel } from './notice-channel';
 import { createHelperClient } from './voice/helper-client';
-import { startHelper } from './voice/helper-process';
+import { findHelper, startHelper, type HelperHandle } from './voice/helper-process';
 import { VoiceService } from './voice/voice-service';
 import { hotkeyAction, registerVoiceHotkey } from './voice/hotkey';
 import { loadSoundLibrary, SOUND_FOLDERS } from './sounds/sound-library';
@@ -706,7 +706,12 @@ app.whenReady().then(async () => {
     });
     win.on('blur', () => capture?.cancel());
     app.on('will-quit', () => globalShortcut.unregisterAll());
-    const helper = startHelper(settings.voice, paths.appRoot, helperClient);
+    // Not installed (first setup not done yet): no helper; the hotkey then says she has no ears.
+    const helperLoc = findHelper(paths, existsSync);
+    if (!helperLoc) log('[voice] voice helper is not installed (Setup… installs it)');
+    const helper: HelperHandle = helperLoc
+      ? startHelper(settings.voice, helperLoc, helperClient)
+      : { ready: Promise.resolve(null), stop: () => {} };
     app.on('will-quit', () => helper.stop());
     let shownNoEars = false;
     const health = new HealthWatcher({

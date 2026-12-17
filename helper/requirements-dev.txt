@@ -1,0 +1,5 @@
+# Everything for development: the helper, the NVIDIA packages and the test tools.
+-r requirements.txt
+-r requirements-cuda.txt
+pytest>=8
+httpx>=0.27

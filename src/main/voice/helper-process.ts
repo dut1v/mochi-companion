@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { win32 } from 'node:path';
+import type { AppPaths } from '../app-paths';
 import type { HelperHealth, VoiceSettings } from '../../shared/types';
 import type { HelperClient } from './helper-client';
 
@@ -10,20 +11,49 @@ export interface HelperCommand {
   cwd: string;
 }
 
-export function buildHelperCommand(voice: VoiceSettings, root: string): HelperCommand {
+/** Where the voice helper's pieces are. Built by findHelper; null there means the helper is not installed. */
+export interface HelperLocation {
+  python: string;
+  cwd: string;
+  whisperDir: string;
+  kokoroDir: string;
+}
+
+const WHISPER_MODEL_DIRS = ['models--Systran--faster-whisper-small', 'models--Systran--faster-whisper-medium'];
+
+/**
+ * The first-setup window installs Python into <downloads>\voice and Whisper into <downloads>\whisper; those win.
+ * Only the dev copy may fall back to the project's helper\.venv and resources\whisper (from setup-voice.ps1).
+ */
+export function findHelper(paths: AppPaths, exists: (p: string) => boolean): HelperLocation | null {
+  const downloadedPython = win32.join(paths.downloadsDir, 'voice', 'Scripts', 'python.exe');
+  const devPython = win32.join(paths.appRoot, 'helper', '.venv', 'Scripts', 'python.exe');
+  const python = exists(downloadedPython) ? downloadedPython : !paths.packaged && exists(devPython) ? devPython : null;
+  if (python === null) return null;
+  const downloadedWhisper = win32.join(paths.downloadsDir, 'whisper');
+  const hasDownloadedWhisper = WHISPER_MODEL_DIRS.some((d) => exists(win32.join(downloadedWhisper, d)));
   return {
-    command: join(root, 'helper', '.venv', 'Scripts', 'python.exe'),
-    cwd: join(root, 'helper'),
+    python,
+    cwd: win32.join(paths.contentRoot, 'helper'),
+    whisperDir: hasDownloadedWhisper || paths.packaged ? downloadedWhisper : win32.join(paths.appRoot, 'resources', 'whisper'),
+    kokoroDir: win32.join(paths.contentRoot, 'resources', 'voice')
+  };
+}
+
+export function buildHelperCommand(voice: VoiceSettings, loc: HelperLocation): HelperCommand {
+  return {
+    command: loc.python,
+    cwd: loc.cwd,
     args: [
       '-m', 'neko_helper', '--port', String(voice.port),
       ...(voice.mode === 'speech'
         ? [
-            '--kokoro-model', join(root, 'resources', 'voice', 'kokoro-v1.0.onnx'),
-            '--kokoro-voices', join(root, 'resources', 'voice', 'voices-v1.0.bin')
+            '--kokoro-model', win32.join(loc.kokoroDir, 'kokoro-v1.0.onnx'),
+            '--kokoro-voices', win32.join(loc.kokoroDir, 'voices-v1.0.bin')
           ]
         : []),
       '--whisper-model', voice.whisperModel,
-      '--whisper-dir', join(root, 'resources', 'whisper')
+      '--whisper-dir', loc.whisperDir
     ]
   };
 }
@@ -77,8 +107,8 @@ function pipeLines(stream: NodeJS.ReadableStream | null): void {
   });
 }
 
-export function startHelper(voice: VoiceSettings, root: string, client: HelperClient): HelperHandle {
-  const cmd = buildHelperCommand(voice, root);
+export function startHelper(voice: VoiceSettings, loc: HelperLocation, client: HelperClient): HelperHandle {
+  const cmd = buildHelperCommand(voice, loc);
   const ready = (async (): Promise<HelperHealth | null> => {
     const existing = await client.health();
     if (existing) {
@@ -96,7 +126,7 @@ export function startHelper(voice: VoiceSettings, root: string, client: HelperCl
     ready: ready.then(async (existing) => {
       if (existing) return existing;
       if (!existsSync(cmd.command)) {
-        console.log('[voice] helper not installed: run  powershell -ExecutionPolicy Bypass -File scripts\\setup-voice.ps1');
+        console.log('[voice] voice helper is not installed (Setup… installs it)');
         return null;
       }
       try {

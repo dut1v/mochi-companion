@@ -1,0 +1,3 @@
+# Only for PCs with an NVIDIA card: lets Whisper run on the GPU (~2 GB).
+nvidia-cublas-cu12>=12.4
+nvidia-cudnn-cu12==9.*

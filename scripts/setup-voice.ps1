@@ -93,9 +93,9 @@ try {
     }
 
     # 3. packages (pip skips what is already satisfied)
-    Confirm-Step 'Install Python packages from helper\requirements.txt (~2000 MB)'
+    Confirm-Step 'Install Python packages from helper\requirements-dev.txt (~2000 MB)'
     Invoke-Native { & $venvPy -m pip install --upgrade pip }
-    Invoke-Native { & $venvPy -m pip install -r helper\requirements.txt }
+    Invoke-Native { & $venvPy -m pip install -r helper\requirements-dev.txt }
 
     # 4. Kokoro files (speech mode only)
     if ($Speech) {
