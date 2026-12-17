@@ -9,7 +9,7 @@ with no cloud and no account. She speaks English.
 ## Requirements
 
 - Windows 10 or 11, 64-bit.
-- About 12 GB of free disk space (the chat model and the voice parts are downloaded at first setup).
+- About 15 GB of free disk space (the chat model and the voice parts are downloaded at first setup).
 - Recommended: an NVIDIA graphics card with 6 GB of memory or more, and 8 GB of RAM.
 - A weaker PC works too: the setup picks a smaller model (it understands fewer commands).
 
