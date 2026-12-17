@@ -8,8 +8,8 @@
 - [ ] No personal data in the repository: search every tracked file **and the whole history** (`git log -p --all`)
       for your email and real name. Keep that search pattern outside the repository. If the history has a hit,
       rewrite those commits before the first push: a later commit that deletes the line does not remove it.
-- [ ] The tracked `config/settings.json` holds factory values (the same as `config/settings.default.json`): it is
-      the old developer settings file, and its history shows your fullscreen-app list and other choices.
+- [ ] `git ls-files config/settings.json` prints nothing: your settings are personal and stay out of git (the
+      installer ships only `config/settings.default.json`).
 - [ ] `npm.cmd test` passes.
 - [ ] `npm.cmd run dist` builds `dist\Mochi-Setup-<version>.exe` (it stops with a clear message when the model,
       `LICENSE` or clean factory settings are missing).
