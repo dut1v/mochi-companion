@@ -77,6 +77,16 @@ describe('downloadFile', () => {
     expect(existsSync(dest)).toBe(false);
   });
 
+  it('a server that stops sending fails after the stall time and keeps what arrived', async () => {
+    await serve((_req, res) => {
+      res.writeHead(200, { 'Content-Length': DATA.length });
+      res.write(DATA.subarray(0, 50_000)); // then nothing, connection stays open
+    });
+    await failsWith(downloadFile({ url: `${base}/f`, dest, allowHost: local, stallMs: 200 }), 'network');
+    expect(statSync(`${dest}.part`).size).toBe(50_000);
+    expect(existsSync(dest)).toBe(false);
+  });
+
   it('creates the destination folder when it does not exist yet', async () => {
     await serve(rangeServer);
     const deep = join(dir, 'a', 'b', 'file.bin');

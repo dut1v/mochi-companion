@@ -79,9 +79,9 @@ describe('builders', () => {
       'pip', 'install', '--python', py, '-r', `${HELPER}\\requirements.txt`, '-r', `${HELPER}\\requirements-cuda.txt`
     ]);
   });
-  it('whisper download code', () => {
-    expect(whisperDownloadCode('small', `${D}\\whisper`)).toBe(
-      `from faster_whisper import download_model; download_model('small', cache_dir=r'${D}\\whisper')`
+  it('whisper download code takes the folder from its first argument', () => {
+    expect(whisperDownloadCode('small')).toBe(
+      `import sys; from faster_whisper import download_model; download_model('small', cache_dir=sys.argv[1])`
     );
   });
 });
@@ -185,8 +185,16 @@ describe('downloadWhisper', () => {
   it('runs the voice env Python with the download code, then marks that size ready', async () => {
     const { deps, calls, written } = fake();
     await createParts(deps, { downloadsDir: D, helperDir: HELPER }).downloadWhisper('small', noop, signal());
-    expect(calls).toEqual([`run ${D}\\voice\\Scripts\\python.exe -c ${whisperDownloadCode('small', `${D}\\whisper`)}`]);
+    expect(calls).toEqual([`run ${D}\\voice\\Scripts\\python.exe -c ${whisperDownloadCode('small')} ${D}\\whisper`]);
     expect(written).toEqual([whisperReadyMarker(D, 'small')]);
+  });
+  it("a folder with an apostrophe goes as an argument, never inside the Python code", async () => {
+    const odd = "C:\\Users\\O'Neil\\AppData\\Local\\Mochi";
+    const args: string[][] = [];
+    const { deps } = fake({ run: async (_cmd, a) => (args.push(a), { code: 0, tail: '' }) });
+    await createParts(deps, { downloadsDir: odd, helperDir: HELPER }).downloadWhisper('small', noop, signal());
+    expect(args[0]![1]).not.toContain("O'Neil");
+    expect(args[0]![2]).toBe(`${odd}\\whisper`);
   });
   it('a failure is an error and no marker', async () => {
     const { deps, written } = fake({ run: async () => ({ code: 1, tail: 'HTTP 503' }) });

@@ -42,9 +42,13 @@ export function uvPipArgs(downloadsDir: string, helperDir: string, nvidia: boole
   ];
 }
 
-/** Hugging Face cache layout under whisperDir, the same one helper/neko_helper/stt.py reads with local_files_only. */
-export function whisperDownloadCode(size: 'small' | 'medium', whisperDir: string): string {
-  return `from faster_whisper import download_model; download_model('${size}', cache_dir=r'${whisperDir}')`;
+/**
+ * Hugging Face cache layout under the folder given as the first argument, the same one
+ * helper/neko_helper/stt.py reads with local_files_only. The folder is an argument, never
+ * part of the code: a profile path like C:\Users\O'Neil would break a Python string.
+ */
+export function whisperDownloadCode(size: 'small' | 'medium'): string {
+  return `import sys; from faster_whisper import download_model; download_model('${size}', cache_dir=sys.argv[1])`;
 }
 
 export interface PartDeps {
@@ -158,7 +162,7 @@ export function createParts(deps: PartDeps, dirs: { downloadsDir: string; helper
         }
       })();
       try {
-        await runOk('Whisper download', voicePython, ['-c', whisperDownloadCode(size, whisperDir)], {
+        await runOk('Whisper download', voicePython, ['-c', whisperDownloadCode(size), whisperDir], {
           env: { HF_HUB_DISABLE_TELEMETRY: '1' },
           signal
         });

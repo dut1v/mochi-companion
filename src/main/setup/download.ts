@@ -27,7 +27,11 @@ export interface DownloadOptions {
   /** Default: https: and a hostname in ALLOWED_HOSTS. Checked before the first request and on every redirect. */
   allowHost?(url: URL): boolean;
   maxRedirects?: number;
+  /** No byte for this long (ms) fails the request, so a stalled connection never freezes the bar. Default 30 s. */
+  stallMs?: number;
 }
+
+const STALL_MS = 30_000;
 
 const defaultAllowHost = (u: URL): boolean => u.protocol === 'https:' && ALLOWED_HOSTS.includes(u.hostname);
 
@@ -158,6 +162,8 @@ function fetchOnce(url: URL, part: string, from: number, o: DownloadOptions): Pr
         res.destroy();
       });
     });
+    const stallMs = o.stallMs ?? STALL_MS;
+    req.setTimeout(stallMs, () => req.destroy(new DownloadError('network', `no data for ${Math.round(stallMs / 1000)} s`)));
     const onAbort = (): void => {
       req.destroy(new DownloadError('aborted', 'cancelled'));
     };
