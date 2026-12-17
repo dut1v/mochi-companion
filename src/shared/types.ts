@@ -162,3 +162,6 @@ export interface SettingsView {
 export type SaveResult =
   | { ok: true; restartNeeded: boolean; warning?: string }
   | { ok: false; errors: Partial<Record<SettingsField, string>>; message?: string };
+
+/** A touch the renderer reports to main so Mochi may answer in words. */
+export type TouchReport = { kind: 'pet' } | { kind: 'poke'; where: 'head' | 'body'; count: number };
