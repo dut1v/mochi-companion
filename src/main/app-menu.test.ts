@@ -19,6 +19,7 @@ function actions(): MenuActions {
     setChattiness: vi.fn(),
     toggleMute: vi.fn(),
     changeHotkey: vi.fn(),
+    openSetup: vi.fn(),
     openSettings: vi.fn(),
     quit: vi.fn()
   };
@@ -33,6 +34,7 @@ describe('buildMenu', () => {
       'Chattiness',
       'separator',
       'Change hotkey…',
+      'Setup…',
       'Settings…',
       'separator',
       'Quit'
@@ -62,6 +64,7 @@ describe('buildMenu', () => {
       'separator',
       'Mute voice',
       'Change hotkey…',
+      'Setup…',
       'Settings…',
       'separator',
       'Quit'
@@ -75,10 +78,24 @@ describe('buildMenu', () => {
       'Be quiet for an hour',
       'Chattiness',
       'separator',
+      'Setup…',
       'Settings…',
       'separator',
       'Quit'
     ]);
+  });
+
+  it('has Setup… right before Settings…, and its click opens the setup window', () => {
+    for (const voiceEnabled of [true, false]) {
+      const a = actions();
+      const items = buildMenu({ ...s, voiceEnabled }, a);
+      const settings = items.findIndex((i) => i.label === 'Settings…');
+      expect(items[settings - 1]).toMatchObject({ label: 'Setup…' });
+      expect(items.filter((i) => i.label === 'Setup…')).toHaveLength(1);
+      (items[settings - 1].click as () => void)();
+      expect(a.openSetup).toHaveBeenCalledTimes(1);
+      expect(a.openSettings).not.toHaveBeenCalled();
+    }
   });
 
   it('mute click toggles', () => {

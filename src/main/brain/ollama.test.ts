@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { ensureOllama, findOllamaExe, startOllamaServe, createOllamaChat, warmUpModel, isModelLoaded, unloadModel, ToolsUnsupportedError, ToolCallError, OLLAMA_NUM_CTX } from './ollama';
+import { ensureOllama, findOllamaExe, listModels, startOllamaServe, createOllamaChat, warmUpModel, isModelLoaded, unloadModel, ToolsUnsupportedError, ToolCallError, OLLAMA_NUM_CTX } from './ollama';
 import { loadSettings } from '../../shared/settings';
 
 const collect = async <T>(it: AsyncIterable<T>) => {
@@ -295,6 +295,41 @@ describe('startOllamaServe', () => {
     const spawn = vi.fn((_cmd: string, _opts: object) => fakeChild());
     startOllamaServe(spawn, () => {}, null);
     expect(spawn.mock.calls[0]![0]).toBe('where /q ollama && start "" /b ollama serve');
+  });
+});
+
+describe('listModels', () => {
+  const serve = (handler: (url: string) => [number, string]) =>
+    new Promise<{ host: string; close(): void }>((resolve) => {
+      const server = createServer((req, res) => {
+        const [status, body] = handler(req.url ?? '');
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(body);
+      });
+      server.listen(0, '127.0.0.1', () =>
+        resolve({ host: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => server.close() })
+      );
+    });
+
+  it('names from /api/tags', async () => {
+    const srv = await serve((url) =>
+      url === '/api/tags' ? [200, JSON.stringify({ models: [{ name: 'ornith-1.5:9b', model: 'ornith-1.5:9b' }, { name: 'llama3.2:latest' }] })] : [404, '{}']
+    );
+    try {
+      expect(await listModels(srv.host)).toEqual(['ornith-1.5:9b', 'llama3.2:latest']);
+    } finally {
+      srv.close();
+    }
+  });
+
+  it('an error answer or no Ollama gives an empty list', async () => {
+    const srv = await serve(() => [500, 'oops']);
+    try {
+      expect(await listModels(srv.host)).toEqual([]);
+    } finally {
+      srv.close();
+    }
+    expect(await listModels('http://127.0.0.1:9')).toEqual([]);
   });
 });
 

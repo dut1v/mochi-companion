@@ -198,6 +198,18 @@ export async function pingOllama(host: string): Promise<boolean> {
   }
 }
 
+/** Model names Ollama has pulled (`/api/tags`); an empty list when Ollama does not answer. */
+export async function listModels(host: string): Promise<string[]> {
+  try {
+    const res = await fetch(`${host}/api/tags`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return [];
+    const body = (await res.json()) as { models?: { name?: unknown }[] };
+    return (body.models ?? []).map((m) => m.name).filter((n): n is string => typeof n === 'string');
+  } catch {
+    return [];
+  }
+}
+
 export async function ensureOllama(opts: {
   ping: () => Promise<boolean>;
   startServe: () => void;

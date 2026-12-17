@@ -65,6 +65,12 @@ import { SettingsService } from './settings/settings-service';
 import { registerSettingsIpc } from './settings/settings-ipc';
 import { createSettingsWindow } from './settings/settings-window';
 import { runningAppChoices } from './settings/running-apps';
+import { createSetupWindow } from './setup/setup-window';
+import { OLLAMA_SITE_URL, registerSetupIpc } from './setup/setup-ipc';
+import { needsSetup, SetupService } from './setup/setup-service';
+import { createParts } from './setup/parts';
+import { realInstalled, realPartDeps, realProbe } from './setup/setup-deps';
+import type { SetupView } from '../shared/setup-types';
 
 function describeHealth(h: HelperHealth | null): string {
   return h
@@ -73,7 +79,7 @@ function describeHealth(h: HelperHealth | null): string {
 }
 
 /** `mayWarm` is asked at the moment the warm-up would run (quiet mode may have started meanwhile). */
-function startOllamaInBackground(cfg: OllamaSettings, mayWarm: () => boolean, onWarmed?: () => void): void {
+function startOllamaInBackground(cfg: OllamaSettings, mayWarm: () => boolean, onWarmed?: () => void, onChecked?: () => void): void {
   const host = cfg.host;
   void ensureOllama({
     ping: () => pingOllama(host),
@@ -81,6 +87,7 @@ function startOllamaInBackground(cfg: OllamaSettings, mayWarm: () => boolean, on
   })
     .then(async (ok) => {
       console.log(`[ollama] ensureOllama: ${ok ? 'reachable' : 'NOT reachable'} at ${host}`);
+      onChecked?.();
       if (!ok) return;
       if (!mayWarm()) {
         console.log('[ollama] warm-up skipped (quiet mode)');
@@ -292,6 +299,40 @@ app.whenReady().then(async () => {
     file: join(__dirname, '../renderer/settings.html'),
     icon: nativeImage.createFromBitmap(trayIconBitmap(32), { width: 32, height: 32 })
   });
+  // First setup: downloads Ollama, her model and the voice parts into %LOCALAPPDATA%\Mochi.
+  const canRestart = !dev; // electron-vite owns the dev run
+  const setupState = (view: SetupView) => ({ view, canRestart });
+  const setup: SetupService = new SetupService({
+    probe: realProbe(paths.downloadsDir),
+    installed: realInstalled(paths, settings.ollama.host),
+    parts: createParts(realPartDeps(settings.ollama.host, log), {
+      downloadsDir: paths.downloadsDir,
+      helperDir: join(paths.contentRoot, 'helper')
+    }),
+    save: (changes) => {
+      try {
+        saveSettings(settingsPath, changes);
+      } catch {
+        log('[setup] settings: not saved');
+        return;
+      }
+      // Her model takes effect at once (the chat reads it per reply); voice changes wait for the restart.
+      const live = settings.ollama as unknown as Record<string, unknown>;
+      for (const c of changes) if (c.path[0] === 'ollama' && c.path.length === 2) live[c.path[1]] = c.value;
+    },
+    onChange: (v) => {
+      const wc = setupWindow.current()?.webContents;
+      if (wc && !wc.isDestroyed()) wc.send(IPC.setupChanged, setupState(v));
+    },
+    log
+  });
+  const setupWindow = createSetupWindow({
+    preload: join(__dirname, '../preload/setup.js'),
+    devUrl: process.env['ELECTRON_RENDERER_URL'],
+    file: join(__dirname, '../renderer/setup.html'),
+    icon: nativeImage.createFromBitmap(trayIconBitmap(32), { width: 32, height: 32 }),
+    onClose: () => setup.cancel() // the parts go on at the next Start
+  });
   const menu = (): Electron.MenuItemConstructorOptions[] =>
     buildMenu(
       {
@@ -325,6 +366,7 @@ app.whenReady().then(async () => {
           send(IPC.voiceMuted, muted);
         },
         changeHotkey,
+        openSetup: () => setupWindow.open(),
         openSettings: () => settingsWindow.open(),
         quit: () => app.quit()
       }
@@ -409,6 +451,17 @@ app.whenReady().then(async () => {
       if (!quietHidden()) return;
       void unloadModel(settings.ollama).catch(() => false);
       console.log('[quiet] model unloaded after startup warm-up');
+    },
+    // Once Ollama had its chance to start: something she needs is missing → the setup window opens by itself.
+    () => {
+      void realInstalled(paths, settings.ollama.host)()
+        .then((installed) => {
+          const helperFound = findHelper(paths, existsSync) !== null;
+          if (!needsSetup(installed, { model: settings.ollama.model, voiceEnabled: settings.voice.enabled }, helperFound)) return;
+          log('[setup] parts are missing: opening the setup window');
+          setupWindow.open();
+        })
+        .catch(() => log('[setup] could not check the installed parts'));
     }
   );
 
@@ -614,6 +667,20 @@ app.whenReady().then(async () => {
           message: 'Forget everything Mochi knows about you?',
           detail: `All ${store.counts().facts} ${store.counts().facts === 1 ? 'fact' : 'facts'} will be deleted. This can't be undone.`
         })
+  });
+  registerSetupIpc(ipcMain, () => setupWindow.current()?.webContents ?? null, {
+    view: () => setupState(setup.view()),
+    check: async () => setupState(await setup.check()),
+    setChoice: (c) => setupState(setup.setChoice(c)),
+    start: () => void setup.start().catch(() => log('[setup] the run stopped unexpectedly')),
+    cancel: () => setup.cancel(),
+    restart: () => {
+      if (!canRestart) return;
+      log('[app] restarting after setup');
+      app.relaunch({ args: process.argv.slice(1).filter((a) => a !== REBUILT_FLAG) });
+      app.quit(); // not exit: will-quit closes the database and stops the helper
+    },
+    openOllamaSite: () => void shell.openExternal(OLLAMA_SITE_URL)
   });
   registerSettingsIpc(ipcMain, () => settingsWindow.current()?.webContents ?? null, {
     view: () => ({
