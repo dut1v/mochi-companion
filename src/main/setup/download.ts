@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync, renameSync, rmSync, statSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { dirname } from 'node:path';
 import * as http from 'node:http';
 import * as https from 'node:https';
 
@@ -115,7 +116,13 @@ function fetchOnce(url: URL, part: string, from: number, o: DownloadOptions): Pr
           file.end(() => fail(err));
           return;
         }
-        file.end(() => {
+        // A write error can come after the last byte arrived: end() hands it over, and then nothing was saved.
+        file.end((err?: Error | null) => {
+          const writeFailure = failure ?? (err ? new DownloadError('network', `could not write the file: ${err.message}`) : null);
+          if (writeFailure) {
+            fail(writeFailure);
+            return;
+          }
           if (total !== null && received !== total) {
             fail(new DownloadError('network', `connection closed after ${received} of ${total} bytes`));
             return;
@@ -178,6 +185,7 @@ export async function downloadFile(o: DownloadOptions): Promise<void> {
   const allowHost = o.allowHost ?? defaultAllowHost;
   const maxRedirects = o.maxRedirects ?? 5;
   const part = `${o.dest}.part`;
+  mkdirSync(dirname(o.dest), { recursive: true });
   let url = new URL(o.url);
   let redirects = 0;
   let restarted = false;

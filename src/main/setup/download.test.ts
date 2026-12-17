@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import type { Socket } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { downloadFile, DownloadError, type DownloadErrorCode } from './download';
@@ -70,6 +70,20 @@ afterEach(async () => {
 });
 
 describe('downloadFile', () => {
+  it('a .part that cannot be written fails the download instead of passing as done', async () => {
+    await serve(rangeServer);
+    mkdirSync(`${dest}.part`); // opening it as a file fails
+    await failsWith(downloadFile({ url: `${base}/f`, dest, allowHost: local }), 'network');
+    expect(existsSync(dest)).toBe(false);
+  });
+
+  it('creates the destination folder when it does not exist yet', async () => {
+    await serve(rangeServer);
+    const deep = join(dir, 'a', 'b', 'file.bin');
+    await downloadFile({ url: `${base}/f`, dest: deep, allowHost: local });
+    expect(readFileSync(deep).equals(DATA)).toBe(true);
+  });
+
   it('downloads the whole file, then renames .part to the target', async () => {
     await serve(rangeServer);
     const progress: [number, number | null][] = [];
