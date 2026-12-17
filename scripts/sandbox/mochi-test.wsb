@@ -1,0 +1,11 @@
+<!-- Windows Sandbox: a clean PC for checking the installer. -->
+<!-- Fix HostFolder: put the full path of this project's dist folder there, then open this file. -->
+<Configuration>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>C:\path\to\neko-companion\dist</HostFolder>
+      <SandboxFolder>C:\Users\WDAGUtilityAccount\Desktop\dist</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+</Configuration>
