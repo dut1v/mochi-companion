@@ -1,3 +1,4 @@
+import { win32 } from 'node:path';
 import { Ollama } from 'ollama';
 import type { Message } from 'ollama';
 import type { ChatChunk, ChatFn, ChatMessage, OllamaSettings, ToolCall } from '../../shared/types';
@@ -213,6 +214,52 @@ export async function ensureOllama(opts: {
     if (await opts.ping()) return true;
   }
   return false;
+}
+
+/**
+ * Where the official Ollama installer puts ollama.exe (per user), or null when it is not there.
+ * A fresh install is not on this process's PATH until Windows restarts it, so the full path is what works.
+ */
+export function findOllamaExe(env: NodeJS.ProcessEnv, exists: (p: string) => boolean): string | null {
+  const local = env['LOCALAPPDATA'];
+  if (!local) return null;
+  const exe = win32.join(local, 'Programs', 'Ollama', 'ollama.exe');
+  return exists(exe) ? exe : null;
+}
+
+/** The part of a spawned child that startOllamaServe uses (node's ChildProcess fits). */
+type ServeChild = {
+  on(event: 'error', cb: (err: Error) => void): unknown;
+  on(event: 'exit', cb: (code: number | null) => void): unknown;
+  unref(): void;
+};
+
+/**
+ * Starts `ollama serve` on Windows, for ensureOllama.
+ *
+ * Never `detached`: a detached process has no console, and then every runner Ollama starts
+ * (GPU check, llama-server) gets a new console of its own, which shows as a terminal window.
+ * A hidden cmd.exe instead gives Ollama a console with no window that its runners share.
+ * `start /b` hands Ollama off so cmd exits at once and Ollama keeps running after Mochi closes;
+ * `where /q` first, because `start` with an unknown program pops up an error dialog; with a known
+ * full path (`exe`, from findOllamaExe) the lookup is skipped.
+ */
+export function startOllamaServe(
+  spawnFn: (command: string, options: { shell: true; windowsHide: true; stdio: 'ignore' }) => ServeChild,
+  log: (msg: string) => void = (msg) => console.error(msg),
+  exe: string | null = null
+): void {
+  try {
+    const command = exe ? `start "" /b "${exe}" serve` : 'where /q ollama && start "" /b ollama serve';
+    const child = spawnFn(command, { shell: true, windowsHide: true, stdio: 'ignore' });
+    child.on('error', (err) => log(`[ollama] could not start "ollama serve": ${err.message}`));
+    child.on('exit', (code) => {
+      if (code !== 0) log(`[ollama] could not start "ollama serve" (is it installed and on PATH?): shell exit code ${code}`);
+    });
+    child.unref();
+  } catch (err) {
+    log(`[ollama] could not start "ollama serve": ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 export function errorMessage(err: unknown): string {

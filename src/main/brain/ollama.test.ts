@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { ensureOllama, createOllamaChat, warmUpModel, isModelLoaded, unloadModel, ToolsUnsupportedError, ToolCallError, OLLAMA_NUM_CTX } from './ollama';
+import { ensureOllama, findOllamaExe, startOllamaServe, createOllamaChat, warmUpModel, isModelLoaded, unloadModel, ToolsUnsupportedError, ToolCallError, OLLAMA_NUM_CTX } from './ollama';
 import { loadSettings } from '../../shared/settings';
 
 const collect = async <T>(it: AsyncIterable<T>) => {
@@ -226,6 +226,85 @@ describe('broken tool calls', () => {
     await withFakeOllama({ parts: allBad }, async (host) => {
       await expect(ask(host, [])).rejects.toBeInstanceOf(ToolCallError);
     });
+  });
+});
+
+describe('startOllamaServe', () => {
+  type Handlers = { error?: (err: Error) => void; exit?: (code: number | null) => void };
+  function fakeChild(handlers: Handlers = {}) {
+    const child = {
+      on(event: string, cb: never) {
+        (handlers as Record<string, unknown>)[event] = cb;
+        return child;
+      },
+      unref: vi.fn()
+    };
+    return child;
+  }
+
+  it('starts ollama through a hidden shell, never detached (a console-less Ollama opens a terminal window per runner)', () => {
+    const spawn = vi.fn((_cmd: string, _opts: object) => fakeChild());
+    startOllamaServe(spawn, () => {});
+    expect(spawn).toHaveBeenCalledTimes(1);
+    const [cmd, opts] = spawn.mock.calls[0]!;
+    expect(cmd).toBe('where /q ollama && start "" /b ollama serve');
+    expect(opts).toEqual({ shell: true, windowsHide: true, stdio: 'ignore' });
+    expect(opts).not.toHaveProperty('detached');
+  });
+
+  it('stays quiet when the shell hands ollama off', () => {
+    const h: Handlers = {};
+    const log = vi.fn();
+    startOllamaServe(() => fakeChild(h), log);
+    h.exit?.(0);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('logs a non-zero shell exit (ollama is not on PATH)', () => {
+    const h: Handlers = {};
+    const log = vi.fn();
+    startOllamaServe(() => fakeChild(h), log);
+    h.exit?.(1);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('exit code 1'));
+  });
+
+  it('logs a spawn error event and a throwing spawn instead of throwing', () => {
+    const h: Handlers = {};
+    const log = vi.fn();
+    startOllamaServe(() => fakeChild(h), log);
+    h.error?.(new Error('spawn cmd.exe ENOENT'));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('ENOENT'));
+    expect(() =>
+      startOllamaServe(() => {
+        throw new Error('boom');
+      }, log)
+    ).not.toThrow();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('boom'));
+  });
+
+  it('with a full path quotes it and skips the PATH lookup', () => {
+    const spawn = vi.fn((_cmd: string, _opts: object) => fakeChild());
+    startOllamaServe(spawn, () => {}, 'C:\\Program Files\\x\\ollama.exe');
+    const [cmd, opts] = spawn.mock.calls[0]!;
+    expect(cmd).toBe('start "" /b "C:\\Program Files\\x\\ollama.exe" serve');
+    expect(cmd).not.toContain('where');
+    expect(opts).toEqual({ shell: true, windowsHide: true, stdio: 'ignore' });
+  });
+
+  it('without a path (null) keeps the PATH form', () => {
+    const spawn = vi.fn((_cmd: string, _opts: object) => fakeChild());
+    startOllamaServe(spawn, () => {}, null);
+    expect(spawn.mock.calls[0]![0]).toBe('where /q ollama && start "" /b ollama serve');
+  });
+});
+
+describe('findOllamaExe', () => {
+  it('finds the per-user install', () => {
+    const env = { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' };
+    const want = 'C:\\Users\\u\\AppData\\Local\\Programs\\Ollama\\ollama.exe';
+    expect(findOllamaExe(env, (p) => p === want)).toBe(want);
+    expect(findOllamaExe(env, () => false)).toBeNull();
+    expect(findOllamaExe({}, () => true)).toBeNull();
   });
 });
 

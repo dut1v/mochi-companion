@@ -1,6 +1,6 @@
 import { app, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, session, shell } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { IPC } from '../shared/ipc';
 import { loadSettings } from '../shared/settings';
@@ -11,7 +11,7 @@ import { Conversation } from './brain/conversation';
 import { TurnRunner } from './brain/turns';
 import { registerBrainIpc } from './brain/brain-ipc';
 import type { OllamaSettings } from '../shared/types';
-import { createOllamaChat, ensureOllama, isModelLoaded, pingOllama, unloadModel, warmUpModel } from './brain/ollama';
+import { createOllamaChat, ensureOllama, findOllamaExe, isModelLoaded, pingOllama, startOllamaServe, unloadModel, warmUpModel } from './brain/ollama';
 import { createOverlayWindow } from './overlay/overlay-window';
 import { createNoticeChannel } from './notice-channel';
 import { createHelperClient } from './voice/helper-client';
@@ -75,15 +75,7 @@ function startOllamaInBackground(cfg: OllamaSettings, mayWarm: () => boolean, on
   const host = cfg.host;
   void ensureOllama({
     ping: () => pingOllama(host),
-    startServe: () => {
-      try {
-        const child = spawn('ollama', ['serve'], { detached: true, stdio: 'ignore', windowsHide: true });
-        child.on('error', (err) => console.error('[ollama] could not start "ollama serve":', err.message));
-        child.unref();
-      } catch (err) {
-        console.error('[ollama] could not start "ollama serve":', err);
-      }
-    }
+    startServe: () => startOllamaServe(spawn, undefined, findOllamaExe(process.env, existsSync))
   })
     .then(async (ok) => {
       console.log(`[ollama] ensureOllama: ${ok ? 'reachable' : 'NOT reachable'} at ${host}`);
