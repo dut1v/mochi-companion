@@ -1,6 +1,6 @@
-import { Euler, Quaternion, Vector3 } from 'three';
+import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import type { Camera, Object3D } from 'three';
-import type { VRM } from '@pixiv/three-vrm';
+import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
 import { ACTION_MS, type Body, type BodyAction, type BodyIntent, type EarPose, type TailMode } from '../behavior/body-intent';
 import { findCatParts, type EarPart, type SpringJointLike } from './cat-parts';
 import { headCircle } from './head-region';
@@ -64,6 +64,26 @@ const TAIL_BLEND_PER_S = 6;
 /** Peak sideways force of a tail flick; flicks alternate sides. */
 const TAIL_FLICK_POWER = 0.6;
 
+// ---- Torso actions: radians added on top of the pose at the action's full strength (normalized rig:
+// +x tilts the spine/head forward, so "back" is -x; +y turns the head toward her left = screen right).
+/** shift: the hips tilt sideways (about the forward axis, z); consecutive shifts alternate sides. */
+const SHIFT_HIPS_RAD = MathUtils.degToRad(3);
+/** glance: the head turns this far toward the glance's dir (+1: +y, the way the cursor at screen right turns it). */
+const GLANCE_HEAD_RAD = MathUtils.degToRad(12);
+/** stretch: both upper arms swing up this far from the rest drop, in the T-pose plane (z only: ruling P1). */
+const STRETCH_ARM_RAD = MathUtils.degToRad(150);
+/** stretch: the spine arches back. The elbows straighten fully: life's bend is undone, no constant. */
+const STRETCH_SPINE_RAD = MathUtils.degToRad(8);
+/** flinch at strength 1: the spine and the head jerk back. */
+const FLINCH_SPINE_RAD = MathUtils.degToRad(6);
+const FLINCH_HEAD_RAD = MathUtils.degToRad(8);
+
+// ---- Action envelopes: every action's strength over ACTION_MS[kind].
+/** shift, glance, stretch: rise over this share of the run, hold, fall over the same share at the end. */
+const HOLD_EDGE = 0.25;
+/** ear-twitch, tail-flick, flinch: rise to a peak at this share of the run, then fall over the rest. */
+const PEAK_AT = 0.3;
+
 /** Below this length an added gravity counts as none. */
 const ZERO_FORCE = 1e-9;
 
@@ -105,26 +125,42 @@ export function tailForce(mode: TailMode, tSec: number): { x: number; y: number;
   }
 }
 
-/** A one-shot over ACTION_MS[kind]: 0 -> 1 -> 0, quick out (peak at a quarter of the run), slower back. */
-class Burst {
-  private elapsedS = -1; // < 0: not playing
+/** 0 -> 1 with a flat start and end, so no frame jumps. */
+const smoothstep = (t: number) => t * t * (3 - 2 * t);
 
-  constructor(private readonly durationS: number) {}
+/** 0..1 strength of an action `elapsedMs` after it started; 0 at the start, at ACTION_MS[kind] and after. */
+export function actionEnvelope(kind: BodyAction['kind'], elapsedMs: number): number {
+  const p = elapsedMs / ACTION_MS[kind];
+  if (!(p > 0 && p < 1)) return 0; // exactly 0 outside the run (and for NaN)
+  switch (kind) {
+    case 'shift':
+    case 'glance':
+    case 'stretch':
+      return smoothstep(Math.min(1, p / HOLD_EDGE, (1 - p) / HOLD_EDGE));
+    case 'ear-twitch':
+    case 'tail-flick':
+    case 'flinch':
+      return smoothstep(p < PEAK_AT ? p / PEAK_AT : (1 - p) / (1 - PEAK_AT));
+  }
+}
+
+/** One kind of action in play: its time since start (a repeat starts it over) and its envelope. */
+class ActionTimer {
+  private elapsedMs = -1; // < 0: not playing
+
+  constructor(private readonly kind: BodyAction['kind']) {}
 
   start(): void {
-    this.elapsedS = 0;
+    this.elapsedMs = 0;
   }
 
-  /** Advances by dt and returns the envelope. */
+  /** Advances by dt (s) and returns the envelope; 0 when not playing. */
   step(dt: number): number {
-    if (this.elapsedS < 0) return 0;
-    this.elapsedS += dt;
-    const p = this.elapsedS / this.durationS;
-    if (p >= 1) {
-      this.elapsedS = -1;
-      return 0;
-    }
-    return Math.sin(Math.PI * Math.sqrt(p));
+    if (this.elapsedMs < 0) return 0;
+    this.elapsedMs += dt * 1000;
+    const k = actionEnvelope(this.kind, this.elapsedMs);
+    if (this.elapsedMs >= ACTION_MS[this.kind]) this.elapsedMs = -1;
+    return k;
   }
 }
 
@@ -165,7 +201,7 @@ const earForce = new Vector3();
 
 function createEar(part: EarPart): Part {
   const { side, base } = part;
-  const twitch = new Burst(ACTION_MS['ear-twitch'] / 1000);
+  const twitch = new ActionTimer('ear-twitch');
   const twitchRad = mirrorAngles(EAR_TWITCH_RAD, side);
   const start = (action: BodyAction) => {
     if (action.kind === 'ear-twitch' && action.side === side) twitch.start();
@@ -213,7 +249,7 @@ function createTail(joints: SpringJointLike[]): Part {
   const springs = joints.map(remember);
   // Each mode's share of the force; the current mode's goes to 1, the others to 0.
   const weights = Object.fromEntries(TAIL_MODES.map((m) => [m, 0])) as Record<TailMode, number>;
-  const flick = new Burst(ACTION_MS['tail-flick'] / 1000);
+  const flick = new ActionTimer('tail-flick');
   let flickSide = 1;
   const force = new Vector3();
   return {
@@ -239,8 +275,69 @@ function createTail(joints: SpringJointLike[]): Part {
 }
 
 /**
- * The VRM body: ears and tail show the intent; the head's place on screen is reported for touches.
- * Create it before the first frame: rest rotations and spring settings are read once, here.
+ * Shift, glance, stretch and flinch; different actions play at once and their offsets add up.
+ * Who owns what in the frame: life.ts sets the arms' z, spine.x and head.x/y in full every frame
+ * and this part adds to them; the hips are the body's alone, written as rest + offset.
+ * Nothing accumulates between frames. Missing bones are skipped.
+ */
+function createTorso(bone: (name: VRMHumanBoneName) => Object3D | null): Part {
+  const hips = bone('hips');
+  const spine = bone('spine');
+  const head = bone('head');
+  const leftUpperArm = bone('leftUpperArm');
+  const rightUpperArm = bone('rightUpperArm');
+  const lowerArms = [bone('leftLowerArm'), bone('rightLowerArm')];
+  const hipsRestZ = hips?.rotation.z ?? 0;
+  const shift = new ActionTimer('shift');
+  const glance = new ActionTimer('glance');
+  const stretch = new ActionTimer('stretch');
+  const flinch = new ActionTimer('flinch');
+  let shiftSide = 1;
+  let glanceDir = 1;
+  let flinchStrength = 0;
+  return {
+    start(action) {
+      switch (action.kind) {
+        case 'shift':
+          shiftSide = -shiftSide;
+          shift.start();
+          break;
+        case 'glance':
+          glanceDir = action.dir;
+          glance.start();
+          break;
+        case 'stretch':
+          stretch.start();
+          break;
+        case 'flinch':
+          flinchStrength = action.strength;
+          flinch.start();
+          break;
+      }
+    },
+    update(_intent, dt) {
+      const shiftK = shift.step(dt);
+      const glanceK = glance.step(dt);
+      const stretchK = stretch.step(dt);
+      const flinchK = flinch.step(dt) * flinchStrength;
+      if (hips) hips.rotation.z = hipsRestZ + shiftSide * SHIFT_HIPS_RAD * shiftK;
+      if (spine) spine.rotation.x -= STRETCH_SPINE_RAD * stretchK + FLINCH_SPINE_RAD * flinchK;
+      if (head) {
+        head.rotation.y += glanceDir * GLANCE_HEAD_RAD * glanceK;
+        head.rotation.x -= FLINCH_HEAD_RAD * flinchK;
+      }
+      // Stretch: the arms swing up (left +z, right -z) and the elbows lose the bend life gave them this frame.
+      if (leftUpperArm) leftUpperArm.rotation.z += STRETCH_ARM_RAD * stretchK;
+      if (rightUpperArm) rightUpperArm.rotation.z -= STRETCH_ARM_RAD * stretchK;
+      for (const lower of lowerArms) if (lower) lower.rotation.z -= lower.rotation.z * stretchK;
+    }
+  };
+}
+
+/**
+ * The VRM body: ears and tail show the intent, the torso plays its actions; the head's place on screen
+ * is reported for touches. Create it before the first frame: rest rotations and spring settings are
+ * read once, here.
  */
 export function createVrmBody(vrm: VRM, camera: Camera, viewport: () => { width: number; height: number }): Body {
   const cat = findCatParts(vrm.springBoneManager?.joints ?? []);
@@ -248,6 +345,7 @@ export function createVrmBody(vrm: VRM, camera: Camera, viewport: () => { width:
   if (cat.leftEar) parts.push(createEar(cat.leftEar));
   if (cat.rightEar) parts.push(createEar(cat.rightEar));
   if (cat.tail.length > 0) parts.push(createTail(cat.tail));
+  parts.push(createTorso((name) => vrm.humanoid.getNormalizedBoneNode(name)));
   const head: Object3D | null = vrm.humanoid.getNormalizedBoneNode('head');
   const headWorld = new Vector3();
   let timeS = 0;
@@ -262,7 +360,7 @@ export function createVrmBody(vrm: VRM, camera: Camera, viewport: () => { width:
     },
     apply(intent, dtSec) {
       timeS += dtSec;
-      // Ears and tail only so far: torso actions (shift, glance, stretch, flinch) and intent.arms are ignored.
+      // intent.arms is ignored so far.
       for (const action of intent.actions) for (const p of parts) p.start(action);
       for (const p of parts) p.update(intent, dtSec, timeS);
     }

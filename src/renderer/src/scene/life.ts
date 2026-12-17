@@ -4,6 +4,7 @@ import type { VRM } from '@pixiv/three-vrm';
 import type { Point } from '../../../shared/types';
 import { BlinkScheduler } from './blink';
 import { DOZE_HEAD_DEG, Doze } from './doze';
+import { eyelidWeight } from './eyelids';
 
 // Relaxed rest pose (normalized rig: model faces +Z, left arm points along +X in the T-pose).
 // Rotating leftUpperArm about Z by a negative angle lowers it; rightUpperArm needs the opposite sign.
@@ -17,9 +18,18 @@ const MAX_HEAD_YAW_DEG = 20;
 const MAX_HEAD_PITCH_DEG = 10;
 const HEAD_SMOOTHING_PER_S = 6; // exponential rate; frame-rate independent
 
+/** The eyes the behavior asks for this frame (from BodyIntent). */
+export interface EyeIntent {
+  /** Eyelids at least this closed, 0..1. */
+  minClosed: number;
+  /** Eyes open over dozing; the dozing head tilt goes too. */
+  forceOpen: boolean;
+}
+
 export interface Life {
   setDozing(on: boolean): void;
-  update(dt: number, cursorNdc: Point | null): void;
+  /** Without `eyes` the eyelids only blink and doze. */
+  update(dt: number, cursorNdc: Point | null, eyes?: EyeIntent): void;
 }
 
 export function createLife(vrm: VRM, camera: Camera): Life {
@@ -51,7 +61,7 @@ export function createLife(vrm: VRM, camera: Camera): Life {
     setDozing(on) {
       doze.set(on);
     },
-    update(dt, cursorNdc) {
+    update(dt, cursorNdc, eyes) {
       time += dt;
 
       // Rest pose, then breathing on top.
@@ -65,8 +75,14 @@ export function createLife(vrm: VRM, camera: Camera): Life {
         spine.rotation.x = BREATH_AMPLITUDE_RAD * Math.sin((2 * Math.PI * time) / BREATH_PERIOD_S);
       }
 
+      const forceOpen = eyes?.forceOpen ?? false;
       const dozeWeight = doze.update(dt);
-      vrm.expressionManager?.setValue('blink', Math.max(blink.update(dt * 1000), dozeWeight));
+      vrm.expressionManager?.setValue(
+        'blink',
+        eyelidWeight(blink.update(dt * 1000), dozeWeight, eyes?.minClosed ?? 0, forceOpen)
+      );
+      // Forced open, she is awake for the moment: the dozing head tilt goes with the dozing eyelids.
+      const headDoze = forceOpen ? 0 : dozeWeight;
 
       // Head follows the cursor, smoothed, within limits; neutral when there is no data.
       let targetYaw = 0;
@@ -81,8 +97,8 @@ export function createLife(vrm: VRM, camera: Camera): Life {
         lookTarget.position.copy(lookPoint);
       }
       // Dozing: the cursor matters less and the head drops (+x rotation tilts it down).
-      targetYaw *= 1 - dozeWeight;
-      targetPitch = targetPitch * (1 - dozeWeight) + MathUtils.degToRad(DOZE_HEAD_DEG) * dozeWeight;
+      targetYaw *= 1 - headDoze;
+      targetPitch = targetPitch * (1 - headDoze) + MathUtils.degToRad(DOZE_HEAD_DEG) * headDoze;
       const k = 1 - Math.exp(-HEAD_SMOOTHING_PER_S * dt);
       yaw += (targetYaw - yaw) * k;
       pitch += (targetPitch - pitch) * k;

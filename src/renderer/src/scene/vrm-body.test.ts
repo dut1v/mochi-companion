@@ -4,9 +4,10 @@ import type { VRM } from '@pixiv/three-vrm';
 import { ACTION_MS, type Body, type BodyAction, type BodyIntent } from '../behavior/body-intent';
 import type { SpringJointLike } from './cat-parts';
 import { headCircle } from './head-region';
-import { LASH_PERIOD_S, SWAY_PERIOD_S, WAG_PERIOD_S, createVrmBody, earOffset, tailForce } from './vrm-body';
+import { LASH_PERIOD_S, SWAY_PERIOD_S, WAG_PERIOD_S, actionEnvelope, createVrmBody, earOffset, tailForce } from './vrm-body';
 
 const FRAME_S = 1 / 60;
+const KINDS = ['ear-twitch', 'tail-flick', 'shift', 'glance', 'stretch', 'flinch'] as const;
 
 function intent(over: Partial<BodyIntent> = {}): BodyIntent {
   return { ears: 'rest', tail: 'still', arms: 'rest', actions: [], face: null, eyelids: 0, eyesOpen: false, ...over };
@@ -61,6 +62,81 @@ function earedModel() {
   root.updateMatrixWorld(true);
   return { left, right, vrm: fakeVrm([...left.joints, ...right.joints]) };
 }
+
+/** What life.ts writes every frame into the components it owns; the body adds to these. */
+const LIFE = { upperArm: 1.2, lowerArm: 0.2, spine: 0.01, headPitch: 0.05, headYaw: 0.1 };
+const ARM_BONES = ['leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm'] as const;
+const TORSO_BONES = ['hips', 'spine', 'head', ...ARM_BONES] as const;
+
+/** Humanoid bones, no springs; `live` runs each frame as the app does: life.ts first, then the body. */
+function torsoModel() {
+  const b = Object.fromEntries(TORSO_BONES.map((n) => [n, bone(n)])) as Record<(typeof TORSO_BONES)[number], Object3D>;
+  b.hips.rotation.set(0.05, -0.1, 0.02); // a rest pose that is not identity
+  const nodes: Record<string, Object3D> = b;
+  const vrm = {
+    humanoid: { getNormalizedBoneNode: (name: string) => nodes[name] ?? null },
+    springBoneManager: { joints: new Set() }
+  } as unknown as VRM;
+  const life = () => {
+    b.leftUpperArm.rotation.z = -LIFE.upperArm;
+    b.rightUpperArm.rotation.z = LIFE.upperArm;
+    b.leftLowerArm.rotation.z = -LIFE.lowerArm;
+    b.rightLowerArm.rotation.z = LIFE.lowerArm;
+    b.spine.rotation.x = LIFE.spine;
+    b.head.rotation.x = LIFE.headPitch;
+    b.head.rotation.y = LIFE.headYaw;
+  };
+  life();
+  const body = createVrmBody(vrm, stageCamera(), viewport);
+  const live: Body = {
+    headRegion: () => body.headRegion(),
+    apply(it, dt) {
+      life();
+      body.apply(it, dt);
+    }
+  };
+  return { b, live };
+}
+
+describe('actionEnvelope', () => {
+  it('action envelopes start and end at zero and peak at one', () => {
+    for (const kind of KINDS) {
+      expect(actionEnvelope(kind, 0)).toBe(0);
+      expect(actionEnvelope(kind, ACTION_MS[kind])).toBe(0);
+      expect(actionEnvelope(kind, ACTION_MS[kind] + 1000)).toBe(0);
+      const peak = Math.max(...Array.from({ length: 101 }, (_, i) => actionEnvelope(kind, (ACTION_MS[kind] * i) / 100)));
+      expect(peak).toBeCloseTo(1, 1);
+    }
+    expect(actionEnvelope('stretch', 1500)).toBe(1);
+    expect(actionEnvelope('flinch', 90)).toBeCloseTo(1, 1);
+  });
+
+  it('stays within 0..1 and starts gently: nothing snaps on the first frame', () => {
+    for (const kind of KINDS) {
+      for (let i = -10; i <= 130; i++) {
+        const v = actionEnvelope(kind, (ACTION_MS[kind] * i) / 100);
+        expect(v).toBeGreaterThanOrEqual(0);
+        expect(v).toBeLessThanOrEqual(1);
+      }
+      expect(actionEnvelope(kind, 1000 / 60)).toBeLessThan(0.2);
+    }
+  });
+
+  it('shift, glance and stretch hold in the middle half; twitches, flicks and flinches peak at 30%, then fall', () => {
+    for (const kind of ['shift', 'glance', 'stretch'] as const) {
+      for (const p of [0.25, 0.4, 0.6, 0.75]) expect(actionEnvelope(kind, ACTION_MS[kind] * p)).toBe(1);
+      expect(actionEnvelope(kind, ACTION_MS[kind] * 0.1)).toBeLessThan(1);
+      expect(actionEnvelope(kind, ACTION_MS[kind] * 0.9)).toBeLessThan(1);
+    }
+    for (const kind of ['ear-twitch', 'tail-flick', 'flinch'] as const) {
+      const at = (p: number) => actionEnvelope(kind, ACTION_MS[kind] * p);
+      expect(at(0.3)).toBeCloseTo(1, 6);
+      expect(at(0.15)).toBeLessThan(at(0.25));
+      expect(at(0.5)).toBeLessThan(at(0.4));
+      expect(at(0.8)).toBeLessThan(at(0.5));
+    }
+  });
+});
 
 describe('earOffset', () => {
   it('rest adds nothing; back and forward tilt the ear opposite ways; sides mirror', () => {
@@ -238,6 +314,102 @@ describe('createVrmBody', () => {
 
     play(body, intent({ tail: 'still' }), ACTION_MS['tail-flick'] / 1000);
     expect(tail.settings.gravityPower).toBeLessThan(1e-6);
+  });
+
+  it('a shift tilts the hips sideways from their rest pose, holds without piling up, and alternates sides', () => {
+    const { b, live } = torsoModel();
+    const rest = b.hips.rotation.clone();
+
+    play(live, intent({ actions: [{ kind: 'shift' }] }), 0.5); // the hold: 25%..75% of 1.5 s
+    const first = b.hips.rotation.z - rest.z;
+    expect(Math.abs(first)).toBeGreaterThan(0.02);
+    play(live, intent(), 0.5); // still holding: rest + offset, never offset added onto last frame's
+    expect(b.hips.rotation.z - rest.z).toBeCloseTo(first, 12);
+    expect(b.hips.rotation.x).toBe(rest.x);
+    expect(b.hips.rotation.y).toBe(rest.y);
+
+    play(live, intent(), 1);
+    expect(b.hips.rotation.z).toBe(rest.z);
+
+    play(live, intent({ actions: [{ kind: 'shift' }] }), 0.5);
+    expect(Math.sign(b.hips.rotation.z - rest.z)).toBe(-Math.sign(first));
+  });
+
+  it("a glance turns the head toward dir on top of life's yaw, and back", () => {
+    const { b, live } = torsoModel();
+
+    play(live, intent({ actions: [{ kind: 'glance', dir: 1 }] }), 0.9); // the middle of 1.8 s
+    const turn = b.head.rotation.y - LIFE.headYaw;
+    expect(turn).toBeGreaterThan(0.1);
+    expect(b.head.rotation.x).toBe(LIFE.headPitch);
+
+    play(live, intent(), 1);
+    expect(b.head.rotation.y).toBe(LIFE.headYaw);
+
+    play(live, intent({ actions: [{ kind: 'glance', dir: -1 }] }), 0.9);
+    expect(b.head.rotation.y - LIFE.headYaw).toBeCloseTo(-turn, 12);
+  });
+
+  it('a stretch raises both arms, straightens the elbows and arches the back, touching only z of the arms', () => {
+    const { b, live } = torsoModel();
+
+    play(live, intent({ actions: [{ kind: 'stretch' }] }), 1.5);
+    expect(b.leftUpperArm.rotation.z).toBeGreaterThan(0); // above the horizontal of the T-pose
+    expect(b.rightUpperArm.rotation.z).toBeCloseTo(-b.leftUpperArm.rotation.z, 12);
+    expect(b.leftLowerArm.rotation.z).toBeCloseTo(0, 12);
+    expect(b.rightLowerArm.rotation.z).toBeCloseTo(0, 12);
+    expect(b.spine.rotation.x).toBeLessThan(LIFE.spine - 0.05); // -x: back
+    for (const n of ARM_BONES) {
+      expect(b[n].rotation.x).toBe(0);
+      expect(b[n].rotation.y).toBe(0);
+    }
+
+    play(live, intent(), 1.6);
+    expect(b.leftUpperArm.rotation.z).toBe(-LIFE.upperArm);
+    expect(b.rightUpperArm.rotation.z).toBe(LIFE.upperArm);
+    expect(b.leftLowerArm.rotation.z).toBe(-LIFE.lowerArm);
+    expect(b.rightLowerArm.rotation.z).toBe(LIFE.lowerArm);
+    expect(b.spine.rotation.x).toBe(LIFE.spine);
+  });
+
+  it('a flinch jerks the spine and head back by its strength', () => {
+    const peakBack = (strength: number) => {
+      const { b, live } = torsoModel();
+      let spine = 0;
+      let head = 0;
+      for (let i = 0; i < Math.ceil(ACTION_MS.flinch / 1000 / FRAME_S); i++) {
+        live.apply(intent(i === 0 ? { actions: [{ kind: 'flinch', strength }] } : {}), FRAME_S);
+        spine = Math.min(spine, b.spine.rotation.x - LIFE.spine);
+        head = Math.min(head, b.head.rotation.x - LIFE.headPitch);
+      }
+      play(live, intent(), 0.1);
+      expect(b.spine.rotation.x).toBe(LIFE.spine);
+      expect(b.head.rotation.x).toBe(LIFE.headPitch);
+      expect(b.head.rotation.y).toBe(LIFE.headYaw);
+      return { spine, head };
+    };
+    const full = peakBack(1);
+    const half = peakBack(0.5);
+    expect(full.spine).toBeLessThan(-0.05);
+    expect(full.head).toBeLessThan(-0.05);
+    expect(half.spine).toBeCloseTo(full.spine / 2, 12);
+    expect(half.head).toBeCloseTo(full.head / 2, 12);
+  });
+
+  it('different actions play at once; a repeat of the same kind starts it over', () => {
+    const { b, live } = torsoModel();
+    play(live, intent({ actions: [{ kind: 'stretch' }] }), 1.2);
+    const stretched = b.spine.rotation.x;
+    play(live, intent({ actions: [{ kind: 'flinch', strength: 1 }, { kind: 'glance', dir: 1 }] }), 0.1);
+    expect(b.spine.rotation.x).toBeLessThan(stretched - 0.05); // the flinch adds to the stretch
+    expect(b.head.rotation.y).toBeGreaterThan(LIFE.headYaw + 0.01); // and the glance starts
+    expect(b.leftLowerArm.rotation.z).toBeCloseTo(0, 12); // the stretch still holds
+
+    const glance = intent({ actions: [{ kind: 'glance', dir: 1 }] });
+    const again = torsoModel();
+    play(again.live, glance, 1.5);
+    play(again.live, glance, 1); // at 2.5 s the first glance alone would be over; the second one holds
+    expect(again.b.head.rotation.y - LIFE.headYaw).toBeGreaterThan(0.1);
   });
 
   it('reports the head circle of the head bone', () => {
