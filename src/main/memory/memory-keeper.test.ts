@@ -73,6 +73,28 @@ describe('MemoryKeeper', () => {
     expect(store.recentSummaries(3).map((s) => s.text)).toEqual(['They chat.']);
   });
 
+  it('leaves refused requests out of the summary, but not carried-out ones', async () => {
+    const store = openMemoryStore(':memory:', () => {});
+    store.addExchange('открой блокнот', "[annoyed] I can't open apps, dummy.", 1);
+    store.addExchange('открой Steam', '[neutral] Fine.', 2, [{ name: 'open_app', args: {}, result: 'Opened Steam.' }]);
+    fill(store, 40);
+    const calls: { messages: ChatMessage[] }[] = [];
+    await make(store, chatReturning('They chatted.', calls)).maybeSummarize();
+    const transcript = calls[0].messages[1].content;
+    expect(transcript).not.toContain('блокнот');
+    expect(transcript).not.toContain("can't open");
+    expect(transcript).toContain('User: открой Steam\nMochi: Fine.');
+  });
+
+  it('summarizes the plain transcript when there is nothing but refusals', async () => {
+    const store = openMemoryStore(':memory:', () => {});
+    for (let i = 0; i < 21; i++) store.addExchange('открой блокнот', "[annoyed] I can't open apps.", i);
+    const calls: { messages: ChatMessage[] }[] = [];
+    await make(store, chatReturning('They argued.', calls)).maybeSummarize();
+    expect(calls[0].messages[1].content).toContain('User: открой блокнот');
+    expect(store.recentSummaries(1)[0].text).toBe('They argued.');
+  });
+
   it('does not summarize at 40 or fewer, or when it may not', async () => {
     const store = openMemoryStore(':memory:', () => {});
     fill(store, 40);
@@ -155,6 +177,13 @@ describe('MemoryKeeper', () => {
     for (let i = 1; i <= 4; i++) store.addSummary(`s${i}`, i, i);
     expect(make(store, chatReturning('x')).promptMemory()).toEqual({ facts: ['Likes tea'], summaries: ['s2', 's3', 's4'] });
   });
+  it('promptMemory hides what earlier summaries say about refusals', () => {
+    const store = openMemoryStore(':memory:', () => {});
+    store.addSummary('The user likes tea. Mochi said she cannot open apps.', 1, 1);
+    store.addSummary('Mochi refused to open Steam.', 2, 2);
+    expect(make(store, chatReturning('x')).promptMemory().summaries).toEqual(['The user likes tea.']);
+  });
+
   it('exports the agreed limits', () => {
     expect(SUMMARY_TIMEOUT_MS).toBe(90_000);
     expect(SUMMARY_BATCH_MAX).toBe(40);

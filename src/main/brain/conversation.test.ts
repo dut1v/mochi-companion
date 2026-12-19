@@ -38,6 +38,22 @@ describe('Conversation', () => {
     expect(seen[0]).toEqual({ role: 'system', content: 'SYS' });
     expect(seen.at(-1)).toEqual({ role: 'user', content: 'hello' });
   });
+  it('does not show the model a request it refused, but keeps it in the history', async () => {
+    const seen: ChatMessage[][] = [];
+    const replies = ["[annoyed] I can't open apps, dummy.", '[neutral] Fine.'];
+    const chat: ChatFn = async function* (m) {
+      seen.push(structuredClone(m) as ChatMessage[]);
+      yield { type: 'text', delta: replies[seen.length - 1] };
+    };
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS' });
+    await collect(c.send('открой блокнот'));
+    await collect(c.send('открой блокнот!'));
+    expect(seen[1]).toEqual([
+      { role: 'system', content: 'SYS' },
+      { role: 'user', content: 'открой блокнот!' },
+    ]);
+    expect(c.history).toHaveLength(4);
+  });
   it('yields an error and leaves history empty when systemPrompt throws', async () => {
     const chat = vi.fn(chatOf(['[neutral] never']));
     const c = new Conversation({

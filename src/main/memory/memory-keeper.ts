@@ -1,5 +1,6 @@
 import type { ChatFn, ChatMessage, ToolRecord } from '../../shared/types';
-import type { MemoryStore } from './memory-store';
+import { isRefusedExchange, withoutRefusalSentences } from '../brain/refusals';
+import type { MemoryStore, StoredMessage } from './memory-store';
 
 export const HISTORY_LOAD = 20;
 export const SUMMARY_TRIGGER = 40;
@@ -18,6 +19,14 @@ const EMOTION_TAG = /^\[[a-z]+\]\s*/i;
 /** Summaries go back into the system prompt: one line, no emotion tag, capped. */
 function cleanSummary(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().replace(EMOTION_TAG, '').slice(0, SUMMARY_MAX).trim();
+}
+
+/** A refusal must not end up in a summary as "Mochi cannot open apps": she would believe it. */
+function worthSummarizing(messages: StoredMessage[]): StoredMessage[] {
+  const refused = (u?: StoredMessage, a?: StoredMessage): boolean =>
+    u?.role === 'user' && a?.role === 'assistant' && isRefusedExchange(u.content, a.content, (a.tools?.length ?? 0) > 0);
+  const kept = messages.filter((m, i) => !(m.role === 'user' ? refused(m, messages[i + 1]) : refused(messages[i - 1], m)));
+  return kept.length > 0 ? kept : messages; // nothing but refusals: the batch still has to be summarized
 }
 
 export interface MemoryKeeperDeps {
@@ -65,7 +74,7 @@ export class MemoryKeeper {
     const epoch = this.epoch;
     this.summarizing = true;
     try {
-      const transcript = old
+      const transcript = worthSummarizing(old)
         .map((m) => (m.role === 'user' ? `User: ${m.content}` : `Mochi: ${m.content.replace(EMOTION_TAG, '')}`))
         .join('\n');
       const messages: ChatMessage[] = [
@@ -101,7 +110,7 @@ export class MemoryKeeper {
     try {
       return {
         facts: this.deps.store.facts().map((f) => f.text),
-        summaries: this.deps.store.recentSummaries(SUMMARIES_IN_PROMPT).map((s) => s.text),
+        summaries: this.deps.store.recentSummaries(SUMMARIES_IN_PROMPT).map((s) => withoutRefusalSentences(s.text)).filter((t) => t !== ''),
       };
     } catch (e) {
       if (!this.promptFailed) {

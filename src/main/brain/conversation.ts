@@ -1,11 +1,12 @@
 import type { CannedLine, ChatFn, ChatMessage, ConversationEvent, ToolCall, ToolRecord, ToolSchema } from '../../shared/types';
 import { EmotionStreamParser } from './emotion';
 import { ToolCallError, ToolsUnsupportedError, errorMessage } from './ollama';
+import { EVENT_MARK, withoutRefusals } from './refusals';
 import type { ToolContext, ToolResult } from '../tools/registry';
 
 /** The marked "user" message the model sees for something that happened on the PC. */
 export function eventMessage(note: string): string {
-  return `[Something happened on the PC; the user did not say this] ${note} React in character in one short sentence.`;
+  return `${EVENT_MARK}; the user did not say this] ${note} React in character in one short sentence.`;
 }
 
 /** Tool rounds per user turn; the round after them is asked without tools. */
@@ -254,7 +255,7 @@ export class Conversation {
 
     try {
       // Built inside the try: a throwing systemPrompt() takes the same error path (user message removed).
-      const outgoing: ChatMessage[] = [{ role: 'system', content: this.systemPrompt() }, ...this.messages];
+      const outgoing: ChatMessage[] = [{ role: 'system', content: this.systemPrompt() }, ...withoutRefusals(this.messages)];
       let toolsOn = isSend && this.tools !== undefined;
       let anySucceeded = false; // a tool already did its job this turn: the turn must not look like a failure
       let sawImage = false; // a screenshot is in this turn: no further tool may run
