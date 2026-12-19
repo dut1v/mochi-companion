@@ -257,6 +257,62 @@ describe('Conversation tool rounds', () => {
     expect(tools.call).toHaveBeenCalledTimes(1);
   });
 
+  it('a claim without a tool call is checked: the request is asked again on its own and then really runs', async () => {
+    const { chat, seen } = scripted([[t('[neutral] Hmph, napping.')], [t('[annoyed] Opening it now.')], [t('[annoyed] Fine.'), calls(open)]]);
+    const tools = registry(ok);
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools });
+    await collect(c.send('как дела?'));
+    const events = await collect(c.send('открой foo'));
+    expect(seen).toHaveLength(3);
+    expect(seen[2].messages).toEqual([{ role: 'system', content: 'SYS' }, { role: 'user', content: 'открой foo' }]);
+    expect(tools.call).toHaveBeenCalledTimes(1);
+    expect(events.at(-1)).toEqual({ type: 'done', text: 'Opening it now. Fine.' });
+  });
+
+  it('when the second try calls nothing either, only the first answer is shown and kept', async () => {
+    const { chat, seen } = scripted([[t("[annoyed] I can't do that, dummy.")], [t('[sad] Still no.')]]);
+    const tools = registry(ok);
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools });
+    const events = await collect(c.send('открой foo'));
+    expect(seen).toHaveLength(2);
+    expect(events).toEqual([
+      { type: 'emotion', emotion: 'annoyed' },
+      { type: 'text', delta: "I can't do that, dummy." },
+      { type: 'done', text: "I can't do that, dummy." },
+    ]);
+    expect(c.history.at(-1)).toEqual({ role: 'assistant', content: "[annoyed] I can't do that, dummy." });
+    expect(tools.call).not.toHaveBeenCalled();
+  });
+
+  it('a failing second try keeps the first answer', async () => {
+    let n = 0;
+    const chat: ChatFn = async function* () {
+      if (++n === 2) throw new Error('boom');
+      yield t('[annoyed] Opening it.');
+    };
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools: registry(ok), log: () => {} });
+    expect((await collect(c.send('открой foo'))).at(-1)).toEqual({ type: 'done', text: 'Opening it.' });
+    expect(n).toBe(2);
+  });
+
+  it.each(['выключи комп', 'shut down the PC'])('an honest "no" to something she has no tool for is not asked twice: %s', async (text) => {
+    const { chat, seen } = scripted([[t("[annoyed] I can't do that, dummy.")], [calls(open)]]);
+    const tools = registry(ok);
+    await collect(new Conversation({ chat, systemPrompt: () => 'SYS', tools }).send(text));
+    expect(seen).toHaveLength(1);
+    expect(tools.call).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['как дела?', '[neutral] Napping. You?'],
+    ['магазин откроют только завтра', '[annoyed] Which store, dummy?'],
+    ['я хочу открыть свой бизнес', '[neutral] Business? What do you even want to sell?'],
+  ])('small talk is never asked twice: %s', async (text, reply) => {
+    const { chat, seen } = scripted([[t(reply)]]);
+    await collect(new Conversation({ chat, systemPrompt: () => 'SYS', tools: registry(ok) }).send(text));
+    expect(seen).toHaveLength(1);
+  });
+
   it('a failed action asks the model again and does not claim success', async () => {
     const { chat, seen } = scripted([
       [t('[annoyed] Fine, opening it.'), calls(open)],

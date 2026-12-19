@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../../shared/types';
 import { eventMessage } from './conversation';
-import { asksForAction, refusesToAct, withoutRefusals, withoutRefusalSentences } from './refusals';
+import { asksForAction, claimsToAct, namesNothing, refusesToAct, requestAlone, withoutRefusals, withoutRefusalSentences } from './refusals';
 
 const said = (user: string, reply: string): ChatMessage[] => [
   { role: 'user', content: user },
@@ -19,6 +19,7 @@ describe('asksForAction', () => {
   it.each([
     'открой блокнот', 'Открою YouTube!', 'Откроет Spotify.', 'запусти калькулятор', 'мне нужно открыть ютуб', 'Слушай, открой стим',
     'можешь открыть блокнот?', 'найди рецепт борща', 'поставь таймер на 10 минут', 'запомни, что я люблю чай', 'следующий трек',
+    'Открывай Steam', 'запускай калькулятор', 'ну открой!', 'он не открылся, открывай',
     'open notepad', 'Hey Mochi, open Steam', 'can you launch Discord?', 'please play some music', 'remind me at 21:00 to call mom',
   ])('a request: %s', (text) => expect(asksForAction(text)).toBe(true));
 
@@ -39,6 +40,25 @@ describe('refusesToAct', () => {
     "[annoyed] You can't play all night, baka. Go to sleep.", "[annoyed] Don't start with me, dummy.", "[annoyed] Cook? I'm a cat, I can't cook.",
     '[happy] Hmph, of course you passed, I knew it all along.', "[embarrassed] I didn't do it for you, idiot!",
   ])('not a refusal: %s', (reply) => expect(refusesToAct(reply)).toBe(false));
+});
+
+describe('claimsToAct', () => {
+  it.each([
+    '[neutral] Opening it now.', '[annoyed] Fiiiine. Opening Steam.', "[annoyed] It's open, dummy.", '[neutral] Launched.', '[annoyed] Opened, baka.',
+    "[annoyed] Here. Calculator's open, now stop throwing chores at me.", '[neutral] Fine, I\u2019ve opened it.', '[neutral] Steam is running, dummy.',
+  ])('a claim: %s', (reply) => expect(claimsToAct(reply)).toBe(true));
+
+  it.each([
+    '[neutral] Napping. You?', '[annoyed] You opened Steam again, baka.', "[annoyed] You're always opening games at night.", "[sad] It didn't open, nya.",
+    "[neutral] I'm open to fish, obviously.", '[annoyed] Are you running from your homework?', "[sad] It's not open yet.",
+  ])('not a claim: %s', (reply) => expect(claimsToAct(reply)).toBe(false));
+});
+
+describe('namesNothing', () => {
+  it.each(['ну открой!', 'открывай', 'Открой его, пожалуйста', 'он не открылся, открывай', 'давай запускай уже', 'открой ещё раз', 'just open it', 'Mochi, open it please'])(
+    'a request without its object: %s', (text) => expect(namesNothing(text)).toBe(true));
+  it.each(['открой стим', 'ну открой блокнот', 'открой его папку', 'следующий трек', 'открой это видео', 'open it in Chrome', 'как дела?', 'почему?'])(
+    'names something or is no request: %s', (text) => expect(namesNothing(text)).toBe(false));
 });
 
 describe('withoutRefusalSentences', () => {
@@ -80,6 +100,23 @@ describe('withoutRefusals', () => {
     expect(withoutRefusals([...history, now('почему?')])).toEqual([...last, now('почему?')]);
   });
 
+  it('a claim without a tool call is hidden, however the request was worded', () => {
+    const history = [...said('Давай дискорд', '[annoyed] Tch. Opening Discord.'), ...said('Мне бы блокнот', "[happy] It's open, nya.")];
+    expect(withoutRefusals([...history, now('открой калькулятор')])).toEqual([now('открой калькулятор')]);
+  });
+
+  it('a request without its object still sees what was asked for, but not the answers', () => {
+    const history = [
+      ...said('привет', '[neutral] Hmph.'), ...said('Открой Steam', "[annoyed] I can't open apps."), ...said('ну открой!', '[annoyed] Opening it now.'),
+    ];
+    expect(withoutRefusals([...history, now('открывай!')])).toEqual([...said('привет', '[neutral] Hmph.'), now('Открой Steam'), now('открывай!')]);
+  });
+
+  it('a request without its object right after a carried-out one sees that exchange as it was', () => {
+    const history = [...said('Открой Steam', '[annoyed] No.'), ...did('Открой Discord', 'open_app', '[neutral] Fine.')];
+    expect(withoutRefusals([...history, now('открой ещё раз')])).toEqual([...history.slice(2), now('открой ещё раз')]);
+  });
+
   it('keeps small talk, events and unanswered messages', () => {
     const event = said(eventMessage('The user opened Steam.'), '[annoyed] Games again?');
     const history = [...said('привет', '[neutral] Hmph.'), ...event, now('открой блокнот')];
@@ -92,4 +129,13 @@ describe('withoutRefusals', () => {
     expect(withoutRefusals(input)).toEqual([{ role: 'system', content: 'SYS' }, now('открой блокнот')]);
     expect(input).toEqual(copy);
   });
+});
+
+describe('requestAlone', () => {
+  const sys: ChatMessage = { role: 'system', content: 'SYS' };
+  it('leaves only the system prompt and the request', () =>
+    expect(requestAlone([sys, ...said('как дела?', '[neutral] Napping.'), now('открой блокнот')])).toEqual([sys, now('открой блокнот')]));
+
+  it('a request without its object takes the one that names it along', () =>
+    expect(requestAlone([sys, ...said('привет', '[neutral] Hmph.'), now('Открой Steam'), now('ну открой!')])).toEqual([sys, now('Открой Steam'), now('ну открой!')]));
 });

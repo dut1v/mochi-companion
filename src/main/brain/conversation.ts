@@ -1,7 +1,7 @@
 import type { CannedLine, ChatFn, ChatMessage, ConversationEvent, ToolCall, ToolRecord, ToolSchema } from '../../shared/types';
 import { EmotionStreamParser } from './emotion';
 import { ToolCallError, ToolsUnsupportedError, errorMessage } from './ollama';
-import { EVENT_MARK, withoutRefusals } from './refusals';
+import { EVENT_MARK, requestAlone, withoutRefusals, worthSecondTry } from './refusals';
 import type { ToolContext, ToolResult } from '../tools/registry';
 
 /** The marked "user" message the model sees for something that happened on the PC. */
@@ -255,7 +255,7 @@ export class Conversation {
 
     try {
       // Built inside the try: a throwing systemPrompt() takes the same error path (user message removed).
-      const outgoing: ChatMessage[] = [{ role: 'system', content: this.systemPrompt() }, ...withoutRefusals(this.messages)];
+      let outgoing: ChatMessage[] = [{ role: 'system', content: this.systemPrompt() }, ...withoutRefusals(this.messages)];
       let toolsOn = isSend && this.tools !== undefined;
       let anySucceeded = false; // a tool already did its job this turn: the turn must not look like a failure
       let sawImage = false; // a screenshot is in this turn: no further tool may run
@@ -286,6 +286,32 @@ export class Conversation {
           }
         }
         if (signal.aborted) return;
+        if (round === 0 && offered && result.calls.length === 0 && worthSecondTry(text, result.text)) {
+          // "Opening it" without a tool call: nothing happened. Ask once more without the chat, which is what leads the
+          // model astray, and show that answer only if it really calls a tool.
+          const alone = requestAlone(outgoing);
+          const first: { reply: string; emotion: string; emittedEmotion: boolean } = { reply, emotion, emittedEmotion };
+          const held: ConversationEvent[] = [];
+          let second: RoundResult | null = null;
+          try {
+            const retry = runRound(alone, offered, 1);
+            let step = await retry.next();
+            for (; !step.done; step = await retry.next()) held.push(step.value);
+            second = step.value;
+          } catch (err) {
+            if (signal.aborted) throw err;
+            this.log('[brain] the second try failed, keeping the first answer');
+          }
+          if (signal.aborted) return;
+          if (second && second.calls.length > 0) {
+            this.log('[brain] a request was answered without a tool, the second try called one');
+            yield* held;
+            result = second;
+            outgoing = alone;
+          } else {
+            ({ reply, emotion, emittedEmotion } = first);
+          }
+        }
         if (!offered || result.calls.length === 0) break;
 
         const results: ToolResult[] = [];
