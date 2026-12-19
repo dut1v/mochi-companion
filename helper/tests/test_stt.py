@@ -25,8 +25,14 @@ def stt():
 
 def test_pick_language():
     assert pick_language([('uk', 0.5), ('ru', 0.3), ('en', 0.1)]) == 'ru'
-    assert pick_language([('en', 0.6), ('ru', 0.2)]) == 'en'
+    assert pick_language([('en', 0.6), ('ru', 0.02)]) == 'en'
     assert pick_language([('de', 0.9)]) == 'en'
+
+
+def test_pick_language_russian_with_an_english_name():
+    # "Открой Discord" with its start cut off, then with noise: measured on the medium model
+    assert pick_language([('en', 0.300), ('ru', 0.285)]) == 'ru'
+    assert pick_language([('en', 0.242), ('ru', 0.135)]) == 'ru'
 
 
 @pytest.mark.parametrize('text', ['Продолжение следует...', 'Субтитры сделал DimaTorzok', 'Thanks for watching!', '   ', '...'])

@@ -43,9 +43,14 @@ _HALLUCINATIONS = {
 }
 
 
+RU_BIAS = 5
+
+
 def pick_language(probs: list[tuple[str, float]]) -> str:
+    # "Открой Discord" scores close to English, real English scores under 0.01 for Russian. A wrong 'en' makes whisper
+    # translate the phrase into nonsense, so Russian wins unless English is clearly ahead.
     d = dict(probs)
-    return 'ru' if d.get('ru', 0.0) > d.get('en', 0.0) else 'en'
+    return 'ru' if d.get('ru', 0.0) * RU_BIAS > d.get('en', 0.0) else 'en'
 
 
 def is_hallucination(text: str) -> bool:
