@@ -1,6 +1,6 @@
 {
   "name": "neko-companion",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A desktop catgirl companion that runs fully on your PC",
   "main": "out/main/index.js",
   "scripts": {
