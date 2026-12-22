@@ -18,6 +18,8 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
+    // Live2D's code for the drawn body, if scripts/setup-cubism.ts prepared it. Without it the folder is not there.
+    publicDir: resolve(__dirname, 'vendor/cubism/public'),
     build: {
       rollupOptions: {
         input: {

@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:helper": "cd helper && .venv\\Scripts\\python.exe -m pytest -q",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "setup:cubism": "tsx scripts/setup-cubism.ts",
     "dist": "npm run build && tsx scripts/check-release-files.ts && electron-builder --win nsis"
   },
   "keywords": [],

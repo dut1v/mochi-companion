@@ -7,7 +7,7 @@ export const BUILD_OUTPUTS: readonly string[] = [
   'out/renderer/index.html',
   'out/renderer/settings.html'
 ];
-export const BUILD_SOURCES: readonly string[] = ['src', 'electron.vite.config.ts', 'package.json'];
+export const BUILD_SOURCES: readonly string[] = ['src', 'electron.vite.config.ts', 'package.json', 'vendor/cubism/public'];
 
 export interface StatFs {
   mtime(path: string): number | null;

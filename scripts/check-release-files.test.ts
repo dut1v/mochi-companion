@@ -12,12 +12,18 @@ const withChange = (change: (s: Record<string, Record<string, unknown>>) => void
   return JSON.stringify(s);
 };
 
-function fs(over: { missing?: string[]; settings?: string } = {}) {
+function fs(over: { missing?: string[]; settings?: string; license?: string } = {}) {
   const files: Record<string, string> = {
     'models\\mochi.vrm': 'glTF',
     'config\\settings.default.json': over.settings ?? CLEAN_SETTINGS,
     LICENSE: 'MIT',
-    'helper\\requirements-cuda.txt': 'nvidia-cublas-cu12'
+    'helper\\requirements-cuda.txt': 'nvidia-cublas-cu12',
+    'models\\live2d\\mochi\\Mochi.model3.json': '{}',
+    'vendor\\cubism\\public\\cubism\\live2dcubismcore.min.js': '',
+    'vendor\\cubism\\public\\cubism\\framework.js': '',
+    'vendor\\cubism\\licenses\\Core\\LICENSE.md': 'terms',
+    'vendor\\cubism\\licenses\\Framework\\LICENSE.md': 'terms',
+    'build\\license.txt': over.license ?? 'MIT ... Live2D ...'
   };
   for (const m of over.missing ?? []) delete files[m];
   const rel = (p: string) => p.slice(ROOT.length + 1);
@@ -54,6 +60,34 @@ describe('checkReleaseFiles', () => {
   });
   it('no LICENSE', () => {
     expect(checkReleaseFiles(ROOT, fs({ missing: ['LICENSE'] }))).toEqual(['LICENSE is missing']);
+  });
+  it('no drawn model', () => {
+    expect(checkReleaseFiles(ROOT, fs({ missing: ['models\\live2d\\mochi\\Mochi.model3.json'] }))).toEqual([
+      'models/live2d/mochi is missing: unpack the drawn Mochi there before building'
+    ]);
+  });
+  it.each(['live2dcubismcore.min.js', 'framework.js'])('no Live2D code: %s', (file) => {
+    expect(checkReleaseFiles(ROOT, fs({ missing: [`vendor\\cubism\\public\\cubism\\${file}`] }))).toEqual([
+      `vendor/cubism/public/cubism/${file} is missing: run npm run setup:cubism`
+    ]);
+  });
+  it.each(['Core', 'Framework'])("no Live2D license texts: %s", (part) => {
+    expect(checkReleaseFiles(ROOT, fs({ missing: [`vendor\\cubism\\licenses\\${part}\\LICENSE.md`] }))).toEqual([
+      `vendor/cubism/licenses/${part}/LICENSE.md is missing: run npm run setup:cubism`
+    ]);
+  });
+  it('the installer must show whose the Live2D parts are', () => {
+    const problem = ['build/license.txt must say which parts belong to Live2D and are not MIT'];
+    expect(checkReleaseFiles(ROOT, fs({ license: 'MIT' }))).toEqual(problem);
+    expect(checkReleaseFiles(ROOT, fs({ missing: ['build\\license.txt'] }))).toEqual(problem);
+  });
+  it('the license page starts with the whole MIT text and is plain ASCII', () => {
+    const at = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8').replaceAll('\r', '');
+    const page = at('build/license.txt');
+    expect(page.startsWith(at('LICENSE').trim())).toBe(true);
+    expect(page).toContain('Live2D');
+    // eslint-disable-next-line no-control-regex
+    expect(/^[\x00-\x7f]*$/.test(page)).toBe(true);
   });
   it('no CUDA requirements', () => {
     expect(checkReleaseFiles(ROOT, fs({ missing: ['helper\\requirements-cuda.txt'] }))).toEqual(['helper/requirements-cuda.txt is missing']);

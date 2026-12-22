@@ -1,4 +1,4 @@
-// Run before electron-builder (npm run dist): stops a build that would ship without the model,
+// Run before electron-builder (npm run dist): stops a build that would ship without a model or Live2D's code,
 // with someone's name or apps in the factory settings, or without the license.
 // Run: npx.cmd tsx scripts/check-release-files.ts
 import { existsSync, readFileSync } from 'node:fs';
@@ -37,6 +37,22 @@ export function checkReleaseFiles(root: string, fs: { exists(p: string): boolean
         }
       }
     }
+  }
+
+  if (!fs.exists(at('models', 'live2d', 'mochi', 'Mochi.model3.json'))) {
+    problems.push('models/live2d/mochi is missing: unpack the drawn Mochi there before building');
+  }
+  for (const file of [
+    'public/cubism/live2dcubismcore.min.js',
+    'public/cubism/framework.js',
+    'licenses/Core/LICENSE.md',
+    'licenses/Framework/LICENSE.md'
+  ]) {
+    if (!fs.exists(at('vendor', 'cubism', file))) problems.push(`vendor/cubism/${file} is missing: run npm run setup:cubism`);
+  }
+  const licensePage = at('build', 'license.txt');
+  if (!fs.exists(licensePage) || !fs.read(licensePage).includes('Live2D')) {
+    problems.push('build/license.txt must say which parts belong to Live2D and are not MIT');
   }
 
   if (!fs.exists(at('LICENSE'))) problems.push('LICENSE is missing');

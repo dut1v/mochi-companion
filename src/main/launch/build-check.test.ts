@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILD_OUTPUTS, ensureFreshBuild, isBuildStale, newestMtime, type StatFs } from './build-check';
+import { BUILD_OUTPUTS, BUILD_SOURCES, ensureFreshBuild, isBuildStale, newestMtime, type StatFs } from './build-check';
 
 function fakeFs(files: Record<string, number>): StatFs {
   const norm = (p: string) => p.replace(/\\/g, '/');
@@ -25,6 +25,11 @@ describe('newestMtime', () => {
       '/r/package.json': 20
     });
     expect(newestMtime('/r', ['src', 'package.json', 'electron.vite.config.ts'], fs)).toBe(30);
+  });
+  it('new Live2D code means a new build; without it nothing changes', () => {
+    const files = { '/r/src/a.ts': 10, '/r/package.json': 20 };
+    expect(newestMtime('/r', BUILD_SOURCES, fakeFs(files))).toBe(20);
+    expect(newestMtime('/r', BUILD_SOURCES, fakeFs({ ...files, '/r/vendor/cubism/public/cubism/framework.js': 50 }))).toBe(50);
   });
   it('is 0 when nothing exists', () => {
     expect(newestMtime('/r', ['src'], fakeFs({}))).toBe(0);

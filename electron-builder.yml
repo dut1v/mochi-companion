@@ -24,6 +24,10 @@ extraResources:
     to: helper/requirements-cuda.txt
   - from: models/mochi.vrm
     to: models/mochi.vrm
+  - from: models/live2d/mochi
+    to: models/live2d/mochi
+  - from: vendor/cubism/licenses
+    to: licenses/live2d
   - from: resources/sounds
     to: resources/sounds
     filter: ['README.md', '**/.gitkeep']
@@ -39,6 +43,6 @@ nsis:
   runAfterFinish: true
   multiLanguageInstaller: true
   installerLanguages: [en_US, ru_RU]
-  license: LICENSE
+  license: build/license.txt
   include: build/installer.nsh
   artifactName: Mochi-Setup-${version}.${ext}

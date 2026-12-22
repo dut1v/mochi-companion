@@ -10,8 +10,14 @@
 | koffi | MIT | https://github.com/Koromix/koffi |
 | ollama-js | MIT | https://github.com/ollama/ollama-js |
 | gray-matter | MIT | https://github.com/jonschlinkert/gray-matter |
+| Live2D Cubism Core | Live2D Proprietary Software License, not MIT | https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html |
+| Live2D Cubism Web Framework | Live2D Open Software License, not MIT | https://www.live2d.com/eula/live2d-open-software-license-agreement_en.html |
+
+The two Live2D parts draw the drawn Mochi. They belong to Live2D Inc. and are not in this repository; the installer
+carries them together with their license texts (`resources\licenses\live2d`).
 
 Mochi's own model (`models/mochi.vrm`) is by dut1v under the terms written inside the file (its VRM license).
+The drawn Mochi (inside the installer only) is by dut1v too and may only be used as part of this program.
 
 ## Downloaded by the first setup
 

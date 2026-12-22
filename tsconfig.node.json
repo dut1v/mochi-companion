@@ -9,5 +9,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src/main", "src/preload", "src/shared", "scripts", "electron.vite.config.ts", "vitest.config.mts"]
+  "include": ["src/main", "src/preload", "src/shared", "scripts", "electron.vite.config.ts", "vitest.config.mts"],
+  "exclude": ["scripts/cubism-entry.ts"]
 }
