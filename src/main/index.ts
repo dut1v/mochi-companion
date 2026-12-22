@@ -14,6 +14,7 @@ import type { OllamaSettings } from '../shared/types';
 import { createOllamaChat, ensureOllama, findOllamaExe, isModelLoaded, pingOllama, startOllamaServe, unloadModel, warmUpModel } from './brain/ollama';
 import { live2dAvailable, readBody } from './overlay/live2d-files';
 import { createOverlayWindow } from './overlay/overlay-window';
+import { hideOverlay, showOverlay } from './overlay/visibility';
 import { createNoticeChannel } from './notice-channel';
 import { createHelperClient } from './voice/helper-client';
 import { findHelper, startHelper, type HelperHandle } from './voice/helper-process';
@@ -526,14 +527,9 @@ app.whenReady().then(async () => {
       interrupt: () => runner.interrupt(),
       hide: () => {
         send(IPC.quietInterrupt);
-        if (!win.isDestroyed()) win.hide();
+        hideOverlay(win);
       },
-      show: (peek) => {
-        if (win.isDestroyed()) return;
-        win.setAlwaysOnTop(true, peek ? 'screen-saver' : 'floating');
-        win.showInactive();
-        win.moveTop();
-      },
+      show: (peek) => showOverlay(win, peek),
       unloadModels: () => {
         background('model unload', unloadModel(settings.ollama));
         if (settings.voice.enabled) background('whisper unload', helperClient.sttUnload(), ' (helper unavailable?)');
