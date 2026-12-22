@@ -418,7 +418,7 @@ export class FrameGate { constructor(maxFps: number); next(nowMs: number): numbe
 2. Циклы: `idle` и `talk` идут всегда, каждый по своей длине; вес `talk` стремится к 1, когда `talking && !thinking`, скорость 2/с. Не берутся: `ParamEyeLOpen`, `ParamEyeROpen`, `ParamMouthOpenY` и выходы физики.
 3. `pose.add`; `follow` стремится к 0 во время жеста и к 1 без него, скорость 6/с.
 4. Лицо `FACE_OF[emotion]`.
-5. Жест: `value + weight · (clip − value)` для кривых жеста, кроме век, рта и выходов физики. Для `ARM_PARAM` вес всегда 1.
+5. Жест от `Gestures` (`crossed` = `intent.arms === 'crossed'`; `thinking`, `dozing` и `greet` — из `AvatarFrame`): `value + weight · (clip − value)` для кривых жеста, кроме век, рта и выходов физики. Для `ARM_PARAM` вес всегда 1.
 6. Веки: `ParamEye{L,R}Open = открытость из жеста (1 без жеста, с весом) · (1 − closed)`. Нижняя граница век — максимум из `intent.eyelids` и `SLEEPY_EYELIDS` при `sleepy`.
 7. `ParamMouthOpenY = mouth`.
 8. Каждое значение в пределах своего параметра.
@@ -520,7 +520,7 @@ export function readBody(o: { contentRoot: string; body: BodyKind; vrmPath: stri
 
 **Files:**
 - Create: `scripts/setup-cubism.ts`, `scripts/cubism-entry.ts`, `build/license.txt`
-- Modify: `electron.vite.config.ts`, `src/main/launch/build-check.ts`, `scripts/check-release-files.ts`, `electron-builder.yml`, `package.json` (скрипт `setup:cubism`), `THIRD_PARTY_NOTICES.md`; `src/renderer/index.html` — только если этого требует Шаг 7
+- Modify: `electron.vite.config.ts`, `src/main/launch/build-check.ts`, `scripts/check-release-files.ts`, `electron-builder.yml`, `package.json` (скрипт `setup:cubism`), `tsconfig.node.json`, `THIRD_PARTY_NOTICES.md`; `src/renderer/index.html` — только если этого требует Шаг 7
 - Test: `scripts/setup-cubism.test.ts`, дополнения в `scripts/check-release-files.test.ts`, `src/main/launch/build-check.test.ts`
 
 **Interfaces (produces):**
@@ -621,7 +621,7 @@ export function loadLive2dAvatar(canvas: HTMLCanvasElement, files: Record<string
 
 **Files:**
 - Create: `scripts/live2d-check/run.ts`, `scripts/live2d-check/main.cjs`, `scripts/live2d-check/page.html`, `scripts/live2d-check/page.ts`
-- Modify: `package.json` (скрипт `check:live2d`); таблицы значений в `live2d/pose.ts`, `gestures.ts`, `face.ts` по итогам
+- Modify: `package.json` (скрипт `check:live2d`), `tsconfig.node.json` и `tsconfig.web.json` (`page.ts` — код страницы, его проверяет web-конфигурация); таблицы значений в `src/renderer/src/live2d/pose.ts`, `gestures.ts`, `face.ts` по итогам
 
 **Как работает:** `run.ts` собирает `page.ts` через Vite в `work/live2d-check/` и запускает Electron с `main.cjs`. Окно 400×600 создаётся с `show: false` и не показывается; `userData` — внутри `work/live2d-check/`, чтобы не трогать данные Mochi. Страница грузит настоящий облик, крутит кадры сама с шагом 1/60 с (без `requestAnimationFrame`) и отдаёт PNG. Весь прогон не дольше минуты.
 
