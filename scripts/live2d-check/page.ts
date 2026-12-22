@@ -69,6 +69,11 @@ class Scene {
 
   /** Plays for `seconds`; `onFrame` is told the time since the start. */
   play(seconds: number, a: Acting = {}, onFrame: (t: number) => void = () => {}): void {
+    for (const t of this.frames(seconds, a)) onFrame(t);
+  }
+
+  /** The same, one drawn frame at a time. */
+  *frames(seconds: number, a: Acting): Generator<number, void> {
     const frames = Math.round(seconds / STEP_S);
     const at = (x: number, y: number, buttons: number): PointerSample => ({ clientX: x, clientY: y, screenX: x, screenY: y, buttons });
     const head = this.avatar.headRegion();
@@ -103,7 +108,7 @@ class Scene {
         STEP_S
       );
       this.afterUpdate();
-      onFrame((i + 1) * STEP_S);
+      yield (i + 1) * STEP_S;
     }
   }
 }
@@ -324,29 +329,26 @@ async function film(canvas: HTMLCanvasElement, scene: Scene): Promise<void> {
   const ctx = picture.getContext('2d', { willReadFrequently: true })!;
   const k = canvas.width / 400;
   const parts: [string, number, Acting][] = [
-    ['appears and waves', 3.5, { greet: true }],
-    ['looks at the cursor: right, down, left, up', 1.2, { cursor: { x: 2.5, y: 0.4 } }],
-    ['looks at the cursor: right, down, left, up', 1.2, { cursor: { x: 0, y: -2.5 } }],
-    ['looks at the cursor: right, down, left, up', 1.2, { cursor: { x: -2.5, y: 0.4 } }],
-    ['looks at the cursor: right, down, left, up', 1.4, { cursor: { x: 0, y: 2.5 } }],
-    ['listens', 2, { listening: true }],
-    ['thinks', 5, { thinking: true, talking: true }],
-    ['answers, happy', 4, { emotion: 'happy', talking: true, mouth: 'speech' }],
-    ['embarrassed', 3, { emotion: 'embarrassed', talking: true, mouth: 'speech' }],
-    ['annoyed: sulks', 4.5, { emotion: 'annoyed', talking: true }],
-    ['sad', 3, { emotion: 'sad', talking: true, mouth: 'speech' }],
-    ['surprised', 2.5, { emotion: 'surprised', talking: true }],
-    ['petted', 3, { petting: true }],
-    ['poked once', 2, { poke: true }],
-    ['poked again', 3, { poke: true }],
-    ['dozes off', 4, { dozing: true }],
+    ['появилась и машет', 3.5, { greet: true }],
+    ['следит за курсором: вправо, вниз, влево, вверх', 1.2, { cursor: { x: 2.5, y: 0.4 } }],
+    ['следит за курсором: вправо, вниз, влево, вверх', 1.2, { cursor: { x: 0, y: -2.5 } }],
+    ['следит за курсором: вправо, вниз, влево, вверх', 1.2, { cursor: { x: -2.5, y: 0.4 } }],
+    ['следит за курсором: вправо, вниз, влево, вверх', 1.4, { cursor: { x: 0, y: 2.5 } }],
+    ['слушает', 2, { listening: true }],
+    ['думает над ответом', 5, { thinking: true, talking: true }],
+    ['отвечает, рада', 4, { emotion: 'happy', talking: true, mouth: 'speech' }],
+    ['смутилась', 3, { emotion: 'embarrassed', talking: true, mouth: 'speech' }],
+    ['обиделась', 4.5, { emotion: 'annoyed', talking: true }],
+    ['грустит', 3, { emotion: 'sad', talking: true, mouth: 'speech' }],
+    ['удивилась', 2.5, { emotion: 'surprised', talking: true }],
+    ['её гладят', 3, { petting: true }],
+    ['ткнули один раз', 2, { poke: true }],
+    ['ткнули ещё раз', 3, { poke: true }],
+    ['задремала', 4, { dozing: true }],
     ['', 1.5, {}]
   ];
   for (const [caption, seconds, acting] of parts) {
-    const frames = Math.round(seconds * 30);
-    for (let i = 0; i < frames; i++) {
-      // Things that happen once belong to the first piece only.
-      scene.play(2 * STEP_S, i === 0 ? acting : { ...acting, greet: false, poke: false });
+    for (const _ of scene.frames(seconds, acting)) {
       ctx.fillStyle = '#c3c9d4';
       ctx.fillRect(0, 0, picture.width, picture.height);
       ctx.drawImage(canvas, 0, 0);
