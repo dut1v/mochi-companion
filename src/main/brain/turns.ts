@@ -37,7 +37,8 @@ export const FIRST_REPLY_TIMEOUT_MS = 90_000;
 export const TURN_STALL_MS = 120_000;
 
 /** Mochi reacts to something on the PC: a note for the model, or a ready-made line that skips it. */
-export type EventTurnInput = { note: string; line?: CannedLine };
+/** `greet`: the line says hello (she waves with it). */
+export type EventTurnInput = { note: string; line?: CannedLine; greet?: true };
 
 type RunInput = TurnInput | { event: EventTurnInput };
 
@@ -180,8 +181,8 @@ export class TurnRunner {
 
     try {
       if (isEvent) {
-        emit({ type: 'start' });
-        const { note, line } = input.event;
+        const { note, line, greet } = input.event;
+        emit(greet ? { type: 'start', greet } : { type: 'start' });
         if (line) {
           deps.conversation.remember(note, line);
           emit({ type: 'emotion', emotion: line.emotion });

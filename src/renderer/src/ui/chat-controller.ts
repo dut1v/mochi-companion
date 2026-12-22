@@ -3,6 +3,7 @@ import { ReplyGate } from './reply-gate';
 import { MouthFollower } from '../voice/mouth';
 import { SpeechPlayer } from '../voice/player';
 import { SpeechBubble } from './bubble';
+import { Greeting } from './greeting';
 import { NoticeQueue } from './notice-queue';
 import { ChatInput } from './chat-input';
 import { SPEECH_TAIL_MS, SpeechTurn } from './speech-turn';
@@ -33,6 +34,8 @@ export interface Chat {
   readonly emotion: Emotion;
   /** Mouth opening for this frame, 0..MOUTH_MAX. */
   readonly mouth: number;
+  /** True once when a line that says hello appears: she waves. */
+  takeGreeting(): boolean;
   /** "…" is on screen: the answer has no words yet. */
   readonly thinking: boolean;
   readonly listening: boolean;
@@ -67,6 +70,7 @@ export function createChat({ root, setWindowForced, voice }: ChatDeps): Chat {
   const queue = new NoticeQueue();
   let showing: 'none' | 'reply' | 'notice' = 'none';
   let listening = false;
+  const greeting = new Greeting();
   let eventPending = false; // a turn started by main is accepted, but its first text has not arrived (no bubble yet)
 
   /** Input open, recording, or bubble on screen: main's event lines must not interrupt. */
@@ -75,6 +79,7 @@ export function createChat({ root, setWindowForced, voice }: ChatDeps): Chat {
   function showNotice(n: Notice): void {
     waiting = false;
     eventPending = false;
+    greeting.drop();
     bubble.show();
     bubble.setText(n.text);
     targetEmotion = n.emotion;
@@ -120,6 +125,7 @@ export function createChat({ root, setWindowForced, voice }: ChatDeps): Chat {
   function submit(start: () => Promise<number>, opts?: { measureFrom?: number; label?: string }): void {
     turn.begin();
     eventPending = false;
+    greeting.drop();
     showing = 'reply';
     measure = opts?.measureFrom !== undefined ? { from: opts.measureFrom, label: opts.label ?? 'submit' } : null;
     bubble.show();
@@ -156,12 +162,13 @@ export function createChat({ root, setWindowForced, voice }: ChatDeps): Chat {
     if (!eventPending) return;
     gate.cancel();
     eventPending = false;
+    greeting.drop();
     showing = 'none';
     turn.interrupt();
     window.neko.interrupt();
   }
 
-  function startMainTurn(id: number): void {
+  function startMainTurn(id: number, greet: boolean): void {
     if (busy() || !gate.beginMain(id)) return; // the user is doing something: the event line is not shown
     turn.begin();
     measure = null;
@@ -169,10 +176,11 @@ export function createChat({ root, setWindowForced, voice }: ChatDeps): Chat {
     targetEmotion = 'neutral';
     showing = 'reply';
     eventPending = true;
+    greeting.start(greet);
   }
 
   window.neko.onBrainEvent((e) => {
-    if (e.type === 'start') startMainTurn(e.requestId);
+    if (e.type === 'start') startMainTurn(e.requestId, e.greet ?? false);
     else gate.accept(e).forEach(handleEvent);
   });
   window.neko.onVoiceMuted((muted) => {
@@ -191,6 +199,7 @@ export function createChat({ root, setWindowForced, voice }: ChatDeps): Chat {
             break;
           }
           eventPending = false;
+          greeting.shown();
           bubble.show();
         }
         if (waiting) {
@@ -258,6 +267,7 @@ export function createChat({ root, setWindowForced, voice }: ChatDeps): Chat {
     get mouth() {
       return mouthOpen;
     },
+    takeGreeting: () => greeting.take(),
     get thinking() {
       return waiting && bubble.visible;
     },
@@ -273,6 +283,7 @@ export function createChat({ root, setWindowForced, voice }: ChatDeps): Chat {
       gate.cancel();
       waiting = false;
       eventPending = false;
+      greeting.drop();
       showing = 'none';
       window.neko.interrupt(); // queued notices wait for the next settle()
     },

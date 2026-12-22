@@ -2,9 +2,8 @@ import { MathUtils, Object3D, Vector3 } from 'three';
 import type { Camera } from 'three';
 import type { VRM } from '@pixiv/three-vrm';
 import type { Point } from '../../../shared/types';
-import { BlinkScheduler } from './blink';
-import { DOZE_HEAD_DEG, Doze } from './doze';
-import { eyelidWeight } from './eyelids';
+import { Attention } from './attention';
+import { DOZE_HEAD_DEG } from './doze';
 
 // Relaxed rest pose (normalized rig: model faces +Z, left arm points along +X in the T-pose).
 // Rotating leftUpperArm about Z by a negative angle lowers it; rightUpperArm needs the opposite sign.
@@ -18,9 +17,6 @@ export const ARM_BREATH_RAD = 0.012;
 
 const MAX_HEAD_YAW_DEG = 20;
 const MAX_HEAD_PITCH_DEG = 10;
-const HEAD_SMOOTHING_PER_S = 6; // exponential rate; frame-rate independent
-/** How fast the eyelid floor (petting, stretching) eases toward its target, per second (~0.1 s to mostly there). */
-export const EYELID_FLOOR_RATE = 11;
 
 /** The eyes the behavior asks for this frame (from BodyIntent). */
 export interface EyeIntent {
@@ -47,7 +43,7 @@ export function createLife(vrm: VRM, camera: Camera): Life {
   const spine = bone('spine');
   const head = bone('head');
 
-  const blink = new BlinkScheduler();
+  const attention = new Attention();
   const lookTarget = new Object3D();
   const lookPoint = new Vector3();
   if (vrm.lookAt) {
@@ -56,15 +52,12 @@ export function createLife(vrm: VRM, camera: Camera): Life {
   }
   lookTarget.position.set(0, 1.3, 3.6); // in front of the face until cursor data arrives
 
-  const doze = new Doze();
+  let dozing = false;
   let time = 0;
-  let yaw = 0;
-  let pitch = 0;
-  let eyelidFloor = 0;
 
   return {
     setDozing(on) {
-      doze.set(on);
+      dozing = on;
     },
     update(dt, cursorNdc, eyes) {
       time += dt;
@@ -80,40 +73,23 @@ export function createLife(vrm: VRM, camera: Camera): Life {
       if (rightLowerArm) rightLowerArm.rotation.z = bend;
       if (spine) spine.rotation.x = BREATH_AMPLITUDE_RAD * breath;
 
-      // Forced open (poked while dozing) wakes the doze; if she is still dozing afterwards the eyes and
-      // head drift back down over the doze close time, no jump.
-      let dozeWeight: number;
-      if (eyes?.forceOpen) {
-        doze.wake();
-        dozeWeight = 0;
-      } else {
-        dozeWeight = doze.update(dt);
-      }
-      eyelidFloor += ((eyes?.minClosed ?? 0) - eyelidFloor) * (1 - Math.exp(-EYELID_FLOOR_RATE * dt));
-      vrm.expressionManager?.setValue('blink', eyelidWeight(blink.update(dt * 1000), dozeWeight, eyelidFloor));
-      const headDoze = dozeWeight;
-
-      // Head follows the cursor, smoothed, within limits; neutral when there is no data.
-      let targetYaw = 0;
-      let targetPitch = 0;
+      const look = attention.update(dt, {
+        cursorNdc,
+        minClosed: eyes?.minClosed ?? 0,
+        forceOpen: eyes?.forceOpen ?? false,
+        dozing
+      });
+      vrm.expressionManager?.setValue('blink', look.closed);
       if (cursorNdc) {
-        const nx = MathUtils.clamp(cursorNdc.x, -1, 1);
-        const ny = MathUtils.clamp(cursorNdc.y, -1, 1);
-        targetYaw = nx * MathUtils.degToRad(MAX_HEAD_YAW_DEG);
-        targetPitch = -ny * MathUtils.degToRad(MAX_HEAD_PITCH_DEG); // +x rotation tilts the head down
         camera.updateMatrixWorld();
         lookPoint.set(cursorNdc.x, cursorNdc.y, 0.5).unproject(camera);
         lookTarget.position.copy(lookPoint);
       }
-      // Dozing: the cursor matters less and the head drops (+x rotation tilts it down).
-      targetYaw *= 1 - headDoze;
-      targetPitch = targetPitch * (1 - headDoze) + MathUtils.degToRad(DOZE_HEAD_DEG) * headDoze;
-      const k = 1 - Math.exp(-HEAD_SMOOTHING_PER_S * dt);
-      yaw += (targetYaw - yaw) * k;
-      pitch += (targetPitch - pitch) * k;
+      // The head follows the cursor within limits; dozing drops it (+x rotation tilts it down).
       if (head) {
-        head.rotation.y = yaw;
-        head.rotation.x = pitch;
+        head.rotation.y = look.x * MathUtils.degToRad(MAX_HEAD_YAW_DEG);
+        head.rotation.x =
+          -look.y * MathUtils.degToRad(MAX_HEAD_PITCH_DEG) + look.drop * MathUtils.degToRad(DOZE_HEAD_DEG);
       }
     }
   };

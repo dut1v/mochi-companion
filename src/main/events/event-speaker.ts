@@ -12,13 +12,16 @@ export interface EventSpeakerDeps {
   log(line: string): void;
 }
 
+/** Events she says hello to: the user is here for the first time today, or came back. */
+const GREETINGS: ReadonlySet<PcEvent['kind']> = new Set(['first-today', 'back']);
+
 /** Decides how Mochi voices a PC event: the model if it is loaded, else a canned line. */
 export class EventSpeaker {
   constructor(private readonly deps: EventSpeakerDeps) {}
 
   /** true if a turn was started. */
   async speak(e: PcEvent): Promise<boolean> {
-    const note = eventNote(e);
+    const turn: EventTurnInput = { note: eventNote(e), ...(GREETINGS.has(e.kind) ? { greet: true } : {}) };
     let loaded = false;
     try {
       loaded = await this.deps.modelLoaded();
@@ -29,12 +32,12 @@ export class EventSpeaker {
       this.deps.log('[events] line dropped: quiet');
       return false;
     }
-    if (loaded) return this.deps.runner.startEvent({ note }) !== 0;
+    if (loaded) return this.deps.runner.startEvent(turn) !== 0;
     const line = this.deps.picker.pick(e);
     if (!line) {
       this.deps.log(`[events] no canned line for ${e.kind}`);
       return false;
     }
-    return this.deps.runner.startEvent({ note, line }) !== 0;
+    return this.deps.runner.startEvent({ ...turn, line }) !== 0;
   }
 }

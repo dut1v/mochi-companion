@@ -176,6 +176,7 @@ async function init(): Promise<void> {
   window.addEventListener('dblclick', (e) => {
     if (readAlpha(e.clientX, e.clientY) > 16) chat.open();
   });
+  let arriving = true; // her first frame: she waves
   // Order: behavior (this frame's body intent, touch reports) -> chat (settles the emotion, moves the mouth)
   // -> avatar (poses and shows her) -> the bubble, which follows her head.
   onFrame((dt) => {
@@ -197,10 +198,11 @@ async function init(): Promise<void> {
         dozing: asleep,
         talking: chat.bubbleVisible,
         thinking: chat.thinking,
-        greet: false
+        greet: chat.takeGreeting() || arriving
       },
       dt
     );
+    arriving = false;
     chat.placeBubble(avatar.bubbleAnchor());
   });
   console.log(`[overlay] loaded: ${avatar.name}`);

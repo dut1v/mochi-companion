@@ -218,6 +218,15 @@ describe('TurnRunner', () => {
     expect(last(out)).toMatchObject({ type: 'speech-end', count: 2 });
     expect(out.every((e) => e.requestId === id)).toBe(true);
   });
+  it('a greeting is marked on its start event only', async () => {
+    const { runner, out } = setup();
+    runner.startEvent({ note: 'n', line: { emotion: 'happy', text: 'Hi.' }, greet: true });
+    await vi.waitFor(() => expect(last(out)?.type).toBe('speech-end'));
+    expect(out[0]).toEqual({ type: 'start', greet: true, requestId: 1 });
+    runner.startEvent({ note: 'n' });
+    await vi.waitFor(() => expect(last(out)).toMatchObject({ type: 'speech-end', requestId: 2 }));
+    expect(out.find((e) => e.requestId === 2)).toEqual({ type: 'start', requestId: 2 });
+  });
   it('a canned event line skips the model', async () => {
     const { runner, out, react, send, remember } = setup();
     const line = { emotion: 'happy' as const, text: 'Hi.' };

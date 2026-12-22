@@ -20,17 +20,24 @@ describe('EventSpeaker', () => {
   it('speaks with the model when it is loaded', async () => {
     const { speaker, startEvent } = mk({ loaded: true });
     expect(await speaker.speak(back)).toBe(true);
-    expect(startEvent).toHaveBeenCalledWith({ note });
+    expect(startEvent).toHaveBeenCalledWith({ note, greet: true });
   });
   it('uses a canned line when the model is not loaded', async () => {
     const { speaker, startEvent } = mk({ loaded: false });
     expect(await speaker.speak(back)).toBe(true);
-    expect(startEvent).toHaveBeenCalledWith({ note, line: { emotion: 'sleepy', text: 'Oh. Hi.' } });
+    expect(startEvent).toHaveBeenCalledWith({ note, line: { emotion: 'sleepy', text: 'Oh. Hi.' }, greet: true });
   });
   it('uses a canned line when the check fails', async () => {
     const { speaker, startEvent } = mk({ loaded: new Error('down') });
     expect(await speaker.speak(back)).toBe(true);
-    expect(startEvent).toHaveBeenCalledWith({ note, line: { emotion: 'sleepy', text: 'Oh. Hi.' } });
+    expect(startEvent).toHaveBeenCalledWith({ note, line: { emotion: 'sleepy', text: 'Oh. Hi.' }, greet: true });
+  });
+  it('only hellos are marked as greetings', async () => {
+    const { speaker, startEvent } = mk({ loaded: true });
+    await speaker.speak({ kind: 'first-today' });
+    await speaker.speak({ kind: 'late-night' });
+    expect(startEvent.mock.calls[0]![0]).toMatchObject({ greet: true });
+    expect(startEvent.mock.calls[1]![0]).not.toHaveProperty('greet');
   });
   it('no line, no turn', async () => {
     const { speaker, startEvent, log } = mk({ loaded: false });
