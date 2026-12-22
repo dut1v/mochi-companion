@@ -6,6 +6,8 @@ Mochi is a desktop companion: a tsundere catgirl who lives on top of your window
 comments on what you do and can open apps and sites when you ask. Everything runs on your own PC,
 with no cloud and no account. She speaks English.
 
+She has two looks: a 3D one and a drawn one (Live2D). Pick yours in **Settings… → Look**.
+
 ## Requirements
 
 - Windows 10 or 11, 64-bit.
@@ -27,7 +29,7 @@ with no cloud and no account. She speaks English.
 - **Hold `` ` ``** (the key under Esc) and talk; release to send.
 - **Double-click** Mochi to type to her.
 - **Right-click** her (or the tray icon) for the menu: quiet mode, chattiness, **Setup…** (downloads),
-  **Settings…** (your name, her model, ignored apps and more).
+  **Settings…** (your name, her look and 3D model, ignored apps and more).
 
 ## Privacy
 
@@ -43,7 +45,14 @@ downloaded parts (by default they are kept). Ollama is a separate program: remov
 
 - `Установить Mochi.cmd` (or `scripts\setup.ps1`) installs the developer setup on this PC.
 - `npm.cmd run dev` runs Mochi from the sources.
-- `npm.cmd run dist` builds `dist\Mochi-Setup-<version>.exe`. It needs your VRM model at `models\mochi.vrm`.
+- `npm.cmd run dist` builds `dist\Mochi-Setup-<version>.exe`. It needs your VRM model at `models\mochi.vrm`
+  and the drawn look prepared as below.
+
+Built from the sources Mochi has only the 3D look. The drawn one needs Live2D's code, which its terms do not allow in
+this repository, and the drawn model, which is not published separately. To add Live2D's code, download the **Cubism SDK for Web** yourself from
+[Live2D's site](https://www.live2d.com/en/sdk/download/web/) (you accept their license there), leave the zip in
+Downloads and run `npm.cmd run setup:cubism`. The model goes into `models\live2d\mochi`; its main file must be called
+`Mochi.model3.json`, and she relies on this model's own movements and faces, so another model will not simply work.
 
 See `docs/release-checklist.md` for the release steps.
 
@@ -52,4 +61,6 @@ See `docs/release-checklist.md` for the release steps.
 - The code is under the MIT license (`LICENSE`).
 - Mochi's model (`models/mochi.vrm`) is by dut1v and has its own terms, written inside the file as its VRM license
   (any VRM viewer shows them). The MIT license does not cover it.
+- The drawn Mochi and Live2D's code (Cubism Core and Framework, by Live2D Inc.) come only inside the installer and are
+  not under the MIT license either. Live2D's terms are in `resources\licenses\live2d` after installation.
 - Third-party components and the models Mochi downloads: `THIRD_PARTY_NOTICES.md`.
