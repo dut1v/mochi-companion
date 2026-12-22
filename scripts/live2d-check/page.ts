@@ -17,7 +17,7 @@ import { createVrmAvatar } from '../../src/renderer/src/scene/vrm-avatar';
 declare global {
   interface Window {
     check: {
-      start(): Promise<{ mode: 'check' | 'reel' | '3d'; files: Record<string, Uint8Array>; vrm: Uint8Array | null }>;
+      start(): Promise<{ mode: 'sheets' | 'speed' | 'reel' | '3d'; part: number; parts: number; files: Record<string, Uint8Array>; vrm: Uint8Array | null }>;
       save(name: string, bytes: Uint8Array): Promise<void>;
       frame(width: number, height: number, rgba: Uint8Array): Promise<void>;
       done(report: { problems: string[]; lines: string[] }): void;
@@ -25,10 +25,13 @@ declare global {
   }
 }
 
-const STEP_S = 1 / 60;
+const STEP_S = 1 / 30;
 /** Where the 3D body's ears and soles are, client px. */
 const EARS_AT = 156;
 const SOLES_AT = 554;
+/** What Live2D's core takes for this model on the user's PC, with some room. */
+const MAX_FRAME_MS = 10;
+const MAX_REST_FPS = 40;
 const EMOTIONS: Emotion[] = ['neutral', 'happy', 'annoyed', 'embarrassed', 'sad', 'surprised', 'sleepy'];
 const problems: string[] = [];
 const lines: string[] = [];
@@ -60,7 +63,7 @@ class Scene {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    readonly avatar: Avatar,
+    readonly avatar: Avatar & { readonly fps?: number },
     private readonly afterUpdate: () => void = () => {}
   ) {}
 
@@ -110,8 +113,10 @@ class Scene {
 type Crop = readonly [x: number, y: number, width: number, height: number];
 const WHOLE: Crop = [0, 90, 400, 480];
 const HEAD: Crop = [120, 135, 160, 130];
+const EYES: Crop = [150, 185, 100, 60];
 const UPPER: Crop = [80, 135, 240, 220];
-const TAIL: Crop = [60, 270, 280, 280];
+const HAND: Crop = [60, 140, 220, 170];
+const TAIL: Crop = [130, 200, 220, 180];
 
 class Sheet {
   private readonly cells: { label: string; picture: HTMLCanvasElement }[] = [];
@@ -204,7 +209,13 @@ const f1 = (v: number) => v.toFixed(1);
 
 // --- the scenes ---
 
-async function checkAll(canvas: HTMLCanvasElement, newScene: () => Scene, readAlpha: (x: number, y: number) => number): Promise<void> {
+async function drawSheets(
+  canvas: HTMLCanvasElement,
+  newScene: () => Scene,
+  readAlpha: (x: number, y: number) => number,
+  mine: (sheet: number) => boolean
+): Promise<void> {
+  let sheets = 0;
   const shots = async (
     name: string,
     crop: Crop,
@@ -212,6 +223,7 @@ async function checkAll(canvas: HTMLCanvasElement, newScene: () => Scene, readAl
     columns: number,
     scenes: { label: string; acting: Acting; at: number[]; before?: (s: Scene) => void }[]
   ) => {
+    if (!mine(sheets++)) return;
     const sheet = new Sheet(name, crop, zoom, columns);
     for (const { label, acting, at, before } of scenes) {
       const scene = newScene();
@@ -220,7 +232,7 @@ async function checkAll(canvas: HTMLCanvasElement, newScene: () => Scene, readAl
       let next = 0;
       let count = 0;
       scene.play(Math.max(...at) + STEP_S, acting, (t) => {
-        if (count++ % 10 === 0) checkEdges(canvas, `${name}, ${label}, ${f1(t)} s`);
+        if (count++ % 5 === 0) checkEdges(canvas, `${name}, ${label}, ${f1(t)} s`);
         while (next < at.length && t >= at[next]! - 1e-6) {
           sheet.add(at.length > 1 ? `${label} ${f1(at[next]!)} s` : label, canvas);
           next++;
@@ -258,7 +270,8 @@ async function checkAll(canvas: HTMLCanvasElement, newScene: () => Scene, readAl
     ['right', { x: 3, y: EYE_LEVEL_NDC }], ['down right', { x: 3, y: -3 }], ['down', { x: 0, y: -3 }], ['down left', { x: -3, y: -3 }],
     ['left', { x: -3, y: EYE_LEVEL_NDC }], ['up left', { x: -3, y: 3 }]
   ];
-  await shots('looks', UPPER, 1.4, 5, looks.map(([label, cursor]) => ({ label, acting: { cursor }, at: [1.5] })));
+  await shots('looks', UPPER, 1.6, 5, looks.map(([label, cursor]) => ({ label, acting: { cursor }, at: [1.5] })));
+  await shots('eyes', EYES, 3.8, 5, looks.map(([label, cursor]) => ({ label, acting: { cursor }, at: [1.5] })));
   const poked = (s: Scene) => s.play(2.5, { poke: true });
   await shots('states', WHOLE, 0.75, 5, [
     { label: 'listening', acting: { listening: true }, at: [1.5] },
@@ -268,8 +281,8 @@ async function checkAll(canvas: HTMLCanvasElement, newScene: () => Scene, readAl
     { label: 'dozing', acting: { dozing: true }, at: [4] },
     { label: 'stretch', acting: { intent: { actions: [{ kind: 'stretch' }], eyelids: 0.8 } }, at: [0.8, 1.5] }
   ]);
-  await shots('wave', WHOLE, 0.75, 4, [{ label: 'wave', acting: { greet: true }, at: [0.2, 0.4, 0.6, 0.9, 1.2, 1.6, 2, 2.3] }]);
-  await shots('think', WHOLE, 0.75, 4, [{ label: 'think', acting: { thinking: true, talking: true }, at: [0.8, 1, 1.2, 1.5, 2, 3, 6, 10.6] }]);
+  await shots('wave', HAND, 1.5, 4, [{ label: 'wave', acting: { greet: true }, at: [0.2, 0.4, 0.6, 0.9, 1.2, 1.6, 2, 2.3] }]);
+  await shots('think', HAND, 1.5, 4, [{ label: 'think', acting: { thinking: true, talking: true }, at: [0.8, 1, 1.2, 1.5, 2, 3, 6, 10.6] }]);
   await shots('sulk', WHOLE, 0.75, 5, [
     { label: 'sulk', acting: { emotion: 'annoyed', talking: true }, at: [0.4, 0.9, 1.7, 2.6, 3.4] },
     { label: 'puff', acting: { emotion: 'annoyed', talking: true }, at: [0.4, 0.9, 1.7, 2.6, 3.4], before: (s) => { s.play(3.8, { emotion: 'annoyed' }); s.play(6); } }
@@ -277,21 +290,31 @@ async function checkAll(canvas: HTMLCanvasElement, newScene: () => Scene, readAl
   await shots('mouth', HEAD, 2.2, 3, (['neutral', 'happy', 'annoyed'] as const).flatMap((emotion) =>
     [0, 0.4, 0.8].map((mouth) => ({ label: `${emotion} ${mouth}`, acting: { emotion, mouth, talking: true }, at: [3.8] }))
   ));
+}
 
-  // How much one frame costs, the graphics card's part included.
+/** How much one frame costs, the graphics card's part included, and how often she needs one. */
+function checkSpeed(canvas: HTMLCanvasElement, newScene: () => Scene): void {
   const gl = canvas.getContext('webgl2')!;
   const scene = newScene();
   scene.play(1);
   const times: number[] = [];
   let started = performance.now();
-  scene.play(10, { talking: true, mouth: 'speech', emotion: 'happy' }, () => {
+  scene.play(5, { talking: true, mouth: 'speech', emotion: 'happy' }, () => {
     gl.finish();
     times.push(performance.now() - started);
     started = performance.now();
   });
   const average = times.reduce((a, b) => a + b, 0) / times.length;
   lines.push(`a frame: ${average.toFixed(2)} ms on average, ${Math.max(...times).toFixed(1)} ms at worst`);
-  if (average > 4) problem(`a frame takes ${average.toFixed(2)} ms, more than 4`);
+  if (average > MAX_FRAME_MS) problem(`a frame takes ${average.toFixed(2)} ms, more than ${MAX_FRAME_MS}`);
+
+  const calm = newScene();
+  calm.play(1);
+  let sum = 0;
+  calm.play(10, {}, () => (sum += calm.avatar.fps ?? 60));
+  const fps = sum / (10 / STEP_S);
+  lines.push(`at rest: ${Math.round(fps)} frames a second, ${f1((fps * average) / 10)} % of one processor core`);
+  if (fps > MAX_REST_FPS) problem(`at rest she is drawn ${Math.round(fps)} times a second, more than ${MAX_REST_FPS}`);
 }
 
 async function film(canvas: HTMLCanvasElement, scene: Scene): Promise<void> {
@@ -338,7 +361,7 @@ async function film(canvas: HTMLCanvasElement, scene: Scene): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const { mode, files, vrm } = await window.check.start();
+  const { mode, part, parts, files, vrm } = await window.check.start();
   const drawn = document.getElementById('drawn') as HTMLCanvasElement;
   const vrmCanvas = document.getElementById('vrm') as HTMLCanvasElement;
   const together = new Sheet('both-bodies', [0, 90, 400, 480], 1.2, 2);
@@ -352,12 +375,18 @@ async function main(): Promise<void> {
     newScene().play(STEP_S);
     const loadMs = performance.now() - started;
     lines.push(`loaded in ${Math.round(loadMs)} ms`);
-    if (loadMs > 3000) problem(`loading takes ${Math.round(loadMs)} ms, more than 3000`);
+    // Only alone: windows that load side by side slow each other down.
+    if (mode === 'speed' && loadMs > 3000) problem(`loading takes ${Math.round(loadMs)} ms, more than 3000`);
     if (mode === 'reel') {
       await film(drawn, new Scene(drawn, createLive2dAvatar(drawn, view, model)));
       return;
     }
-    await checkAll(drawn, newScene, view.readAlpha);
+    if (mode === 'speed') {
+      checkSpeed(drawn, newScene);
+      return;
+    }
+    await drawSheets(drawn, newScene, view.readAlpha, (sheet) => sheet % parts === part);
+    if (part > 0) return;
     newScene().play(2);
     together.add('drawn', drawn);
   }

@@ -2,24 +2,36 @@ import type { Avatar, LoadedAvatar } from '../avatar/avatar';
 import type { Attention } from '../scene/attention';
 import { loadCubism } from './cubism-runtime';
 import { createCubismView, type CubismView } from './cubism-view';
-import { FrameGate } from './frame-gate';
+import { CALM_FPS, FrameGate, FramePace } from './frame-gate';
 import { FrameMixer } from './frame-mixer';
 import { placeFigure } from './placement';
 import { readRig, type ModelFiles } from './rig';
 
-/** Drawing her more often than this only costs power. */
-const MAX_FPS = 60;
-
 /** The drawn body on a view that shows `model`. */
-export function createLive2dAvatar(canvas: HTMLCanvasElement, view: CubismView, model: ModelFiles, attention?: Attention): Avatar {
+export function createLive2dAvatar(
+  canvas: HTMLCanvasElement,
+  view: CubismView,
+  model: ModelFiles,
+  attention?: Attention
+): Avatar & { readonly fps: number } {
   const { clips, faces, physicsOutputs } = model;
   const mixer = new FrameMixer({ params: view.params, clips, faces, physicsOutputs }, attention);
+  const pace = new FramePace(view.params);
+  let fps = CALM_FPS;
   const placed = () => placeFigure(canvas.clientWidth, canvas.clientHeight);
   return {
     name: 'Live2D Mochi',
     headRegion: () => placed().head,
     bubbleAnchor: () => placed().bubble,
-    update: (frame, dtSec) => view.draw(mixer.next(frame, dtSec), dtSec)
+    /** Frames a second she needs now. */
+    get fps() {
+      return fps;
+    },
+    update(frame, dtSec) {
+      const mixed = mixer.next(frame, dtSec);
+      fps = pace.next(mixed, dtSec);
+      view.draw(mixed, dtSec);
+    }
   };
 }
 
@@ -27,14 +39,15 @@ export function createLive2dAvatar(canvas: HTMLCanvasElement, view: CubismView, 
 export async function loadLive2dAvatar(canvas: HTMLCanvasElement, files: Record<string, Uint8Array>): Promise<LoadedAvatar> {
   const model = readRig(files);
   const view = await createCubismView(canvas, await loadCubism(), model);
+  const avatar = createLive2dAvatar(canvas, view, model);
   return {
-    avatar: createLive2dAvatar(canvas, view, model),
+    avatar,
     readAlpha: view.readAlpha,
     onFrame(cb) {
-      const gate = new FrameGate(MAX_FPS);
+      const gate = new FrameGate();
       const tick = (nowMs: number) => {
         requestAnimationFrame(tick);
-        const dtSec = gate.next(nowMs);
+        const dtSec = gate.next(nowMs, avatar.fps);
         if (dtSec !== null) cb(dtSec);
       };
       requestAnimationFrame(tick);

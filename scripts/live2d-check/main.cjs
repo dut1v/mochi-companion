@@ -6,7 +6,7 @@ const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 
 const job = JSON.parse(readFileSync(process.env.LIVE2D_CHECK_JOB, 'utf8'));
-app.setPath('userData', join(job.out, 'user-data'));
+app.setPath('userData', join(job.out, 'user-data', job.name));
 
 const problems = [];
 let film = null;
@@ -16,6 +16,56 @@ setTimeout(() => {
   finish(1);
 }, job.timeoutS * 1000);
 
+const modelFiles = () => Object.fromEntries(job.files.map((name) => [name, new Uint8Array(readFileSync(join(job.modelDir, name)))]));
+
+/** Mochi's own built page, with stand-ins for everything the main process would answer. */
+async function overlay(win) {
+  const kind = job.body;
+  const files = kind === 'live2d' ? modelFiles() : {};
+  if (job.broken) delete files[job.broken];
+  ipcMain.handle('overlay:get-body', () => (kind === 'vrm' ? { ok: true, kind, data: new Uint8Array(readFileSync(job.vrm)) } : { ok: true, kind, files }));
+  ipcMain.handle('voice:config', () => ({ enabled: false, volume: 0, silenceMs: 800 }));
+  const ready = new Promise((r) => ipcMain.once('app:renderer-ready', r));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await win.loadFile(join(job.app, 'renderer', 'index.html'));
+  const look = () =>
+    win.webContents.executeJavaScript(`(() => {
+      const c = document.getElementById('stage'), e = document.getElementById('error');
+      const copy = document.createElement('canvas'); copy.width = c.width; copy.height = c.height;
+      const ctx = copy.getContext('2d'); ctx.drawImage(c, 0, 0);
+      const { data } = ctx.getImageData(0, 0, c.width, c.height);
+      let solid = 0, sum = 0; for (let i = 0; i < data.length; i += 4) { if (data[i + 3] > 128) solid++; sum = (sum * 31 + data[i] + data[i + 3]) % 1000003; }
+      return { solid: solid / (c.width * c.height), sum, error: e.hidden ? null : e.textContent, text: document.body.innerText.trim() };
+    })()`);
+  if (job.broken) {
+    await wait(2500);
+    const seen = await look();
+    if (!seen.error || !seen.error.includes(job.broken) || !seen.error.includes('switch to 3D')) problems.push(`a broken model shows: ${seen.error}`);
+    // The page is right to complain here.
+    for (let i = problems.length - 1; i >= 0; i--) if (problems[i].startsWith('console: [overlay]')) problems.splice(i, 1);
+    console.log(`  a model without ${job.broken} says: ${JSON.stringify(seen.error)}`);
+  } else {
+    await Promise.race([ready, wait(8000).then(() => problems.push('the page is not ready after 8 s'))]);
+    await wait(1200);
+    const first = await look();
+    win.webContents.send('overlay:cursor', { x: 900, y: 300 }, { x: 0, y: 0, width: 400, height: 600 });
+    win.webContents.send('app:notice', { text: 'It is only a check, baka.', emotion: 'happy', holdMs: 5000 });
+    await wait(1500);
+    const second = await look();
+    if (first.error || second.error) problems.push(`the page says: ${first.error ?? second.error}`);
+    if (first.solid < 0.05) problems.push('the page is empty');
+    if (first.sum === second.sum) problems.push('she does not move');
+    if (!second.text.includes('baka')) problems.push('the bubble does not show');
+    console.log(`  ${kind}: ${(first.solid * 100).toFixed(1)} % of the window is her`);
+    mkdirSync(job.sheets, { recursive: true });
+    await win.webContents.capturePage(); // a hidden window answers the first time with an old picture
+    await wait(300);
+    writeFileSync(join(job.sheets, `overlay-${kind}.png`), (await win.webContents.capturePage()).toPNG());
+  }
+  for (const p of [...new Set(problems)]) console.error(`  PROBLEM: ${p}`);
+  finish(problems.length > 0 ? 1 : 0);
+}
+
 app.whenReady().then(() => {
   const win = new BrowserWindow({
     width: 400,
@@ -24,7 +74,7 @@ app.whenReady().then(() => {
     frame: false,
     transparent: true,
     skipTaskbar: true,
-    webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false }
+    webPreferences: { preload: job.mode === 'overlay' ? join(job.app, 'preload', 'index.js') : join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false }
   });
   win.webContents.on('console-message', (e) => {
     if (e.level === 'error') problems.push(`console: ${e.message}`);
@@ -35,9 +85,13 @@ app.whenReady().then(() => {
     finish(1);
   });
 
+  if (job.mode === 'overlay') return void overlay(win);
+
   ipcMain.handle('check:start', () => ({
     mode: job.mode,
-    files: Object.fromEntries(job.files.map((name) => [name, new Uint8Array(readFileSync(join(job.modelDir, name)))])),
+    part: job.part,
+    parts: job.parts,
+    files: modelFiles(),
     vrm: job.vrm ? new Uint8Array(readFileSync(job.vrm)) : null
   }));
   ipcMain.handle('check:save', (_e, name, bytes) => {

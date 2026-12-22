@@ -85,6 +85,7 @@ export async function prepareCubism(zip: string, outDir: string): Promise<void> 
       logLevel: 'warn',
       build: {
         outDir: join(ready, 'cubism'),
+        emptyOutDir: true,
         minify: false,
         lib: { entry, formats: ['iife'], name: 'MochiCubism', fileName: () => 'framework.js' }
       }
