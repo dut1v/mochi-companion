@@ -17,7 +17,8 @@ export function live2dAvailable(o: { contentRoot: string; pageDir: string; exist
 }
 
 /** Every "File" the model names, plus its moc, textures and physics. DisplayInfo is only for the editor. */
-function namedFiles(model: unknown): unknown[] {
+export function namedFiles(modelText: string): unknown[] {
+  const model: unknown = JSON.parse(modelText.replace(/^\uFEFF/, ''));
   const refs = (model as { FileReferences?: Record<string, unknown> } | null)?.FileReferences;
   if (typeof refs !== 'object' || refs === null) throw new Error('no FileReferences');
   const files = (list: unknown): unknown[] =>
@@ -46,7 +47,7 @@ export function readLive2dFiles(contentRoot: string): BodyFilesResult {
     return buf;
   };
   try {
-    const names = namedFiles(JSON.parse(read(LIVE2D_MODEL).toString('utf8').replace(/^\uFEFF/, '')));
+    const names = namedFiles(read(LIVE2D_MODEL).toString('utf8'));
     if (!names.every(staysInside)) return { ok: false, kind: 'live2d', error: 'the model file names a file outside its folder' };
     for (const name of names) read(name.replaceAll('\\', '/'));
   } catch (err) {

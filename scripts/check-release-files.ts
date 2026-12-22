@@ -3,6 +3,7 @@
 // Run: npx.cmd tsx scripts/check-release-files.ts
 import { existsSync, readFileSync } from 'node:fs';
 import { join, win32 } from 'node:path';
+import { LIVE2D_DIR, LIVE2D_MODEL, namedFiles } from '../src/main/overlay/live2d-files';
 
 type FactorySettings = { userName?: unknown; quiet?: { ignoreFullscreenApps?: unknown; games?: unknown } };
 
@@ -39,8 +40,17 @@ export function checkReleaseFiles(root: string, fs: { exists(p: string): boolean
     }
   }
 
-  if (!fs.exists(at('models', 'live2d', 'mochi', 'Mochi.model3.json'))) {
-    problems.push('models/live2d/mochi is missing: unpack the drawn Mochi there before building');
+  const model = at(LIVE2D_DIR, LIVE2D_MODEL);
+  if (!fs.exists(model)) {
+    problems.push(`${LIVE2D_DIR} is missing: unpack the drawn Mochi there before building`);
+  } else {
+    try {
+      for (const file of namedFiles(fs.read(model))) {
+        if (!fs.exists(at(LIVE2D_DIR, String(file)))) problems.push(`${LIVE2D_DIR}/${file} is missing: unpack the drawn Mochi there again`);
+      }
+    } catch (err) {
+      problems.push(`${LIVE2D_DIR}/${LIVE2D_MODEL} cannot be read: ${(err as Error).message}`);
+    }
   }
   for (const file of [
     'public/cubism/live2dcubismcore.min.js',

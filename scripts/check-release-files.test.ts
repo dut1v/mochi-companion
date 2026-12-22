@@ -12,13 +12,15 @@ const withChange = (change: (s: Record<string, Record<string, unknown>>) => void
   return JSON.stringify(s);
 };
 
-function fs(over: { missing?: string[]; settings?: string; license?: string } = {}) {
+function fs(over: { missing?: string[]; settings?: string; license?: string; model?: string } = {}) {
   const files: Record<string, string> = {
     'models\\mochi.vrm': 'glTF',
     'config\\settings.default.json': over.settings ?? CLEAN_SETTINGS,
     LICENSE: 'MIT',
     'helper\\requirements-cuda.txt': 'nvidia-cublas-cu12',
-    'models\\live2d\\mochi\\Mochi.model3.json': '{}',
+    'models\\live2d\\mochi\\Mochi.model3.json': over.model ?? '{"FileReferences":{"Moc":"a.moc3","Textures":["textures/a.png"]}}',
+    'models\\live2d\\mochi\\a.moc3': '',
+    'models\\live2d\\mochi\\textures\\a.png': '',
     'vendor\\cubism\\public\\cubism\\live2dcubismcore.min.js': '',
     'vendor\\cubism\\public\\cubism\\framework.js': '',
     'vendor\\cubism\\licenses\\Core\\LICENSE.md': 'terms',
@@ -38,6 +40,18 @@ describe('checkReleaseFiles', () => {
     expect(checkReleaseFiles(ROOT, fs({ missing: ['models\\mochi.vrm'] }))).toEqual([
       'models/mochi.vrm is missing: put your VRM model there before building'
     ]);
+  });
+  it('half of the drawn model', () => {
+    expect(checkReleaseFiles(ROOT, fs({ missing: ['models\\live2d\\mochi\\textures\\a.png'] }))).toEqual([
+      'models/live2d/mochi/textures/a.png is missing: unpack the drawn Mochi there again'
+    ]);
+  });
+  it('a drawn model that cannot be read', () => {
+    for (const model of ['{', '{}']) {
+      const problems = checkReleaseFiles(ROOT, fs({ model }));
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toContain('Mochi.model3.json');
+    }
   });
   it('a name left in the factory settings', () => {
     const problems = checkReleaseFiles(ROOT, fs({ settings: withChange((s) => ((s as Record<string, unknown>)['userName'] = 'someone')) }));
