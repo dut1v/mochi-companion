@@ -75,6 +75,8 @@ const GLANCE: Values = { ParamAngleX: 12, ParamEyeBallX: 0.5 };
 const STRETCH: Values = { ParamBodyLift: 0.8, ParamShrug: 0.8, ParamEarL: -8, ParamEarR: -8 };
 const STRETCH_TAIL = -0.6;
 const FLINCH: Values = { ParamBodyLift: -0.6, ParamShrug: 0.9, ParamAngleY: -5 };
+/** The steepest a single flinch gets: poked again in the middle of one, she cannot drop back faster than this. */
+const FLINCH_SLEW_PER_S = 17;
 
 const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
 const ease = (ratePerS: number, dt: number): number => 1 - Math.exp(-ratePerS * dt);
@@ -100,6 +102,7 @@ export class Live2dPose {
   private readonly stretch = new ActionTimer('stretch');
   private readonly flinch = new ActionTimer('flinch');
   private flinchStrength = 0;
+  private flinchLevel = 0;
 
   /** The returned maps are reused by the next call. */
   update(intent: BodyIntent, look: AttentionState, dtSec: number): PoseFrame {
@@ -131,7 +134,9 @@ export class Live2dPose {
     this.put(SHIFT, this.shiftSide * this.shift.step(dtSec));
     this.put(GLANCE, this.glanceDir * this.glance.step(dtSec));
     this.put(STRETCH, stretch);
-    this.put(FLINCH, this.flinchStrength * this.flinch.step(dtSec));
+    const flinchStep = FLINCH_SLEW_PER_S * dtSec;
+    this.flinchLevel += clamp(this.flinchStrength * this.flinch.step(dtSec) - this.flinchLevel, -flinchStep, flinchStep);
+    this.put(FLINCH, this.flinchLevel);
 
     this.limit('ParamAngleX', -YAW_LIMIT, YAW_LIMIT);
     this.limit('ParamAngleY', PITCH_MIN, PITCH_MAX);

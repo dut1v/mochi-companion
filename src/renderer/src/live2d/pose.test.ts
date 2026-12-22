@@ -124,6 +124,14 @@ describe('body', () => {
     expect(peak(0.5)).toBeCloseTo(peak(1) / 2, 6);
   });
 
+  it('quick pokes one after another never make the shoulders jump', () => {
+    const pose = new Live2dPose();
+    const poke = intent({ actions: [{ kind: 'flinch', strength: 1 }] });
+    const frames = [...run(pose, poke, 0.1), ...run(pose, poke, 0.1), ...run(pose, poke, 0.5)];
+    expect(biggestStep(of(frames, 'ParamShrug'))).toBeLessThan(0.3);
+    expect(frames.at(-1)!.ParamShrug ?? 0).toBeCloseTo(0, 6);
+  });
+
   it('shifts her weight to alternating sides', () => {
     const pose = new Live2dPose();
     const mid = () => run(pose, intent({ actions: [{ kind: 'shift' }] }), 1.6)[45]!.ParamHip!;
