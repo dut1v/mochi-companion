@@ -43,3 +43,23 @@ export function placeFigure(width: number, height: number): Placement {
     bubble: { x, y: TOP_AT * k }
   };
 }
+
+/** The model's own canvas, as Cubism Core describes it. */
+export interface CanvasInfo {
+  CanvasWidth: number;
+  CanvasHeight: number;
+  CanvasOriginX: number;
+  CanvasOriginY: number;
+  PixelsPerUnit: number;
+}
+
+/** Column-major 4x4 matrix from model units to the clip space of a width x height window (client px). */
+export function figureMatrix(place: Placement, width: number, height: number, canvas: CanvasInfo): Float32Array {
+  const sx = (2 * place.side * canvas.PixelsPerUnit) / (canvas.CanvasWidth * width);
+  const sy = (2 * place.side * canvas.PixelsPerUnit) / (canvas.CanvasHeight * height);
+  const originX = place.left + (canvas.CanvasOriginX / canvas.CanvasWidth) * place.side;
+  const originY = place.top + (canvas.CanvasOriginY / canvas.CanvasHeight) * place.side;
+  const tx = (2 * originX) / width - 1;
+  const ty = 1 - (2 * originY) / height;
+  return new Float32Array([sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, tx, ty, 0, 1]);
+}

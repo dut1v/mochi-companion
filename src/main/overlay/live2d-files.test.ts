@@ -56,7 +56,7 @@ describe('readLive2dFiles', () => {
       writeFileSync(join(root, LIVE2D_DIR, '..', 'secret.txt'), 'secret');
       putModel({ ...REFS, Moc });
       const r = readLive2dFiles(root);
-      expect(r).toEqual({ ok: false, error: 'the model file names a file outside its folder' });
+      expect(r).toEqual({ ok: false, kind: 'live2d', error: 'the model file names a file outside its folder' });
     }
   );
 
@@ -109,7 +109,12 @@ describe('readBody', () => {
     expect(log).toHaveBeenCalledWith('[overlay] the drawn body is not in this copy, showing 3D');
   });
 
+  it('an error says which body it is about, so that the page can advise the other one', () => {
+    rmSync(join(root, LIVE2D_DIR, 'Mochi.moc3'));
+    expect(readBody({ contentRoot: root, body: 'live2d', vrmPath: 'a.vrm', available: true, log: vi.fn() })).toMatchObject({ ok: false, kind: 'live2d' });
+  });
+
   it('a missing VRM is an error', () => {
-    expect(readBody({ contentRoot: root, body: 'vrm', vrmPath: 'no.vrm', available: true, log: vi.fn() })).toMatchObject({ ok: false });
+    expect(readBody({ contentRoot: root, body: 'vrm', vrmPath: 'no.vrm', available: true, log: vi.fn() })).toMatchObject({ ok: false, kind: 'vrm' });
   });
 });

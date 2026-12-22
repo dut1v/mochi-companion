@@ -137,7 +137,7 @@ export type BodyFilesResult =
   | { ok: true; kind: 'vrm'; data: Uint8Array }
   /** Keyed by path inside the model folder, with '/'. */
   | { ok: true; kind: 'live2d'; files: Record<string, Uint8Array> }
-  | { ok: false; error: string };
+  | { ok: false; kind: BodyKind; error: string };
 /** Everything the settings window edits (autostart lives in the Windows registry, not settings.json). */
 export interface SettingsForm {
   userName: string;

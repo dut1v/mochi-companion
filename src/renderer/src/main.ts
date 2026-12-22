@@ -1,3 +1,4 @@
+import { loadLive2dAvatar } from './live2d/live2d-avatar';
 import { DragSession } from './scene/drag-state';
 import { HoverTracker } from './scene/hover';
 import { cursorToNdc } from './scene/look';
@@ -22,12 +23,19 @@ window.addEventListener('contextmenu', (e) => {
   window.neko.showContextMenu();
 });
 
-function showError(message: string): void {
+function showError(message: string, advice = 'Right-click \u2192 Quit'): void {
   console.error(`[overlay] ${message}`);
-  errorPanel.textContent = `Can't load model: ${message}\nRight-click \u2192 Quit`;
+  errorPanel.textContent = `Can't load model: ${message}\n${advice}`;
   errorPanel.style.whiteSpace = 'pre-wrap';
   errorPanel.hidden = false;
   window.neko.setInteractive(true);
+}
+
+/** The other body may still work. */
+const SWITCH_TO_3D = 'Right-click \u2192 Settings… to switch to 3D';
+
+function messageOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
 interface PointerControl {
@@ -134,9 +142,16 @@ async function init(): Promise<void> {
     cursorNdc = cursorToNdc(cursor, win);
   });
   const res = await window.neko.getBody();
-  if (!res.ok) return showError(res.error);
-  if (res.kind === 'live2d') return showError('the drawn body is not built yet');
-  loaded = await loadVrmAvatar(canvas, res.data);
+  if (!res.ok) return showError(res.error, res.kind === 'live2d' ? SWITCH_TO_3D : undefined);
+  if (res.kind === 'live2d') {
+    try {
+      loaded = await loadLive2dAvatar(canvas, res.files);
+    } catch (err) {
+      return showError(messageOf(err), SWITCH_TO_3D);
+    }
+  } else {
+    loaded = await loadVrmAvatar(canvas, res.data);
+  }
   const { avatar, onFrame } = loaded;
   const behavior = new Behavior({ now: () => performance.now(), onTouch: (t) => window.neko.touch(t) });
   touchable = { behavior, avatar };
@@ -209,4 +224,4 @@ async function init(): Promise<void> {
   console.log(`[overlay] loaded: ${avatar.name}`);
 }
 
-init().catch((err) => showError(err instanceof Error ? err.message : String(err)));
+init().catch((err) => showError(messageOf(err)));

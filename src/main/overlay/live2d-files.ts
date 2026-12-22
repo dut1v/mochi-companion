@@ -47,11 +47,11 @@ export function readLive2dFiles(contentRoot: string): BodyFilesResult {
   };
   try {
     const names = namedFiles(JSON.parse(read(LIVE2D_MODEL).toString('utf8').replace(/^\uFEFF/, '')));
-    if (!names.every(staysInside)) return { ok: false, error: 'the model file names a file outside its folder' };
+    if (!names.every(staysInside)) return { ok: false, kind: 'live2d', error: 'the model file names a file outside its folder' };
     for (const name of names) read(name.replaceAll('\\', '/'));
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
-    return { ok: false, error: `cannot read ${reading}: ${code ?? (err as Error).message}` };
+    return { ok: false, kind: 'live2d', error: `cannot read ${reading}: ${code ?? (err as Error).message}` };
   }
   return { ok: true, kind: 'live2d', files };
 }
@@ -69,5 +69,5 @@ export function readBody(o: {
     o.log('[overlay] the drawn body is not in this copy, showing 3D');
   }
   const vrm = readVrmFile(o.contentRoot, o.vrmPath);
-  return vrm.ok ? { ok: true, kind: 'vrm', data: vrm.data } : vrm;
+  return { ...vrm, kind: 'vrm' };
 }

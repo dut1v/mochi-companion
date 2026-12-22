@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { EYE_LEVEL_NDC, placeFigure } from './placement';
+import { EYE_LEVEL_NDC, figureMatrix, placeFigure } from './placement';
 
 it('stands where the 3D body stands', () => {
   const p = placeFigure(400, 600);
@@ -21,6 +21,22 @@ it('is the same picture on a bigger window', () => {
   expect(b.head.y).toBeCloseTo(a.head.y * 2, 6);
   expect(b.head.r).toBeCloseTo(a.head.r * 2, 6);
   expect(b.bubble).toEqual({ x: 400, y: 300 });
+});
+
+it('the drawing matrix puts the model canvas exactly there', () => {
+  const place = placeFigure(400, 600);
+  // A canvas 2 units wide and high with its origin a quarter from the left and three quarters down.
+  const m = figureMatrix(place, 400, 600, { CanvasWidth: 960, CanvasHeight: 960, CanvasOriginX: 240, CanvasOriginY: 720, PixelsPerUnit: 480 });
+  const onScreen = (x: number, y: number) => [
+    ((m[0]! * x + m[12]! + 1) / 2) * 400,
+    ((1 - (m[5]! * y + m[13]!)) / 2) * 600
+  ];
+  const [left, top] = onScreen(-0.5, 1.5);
+  expect(left).toBeCloseTo(place.left, 3);
+  expect(top).toBeCloseTo(place.top, 3);
+  const [right, bottom] = onScreen(1.5, -0.5);
+  expect(right).toBeCloseTo(place.left + place.side, 3);
+  expect(bottom).toBeCloseTo(place.top + place.side, 3);
 });
 
 it('knows how high her eyes are', () => {
