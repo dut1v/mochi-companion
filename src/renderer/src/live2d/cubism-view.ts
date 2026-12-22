@@ -92,7 +92,7 @@ async function withShaders(shaders: Record<string, string>, start: () => void): 
   if (missing.length > 0) throw new Error(`no shader ${missing[0]}`);
 }
 
-/** The model on Live2D's own renderer, drawn into the canvas where the 3D body would stand. */
+/** The model on Live2D's own renderer, drawn into the canvas where placement.ts stands her. */
 export async function createCubismView(canvas: HTMLCanvasElement, runtime: CubismRuntime, files: ModelFiles): Promise<CubismView> {
   const { user, model, physics } = openModel(runtime, files);
 

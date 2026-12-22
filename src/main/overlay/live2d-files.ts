@@ -1,20 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BodyFilesResult, BodyKind } from '../../shared/types';
-import { readVrmFile } from './vrm-file';
+import type { BodyFilesResult } from '../../shared/types';
 
-/** Where the drawn model lives, under contentRoot. Never in git. */
+/** Where her model lives, under contentRoot. Never in git. */
 export const LIVE2D_DIR = 'models/live2d/mochi';
 export const LIVE2D_MODEL = 'Mochi.model3.json';
 /** Live2D's own code next to the page (scripts/setup-cubism.ts puts it there). Never in git. */
 export const LIVE2D_RUNTIME = ['cubism/live2dcubismcore.min.js', 'cubism/framework.js'] as const;
-
-/** Whether this copy of the program can show the drawn body at all. */
-export function live2dAvailable(o: { contentRoot: string; pageDir: string; exists(path: string): boolean }): boolean {
-  return (
-    o.exists(join(o.contentRoot, LIVE2D_DIR, LIVE2D_MODEL)) && LIVE2D_RUNTIME.every((f) => o.exists(join(o.pageDir, f)))
-  );
-}
 
 /** Every "File" the model names, plus its moc, textures and physics. DisplayInfo is only for the editor. */
 export function namedFiles(modelText: string): unknown[] {
@@ -48,27 +40,12 @@ export function readLive2dFiles(contentRoot: string): BodyFilesResult {
   };
   try {
     const names = namedFiles(read(LIVE2D_MODEL).toString('utf8'));
-    if (!names.every(staysInside)) return { ok: false, kind: 'live2d', error: 'the model file names a file outside its folder' };
+    if (!names.every(staysInside)) return { ok: false, error: 'the model file names a file outside its folder' };
     for (const name of names) read(name.replaceAll('\\', '/'));
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
-    return { ok: false, kind: 'live2d', error: `cannot read ${reading}: ${code ?? (err as Error).message}` };
+    if (reading === LIVE2D_MODEL && code === 'ENOENT') return { ok: false, error: `this copy has no Mochi in ${LIVE2D_DIR}` };
+    return { ok: false, error: `cannot read ${reading}: ${code ?? (err as Error).message}` };
   }
-  return { ok: true, kind: 'live2d', files };
-}
-
-/** What the overlay page shows: the chosen body, or 3D when this copy has no drawn one. */
-export function readBody(o: {
-  contentRoot: string;
-  body: BodyKind;
-  vrmPath: string;
-  available: boolean;
-  log(line: string): void;
-}): BodyFilesResult {
-  if (o.body === 'live2d') {
-    if (o.available) return readLive2dFiles(o.contentRoot);
-    o.log('[overlay] the drawn body is not in this copy, showing 3D');
-  }
-  const vrm = readVrmFile(o.contentRoot, o.vrmPath);
-  return { ...vrm, kind: 'vrm' };
+  return { ok: true, files };
 }

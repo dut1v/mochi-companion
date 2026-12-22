@@ -14,7 +14,7 @@ export const FACE_OF: Record<Emotion, string | null> = {
   sleepy: 'gentle'
 };
 
-/** Exponential rate (1/s) of the change between faces, the same as the 3D body's. */
+/** Exponential rate (1/s) of the change between faces. */
 export const FACE_RATE_PER_S = 5;
 
 /** Only "Overwrite" expressions are supported: every one of ours is. Throws Error('bad exp3.json: …'). */

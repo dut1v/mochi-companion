@@ -16,7 +16,6 @@ function setup(open: unknown | null = 'mine') {
   const deps = {
     view: vi.fn(() => view),
     save: vi.fn(() => ({ ok: true })),
-    pickVrm: vi.fn(async () => 'a.vrm'),
     openCharacter: vi.fn(),
     clearMemory: vi.fn(async () => true),
     changeHotkey: vi.fn(),
@@ -36,14 +35,12 @@ describe('registerSettingsIpc', () => {
     const input = { odd: 1 };
     await call(IPC.settingsSave, 'mine', input);
     expect(deps.save).toHaveBeenCalledWith(input);
-    expect(await call(IPC.settingsPickVrm, 'mine')).toBe('a.vrm');
   });
 
   it('refuses any other sender and changes nothing', async () => {
     const { deps, call, fire } = setup();
     await expect(call(IPC.settingsSave, 'other', {})).rejects.toThrow('not allowed');
     await expect(call(IPC.settingsGet, 'other')).rejects.toThrow('not allowed');
-    await expect(call(IPC.settingsPickVrm, 'other')).rejects.toThrow('not allowed');
     await expect(call(IPC.settingsClearMemory, 'other', 'facts')).rejects.toThrow('not allowed');
     fire(IPC.settingsRestart, 'other');
     fire(IPC.settingsChangeHotkey, 'other');

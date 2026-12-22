@@ -1,7 +1,7 @@
 import type { Emotion, Point } from '../../../shared/types';
 import type { BodyIntent, ScreenCircle } from '../behavior/body-intent';
 
-/** Everything a body needs to know to show one frame, whatever it is made of (3D or drawn). */
+/** Everything her body needs to know to show one frame. */
 export interface AvatarFrame {
   intent: BodyIntent;
   /** The face to show: intent.face, else the reply's emotion. */
@@ -25,7 +25,7 @@ export interface Avatar {
   headRegion(): ScreenCircle | null;
   /** Client px: the bubble's bottom centre goes just above this point. */
   bubbleAnchor(): Point | null;
-  /** Poses her for this frame (the drawn body also draws here). Call once per frame. */
+  /** Poses and draws her for this frame. Call once per frame. */
   update(frame: AvatarFrame, dtSec: number): void;
 }
 

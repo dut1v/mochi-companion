@@ -14,8 +14,8 @@ describe('withSetting', () => {
     expect(JSON.parse(out)).toEqual({ voice: { hotkey: 'F8' }, userName: 'x', events: { chattiness: 'chatty' } });
   });
   it('adds a top-level setting an older file does not have', () => {
-    const out = withSettings('{"vrmPath":"models/a.vrm","custom":1}', [{ path: ['body'], value: 'live2d' }])!;
-    expect(JSON.parse(out)).toEqual({ vrmPath: 'models/a.vrm', custom: 1, body: 'live2d' });
+    const out = withSettings('{"vrmPath":"models/a.vrm","custom":1}', [{ path: ['userName'], value: 'Ann' }])!;
+    expect(JSON.parse(out)).toEqual({ vrmPath: 'models/a.vrm', custom: 1, userName: 'Ann' });
   });
   it('refuses files it does not understand', () => {
     expect(withSetting('not json', 'events', 'chattiness', 'quiet')).toBeNull();

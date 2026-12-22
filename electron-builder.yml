@@ -22,8 +22,6 @@ extraResources:
     to: helper/requirements.txt
   - from: helper/requirements-cuda.txt
     to: helper/requirements-cuda.txt
-  - from: models/mochi.vrm
-    to: models/mochi.vrm
   - from: models/live2d/mochi
     to: models/live2d/mochi
   - from: vendor/cubism/licenses

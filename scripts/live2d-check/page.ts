@@ -10,14 +10,11 @@ import { EYE_LEVEL_NDC } from '../../src/renderer/src/live2d/placement';
 import { readRig } from '../../src/renderer/src/live2d/rig';
 import { Attention } from '../../src/renderer/src/scene/attention';
 import { BlinkScheduler } from '../../src/renderer/src/scene/blink';
-import { createStage } from '../../src/renderer/src/scene/stage';
-import { loadVrmFromBuffer } from '../../src/renderer/src/scene/vrm';
-import { createVrmAvatar } from '../../src/renderer/src/scene/vrm-avatar';
 
 declare global {
   interface Window {
     check: {
-      start(): Promise<{ mode: 'sheets' | 'speed' | 'reel' | '3d'; part: number; parts: number; files: Record<string, Uint8Array>; vrm: Uint8Array | null }>;
+      start(): Promise<{ mode: 'sheets' | 'speed' | 'reel'; part: number; parts: number; files: Record<string, Uint8Array> }>;
       save(name: string, bytes: Uint8Array): Promise<void>;
       frame(width: number, height: number, rgba: Uint8Array): Promise<void>;
       done(report: { problems: string[]; lines: string[] }): void;
@@ -26,7 +23,7 @@ declare global {
 }
 
 const STEP_S = 1 / 30;
-/** Where the 3D body's ears and soles are, client px. */
+/** Where her ears and soles have to be, client px. */
 const EARS_AT = 156;
 const SOLES_AT = 554;
 /** What Live2D's core takes for this model on the user's PC, with some room. */
@@ -56,7 +53,7 @@ interface Acting {
   poke?: boolean;
 }
 
-/** One body with the real behaviour code around it, on a clock of its own. */
+/** Her body with the real behaviour code around it, on a clock of its own. */
 class Scene {
   timeS = 0;
   private readonly behavior = new Behavior({ now: () => this.timeS * 1000, random: () => 0.999, onTouch: () => {} });
@@ -363,49 +360,21 @@ async function film(canvas: HTMLCanvasElement, scene: Scene): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const { mode, part, parts, files, vrm } = await window.check.start();
-  const drawn = document.getElementById('drawn') as HTMLCanvasElement;
-  const vrmCanvas = document.getElementById('vrm') as HTMLCanvasElement;
-  const together = new Sheet('both-bodies', [0, 90, 400, 480], 1.2, 2);
-
-  if (mode !== '3d') {
-    const started = performance.now();
-    const model = readRig(files);
-    const view = await createCubismView(drawn, await loadCubism(), model);
-    const quietEyes = () => new Attention(new BlinkScheduler(() => 1));
-    const newScene = () => new Scene(drawn, createLive2dAvatar(drawn, view, model, quietEyes()));
-    newScene().play(STEP_S);
-    const loadMs = performance.now() - started;
-    lines.push(`loaded in ${Math.round(loadMs)} ms`);
-    // Only alone: windows that load side by side slow each other down.
-    if (mode === 'speed' && loadMs > 3000) problem(`loading takes ${Math.round(loadMs)} ms, more than 3000`);
-    if (mode === 'reel') {
-      await film(drawn, new Scene(drawn, createLive2dAvatar(drawn, view, model)));
-      return;
-    }
-    if (mode === 'speed') {
-      checkSpeed(drawn, newScene);
-      return;
-    }
-    await drawSheets(drawn, newScene, view.readAlpha, (sheet) => sheet % parts === part);
-    if (part > 0) return;
-    newScene().play(2);
-    together.add('drawn', drawn);
-  }
-
-  if (vrm) {
-    const stage = createStage(vrmCanvas);
-    const loaded = await loadVrmFromBuffer(vrm);
-    stage.scene.add(loaded.scene);
-    const avatar = createVrmAvatar(loaded, stage.camera, () => ({ width: vrmCanvas.clientWidth, height: vrmCanvas.clientHeight }));
-    new Scene(vrmCanvas, avatar).play(2);
-    stage.renderer.render(stage.scene, stage.camera);
-    const { top, bottom } = extent(vrmCanvas);
-    lines.push(`3D: ears at ${f1(top)} px, soles at ${f1(bottom)} px`);
-    if (Math.abs(top - EARS_AT) > 2 || Math.abs(bottom - SOLES_AT) > 2) problem('the 3D body stands elsewhere now: placement.ts must follow');
-    together.add('3D', vrmCanvas);
-  }
-  await together.save();
+  const { mode, part, parts, files } = await window.check.start();
+  const canvas = document.getElementById('drawn') as HTMLCanvasElement;
+  const started = performance.now();
+  const model = readRig(files);
+  const view = await createCubismView(canvas, await loadCubism(), model);
+  const quietEyes = () => new Attention(new BlinkScheduler(() => 1));
+  const newScene = () => new Scene(canvas, createLive2dAvatar(canvas, view, model, quietEyes()));
+  newScene().play(STEP_S);
+  const loadMs = performance.now() - started;
+  lines.push(`loaded in ${Math.round(loadMs)} ms`);
+  // Only alone: windows that load side by side slow each other down.
+  if (mode === 'speed' && loadMs > 3000) problem(`loading takes ${Math.round(loadMs)} ms, more than 3000`);
+  if (mode === 'reel') await film(canvas, new Scene(canvas, createLive2dAvatar(canvas, view, model)));
+  else if (mode === 'speed') checkSpeed(canvas, newScene);
+  else await drawSheets(canvas, newScene, view.readAlpha, (sheet) => sheet % parts === part);
 }
 
 main()

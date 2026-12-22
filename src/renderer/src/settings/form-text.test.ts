@@ -4,8 +4,6 @@ import { addLine, diffForm, extraAppsToLines, linesToList, listToLines, parseExt
 
 const form = (): SettingsForm => ({
   userName: 'Sam',
-  body: 'vrm',
-  vrmPath: 'models/mochi.vrm',
   chattiness: 'normal',
   eventsEnabled: true,
   ignoreApps: ['a.exe', 'b.exe'],

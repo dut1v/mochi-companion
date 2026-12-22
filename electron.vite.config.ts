@@ -18,7 +18,7 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
-    // Live2D's code for the drawn body, if scripts/setup-cubism.ts prepared it. Without it the folder is not there.
+    // Live2D's code, which scripts/setup-cubism.ts puts there. Without it she cannot be shown.
     publicDir: resolve(__dirname, 'vendor/cubism/public'),
     build: {
       rollupOptions: {

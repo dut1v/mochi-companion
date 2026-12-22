@@ -28,7 +28,7 @@ export interface AttentionState {
 
 const clamp = (v: number): number => Math.max(-1, Math.min(1, v));
 
-/** Where she looks and how open her eyes are, for any body: each turns this into its own angles. */
+/** Where she looks and how open her eyes are; pose.ts turns this into the model's parameters. */
 export class Attention {
   private readonly doze = new Doze();
   private readonly state: AttentionState = { closed: 0, x: 0, y: 0, drop: 0 };

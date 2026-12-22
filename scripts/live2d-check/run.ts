@@ -7,7 +7,6 @@
 //   --overlay      only Mochi's own built page
 //   --speed        only what a frame costs
 //   --root DIR     another folder that holds models/live2d/mochi: a trial model; its sheets go to sheets-SCALE-DIR
-//   --only-3d      only the 3D body, for a PC without Live2D's files
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -16,7 +15,6 @@ import { LIVE2D_DIR, LIVE2D_RUNTIME, readLive2dFiles } from '../../src/main/over
 const root = join(__dirname, '..', '..');
 const out = join(root, 'work', 'live2d-check');
 const publicDir = join(root, 'vendor', 'cubism', 'public');
-const vrm = join(root, 'models', 'mochi.vrm');
 
 const arg = (name: string): string | undefined => {
   const i = process.argv.indexOf(name);
@@ -31,10 +29,8 @@ async function main(): Promise<void> {
   const modelRoot = arg('--root') ?? root;
   const model = readLive2dFiles(modelRoot);
   const missing = LIVE2D_RUNTIME.filter((f) => !existsSync(join(publicDir, f)));
-  // Without Live2D's files only the 3D body can be looked at (that also proves the check itself works).
-  const only3d = process.argv.includes('--only-3d');
-  if (!only3d && !model.ok) throw new Error(model.error);
-  if (!only3d && missing.length > 0) throw new Error(`${missing[0]} is missing: run npm run setup:cubism`);
+  if (!model.ok) throw new Error(model.error);
+  if (missing.length > 0) throw new Error(`${missing[0]} is missing: run npm run setup:cubism`);
 
   const csp = /Content-Security-Policy" content="([^"]+)"/.exec(readFileSync(join(root, 'src/renderer/index.html'), 'utf8'))?.[1];
   if (!csp) throw new Error('no Content-Security-Policy in src/renderer/index.html');
@@ -73,8 +69,7 @@ async function main(): Promise<void> {
       out,
       page: join(out, 'page', 'page.html'),
       modelDir: resolve(modelRoot, LIVE2D_DIR),
-      files: model.ok && model.kind === 'live2d' ? Object.keys(model.files) : [],
-      vrm: part === 0 && mode !== 'speed' && existsSync(vrm) ? vrm : null,
+      files: Object.keys(model.files),
       sheets: join(out, modelRoot === root ? `sheets-${scale}` : `sheets-${scale}-${basename(modelRoot)}`),
       film: join(out, 'reel.mp4'),
       app: join(root, 'out'),
@@ -96,9 +91,9 @@ async function main(): Promise<void> {
     if (code !== 0) failed.push(name);
   };
 
-  // The page she really lives in, as last built (npm run build), once per body and once with a file missing.
+  // The page she really lives in, as last built (npm run build), once whole and once with a file of the model missing.
   const overlay = (scale: string): Promise<unknown> =>
-    Promise.all([{ body: 'live2d' }, { body: 'live2d', broken: 'Mochi.physics3.json' }, { body: 'vrm' }].map((m) => window('overlay', scale, 0, 1, m)));
+    Promise.all([{}, { broken: 'Mochi.physics3.json' }].map((m) => window('overlay', scale, 0, 1, m)));
 
   const failed: string[] = [];
   const only = arg('--only');
@@ -106,7 +101,6 @@ async function main(): Promise<void> {
   if (only !== undefined) await window('sheets', arg('--scale') ?? '1.5', Number(only), SHEETS);
   else if (process.argv.includes('--overlay')) await overlay(scales[0]!);
   else if (process.argv.includes('--speed')) await window('speed', scales[0]!);
-  else if (only3d) await Promise.all(scales.map((s) => window('3d', s)));
   else if (process.argv.includes('--reel')) await window('reel', arg('--scale') ?? '1.5');
   else {
     await Promise.all(Array.from({ length: PARTS }, (_, part) => window('sheets', scales[0]!, part, PARTS)));

@@ -12,7 +12,7 @@ export interface ParamRange {
   def: number;
 }
 
-/** Everything the drawn body needs from the model's files besides the picture itself. */
+/** Everything her body needs from the model's files besides the picture itself. */
 export interface MochiRig {
   params: ReadonlyMap<string, ParamRange>;
   /** Parameters physics writes: motions never set them. */

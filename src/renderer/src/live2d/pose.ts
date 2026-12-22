@@ -8,7 +8,7 @@ import {
 } from '../behavior/body-motion';
 import type { AttentionState } from '../scene/attention';
 
-// The drawn body's own part of every frame: where she looks, ears, tail, mood and small actions.
+// Her body's own part of every frame: where she looks, ears, tail, mood and small actions.
 // Numbers are the model's parameter units: degrees for angles and ears, shares of the range for the rest.
 // ParamAngleX + turns the head to the picture's right, ParamAngleY - lowers it, ParamEyeBallX/Y + is right/up,
 // ParamEarL/R + perks the ears and - spreads and lowers them, ParamHairTail + swings the tail right and down.
@@ -57,7 +57,7 @@ const TIP_SWING = 1.1;
 const TIP_LAG = 0.15;
 const TIP_FLICK_RATE_PER_S = 12;
 
-/** What stands in for the 3D body's arm poses. */
+/** How she shows an arm pose: this model cannot cross, clasp or raise its arms. */
 const MOOD: Record<ArmPose, Values> = {
   rest: {},
   crossed: { ParamShrug: 0.2 },

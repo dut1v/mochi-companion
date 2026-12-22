@@ -1,4 +1,4 @@
-// Run before electron-builder (npm run dist): stops a build that would ship without a model or Live2D's code,
+// Run before electron-builder (npm run dist): stops a build that would ship without her model or Live2D's code,
 // with someone's name or apps in the factory settings, or without the license.
 // Run: npx.cmd tsx scripts/check-release-files.ts
 import { existsSync, readFileSync } from 'node:fs';
@@ -19,7 +19,6 @@ function parseSettings(text: string): FactorySettings | null {
 export function checkReleaseFiles(root: string, fs: { exists(p: string): boolean; read(p: string): string }): string[] {
   const at = (...parts: string[]) => win32.join(root, ...parts);
   const problems: string[] = [];
-  if (!fs.exists(at('models', 'mochi.vrm'))) problems.push('models/mochi.vrm is missing: put your VRM model there before building');
 
   const defaults = at('config', 'settings.default.json');
   if (!fs.exists(defaults)) {

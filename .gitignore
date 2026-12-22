@@ -1,6 +1,7 @@
 ﻿.superpowers/
 node_modules/
 out/
+# The 3D Mochi of version 1.0.1 and before; her files may still lie here.
 resources/models/*.vrm
 models/*.vrm
 models/*.vroid

@@ -12,7 +12,7 @@ import { TurnRunner } from './brain/turns';
 import { registerBrainIpc } from './brain/brain-ipc';
 import type { OllamaSettings } from '../shared/types';
 import { createOllamaChat, ensureOllama, findOllamaExe, isModelLoaded, pingOllama, startOllamaServe, unloadModel, warmUpModel } from './brain/ollama';
-import { live2dAvailable, readBody } from './overlay/live2d-files';
+import { readLive2dFiles } from './overlay/live2d-files';
 import { createOverlayWindow } from './overlay/overlay-window';
 import { hideOverlay, showOverlay } from './overlay/visibility';
 import { createNoticeChannel } from './notice-channel';
@@ -62,7 +62,6 @@ import { BUILD_TIMEOUT_MS, ensureFreshBuild, REBUILT_FLAG, type StatFs } from '.
 import { createAutostart } from './launch/login-item';
 import { resolveAppPaths, USER_DATA_DIR_NAME } from './app-paths';
 import { ensureUserConfig, type ConfigFs } from './user-config';
-import { checkVrmFile } from './overlay/vrm-file';
 import { SettingsService } from './settings/settings-service';
 import { registerSettingsIpc } from './settings/settings-ipc';
 import { createSettingsWindow } from './settings/settings-window';
@@ -376,20 +375,10 @@ app.whenReady().then(async () => {
         quit: () => app.quit()
       }
     );
-  // The page's own folder; in dev its static files are served straight from where setup-cubism.ts puts them.
-  const pageDir = dev ? join(app.getAppPath(), 'vendor/cubism/public') : join(__dirname, '../renderer');
-  const drawnBody = () => live2dAvailable({ contentRoot: paths.contentRoot, pageDir, exists: existsSync });
   const win = createOverlayWindow({
     preload: join(__dirname, '../preload/index.js'),
     statePath: join(app.getPath('userData'), 'window-state.json'),
-    readBody: () =>
-      readBody({
-        contentRoot: paths.contentRoot,
-        body: settings.body,
-        vrmPath: settings.vrmPath,
-        available: drawnBody(),
-        log
-      }),
+    readBody: () => readLive2dFiles(paths.contentRoot),
     menu
   });
   // Only the overlay may use the microphone (audio only); every other permission is denied.
@@ -650,16 +639,10 @@ app.whenReady().then(async () => {
   // --- Stage 7: the settings window ---
   const settingsService = new SettingsService({
     settings,
-    root,
     save: (changes) => saveSettings(settingsPath, changes),
-    checkVrm: checkVrmFile,
-    live2dAvailable: drawnBody,
     autostart: createAutostart(app, process.execPath, app.isPackaged ? null : app.getAppPath()),
     apply: {
-      chattiness: applyChattiness, // the file is already written by the service
-      bodyChanged: () => {
-        if (!win.isDestroyed()) win.webContents.reload(); // the overlay asks for her body when it loads
-      }
+      chattiness: applyChattiness // the file is already written by the service
     },
     log
   });
@@ -697,19 +680,9 @@ app.whenReady().then(async () => {
       form: settingsService.form(),
       hotkey: capture?.current ?? null,
       memory: { ...store.counts(), persistent: store.persistent },
-      canRestart: !dev,
-      live2dAvailable: drawnBody()
+      canRestart: !dev
     }),
     save: (input) => settingsService.save(input),
-    pickVrm: async () => {
-      const parent = settingsWindow.current();
-      const options: Electron.OpenDialogOptions = {
-        properties: ['openFile'],
-        filters: [{ name: 'VRM model', extensions: ['vrm'] }]
-      };
-      const picked = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
-      return picked.canceled || picked.filePaths.length === 0 ? null : picked.filePaths[0];
-    },
     openCharacter: () => {
       void shell.openPath(paths.characterFile).then((err) => {
         if (err) log(`[settings] could not open the character file: ${err}`);

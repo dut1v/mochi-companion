@@ -1,4 +1,4 @@
-/** The gestures of the drawn body that stand in for the 3D body's arm poses. One plays at a time. */
+/** Her gestures. One plays at a time. */
 export type GestureId = 'wave' | 'think' | 'sulk' | 'puff';
 
 export interface GestureSpec {
@@ -34,7 +34,7 @@ const CROSSED_GAP_S = 8;
 const GREET_WAIT_S = 3;
 
 export interface GestureInput {
-  /** She is annoyed: the 3D body crosses its arms here. */
+  /** She is annoyed (the behaviour asks for crossed arms, which this model does not have): she sulks or puffs. */
   crossed: boolean;
   /** "…" is on screen. */
   thinking: boolean;

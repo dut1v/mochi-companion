@@ -3,7 +3,7 @@ import type { MochiRig } from './frame-mixer';
 import { GESTURES } from './gestures';
 import { parseMotion } from './motion-clip';
 
-/** The model's files, sorted into what the drawn body needs. */
+/** The model's files, sorted into what her body needs. */
 export interface ModelFiles {
   moc: Uint8Array;
   texture: Uint8Array;

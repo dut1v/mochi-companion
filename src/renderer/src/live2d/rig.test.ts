@@ -43,7 +43,7 @@ function files(): Record<string, Uint8Array> {
 }
 
 describe('readRig', () => {
-  it('sorts the files into what the drawn body needs', () => {
+  it('sorts the files into what her body needs', () => {
     const rig = readRig(files());
     expect([...rig.moc]).toEqual([1, 2]);
     expect([...rig.texture]).toEqual([3]);

@@ -5,13 +5,9 @@ import { FIELD_PATHS, RESTART_FIELDS, formOf, validatePatch } from './settings-p
 export interface SettingsServiceDeps {
   /** The live object: changed in place. */
   settings: Settings;
-  root: string;
   save(changes: SettingChange[]): void;
-  checkVrm(fullPath: string): string | null;
-  /** This copy has the drawn body. */
-  live2dAvailable(): boolean;
   autostart: { get(): boolean; set(on: boolean): void };
-  apply: { chattiness(c: Chattiness): void; /** The overlay must load her again. */ bodyChanged(): void };
+  apply: { chattiness(c: Chattiness): void };
   log(l: string): void;
 }
 
@@ -43,8 +39,7 @@ export class SettingsService {
 
   save(input: unknown): SaveResult {
     const d = this.deps;
-    const drawn = d.live2dAvailable();
-    const checked = validatePatch(input, d.root, d.checkVrm, drawn);
+    const checked = validatePatch(input);
     if (!checked.ok) return { ok: false, errors: checked.errors };
 
     const current = this.form();
@@ -72,9 +67,6 @@ export class SettingsService {
     }
 
     if (changed.includes('chattiness')) d.apply.chattiness(d.settings.events.chattiness);
-    // Another VRM matters only while the 3D body is what she wears.
-    const wears3d = d.settings.body === 'vrm' || !drawn;
-    if (changed.includes('body') || (changed.includes('vrmPath') && wears3d)) d.apply.bodyChanged();
 
     let warning: string | undefined;
     if (changed.includes('autostart')) {

@@ -5,7 +5,6 @@ import type { MemoryCounts, SaveResult, SettingsPatch, SettingsView } from '../s
 export interface NekoSettingsApi {
   get(): Promise<SettingsView>;
   save(p: SettingsPatch): Promise<SaveResult>;
-  pickVrm(): Promise<string | null>;
   openCharacter(): void;
   clearMemory(kind: 'conversation' | 'facts'): Promise<MemoryCounts | null>;
   changeHotkey(): void;
@@ -18,7 +17,6 @@ export interface NekoSettingsApi {
 const CH = {
   settingsGet: 'settings:get',
   settingsSave: 'settings:save',
-  settingsPickVrm: 'settings:pick-vrm',
   settingsOpenCharacter: 'settings:open-character',
   settingsClearMemory: 'settings:clear-memory',
   settingsChangeHotkey: 'settings:change-hotkey',
@@ -29,7 +27,6 @@ const CH = {
 const api: NekoSettingsApi = {
   get: () => ipcRenderer.invoke(CH.settingsGet),
   save: (p) => ipcRenderer.invoke(CH.settingsSave, p),
-  pickVrm: () => ipcRenderer.invoke(CH.settingsPickVrm),
   openCharacter: () => ipcRenderer.send(CH.settingsOpenCharacter),
   clearMemory: (kind) => ipcRenderer.invoke(CH.settingsClearMemory, kind),
   changeHotkey: () => ipcRenderer.send(CH.settingsChangeHotkey),

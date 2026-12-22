@@ -2,7 +2,6 @@ import { loadLive2dAvatar } from './live2d/live2d-avatar';
 import { DragSession } from './scene/drag-state';
 import { HoverTracker } from './scene/hover';
 import { cursorToNdc } from './scene/look';
-import { loadVrmAvatar } from './scene/vrm-avatar';
 import type { Avatar, LoadedAvatar } from './avatar/avatar';
 import { Behavior, type PointerSample } from './behavior/behavior';
 import { createChat } from './ui/chat-controller';
@@ -23,16 +22,16 @@ window.addEventListener('contextmenu', (e) => {
   window.neko.showContextMenu();
 });
 
-function showError(message: string, advice = 'Right-click \u2192 Quit'): void {
+/** After repeated graphics driver crashes only a new start helps. */
+const ADVICE = 'Right-click \u2192 Quit, then start Mochi again. If this stays, install her again.';
+
+function showError(message: string): void {
   console.error(`[overlay] ${message}`);
-  errorPanel.textContent = `Can't load model: ${message}\n${advice}`;
+  errorPanel.textContent = `Can't load model: ${message}\n${ADVICE}`;
   errorPanel.style.whiteSpace = 'pre-wrap';
   errorPanel.hidden = false;
   window.neko.setInteractive(true);
 }
-
-/** The other body may still work. */
-const SWITCH_TO_3D = 'Right-click \u2192 Settings… to switch to 3D';
 
 function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -142,16 +141,8 @@ async function init(): Promise<void> {
     cursorNdc = cursorToNdc(cursor, win);
   });
   const res = await window.neko.getBody();
-  if (!res.ok) return showError(res.error, res.kind === 'live2d' ? SWITCH_TO_3D : undefined);
-  if (res.kind === 'live2d') {
-    try {
-      loaded = await loadLive2dAvatar(canvas, res.files);
-    } catch (err) {
-      return showError(messageOf(err), SWITCH_TO_3D);
-    }
-  } else {
-    loaded = await loadVrmAvatar(canvas, res.data);
-  }
+  if (!res.ok) return showError(res.error);
+  loaded = await loadLive2dAvatar(canvas, res.files);
   const { avatar, onFrame } = loaded;
   const behavior = new Behavior({ now: () => performance.now(), onTouch: (t) => window.neko.touch(t) });
   touchable = { behavior, avatar };

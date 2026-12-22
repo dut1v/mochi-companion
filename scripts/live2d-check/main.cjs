@@ -30,10 +30,9 @@ const modelFiles = () => Object.fromEntries(job.files.map((name) => [name, new U
 
 /** Mochi's own built page, with stand-ins for everything the main process would answer. */
 async function overlay(win) {
-  const kind = job.body;
-  const files = kind === 'live2d' ? modelFiles() : {};
+  const files = modelFiles();
   if (job.broken) delete files[job.broken];
-  ipcMain.handle('overlay:get-body', () => (kind === 'vrm' ? { ok: true, kind, data: new Uint8Array(readFileSync(job.vrm)) } : { ok: true, kind, files }));
+  ipcMain.handle('overlay:get-body', () => ({ ok: true, files }));
   ipcMain.handle('voice:config', () => ({ enabled: false, volume: 0, silenceMs: 800 }));
   const nextReady = () => new Promise((r) => ipcMain.once('app:renderer-ready', () => r(true)));
   const ready = nextReady();
@@ -52,7 +51,7 @@ async function overlay(win) {
   if (job.broken) {
     await wait(2500);
     const seen = await look();
-    if (!seen.error || !seen.error.includes(job.broken) || !seen.error.includes('switch to 3D')) problems.push(`a broken model shows: ${seen.error}`);
+    if (!seen.error || !seen.error.includes(job.broken) || !seen.error.includes('start Mochi again')) problems.push(`a broken model shows: ${seen.error}`);
     // The page is right to complain here.
     for (let i = problems.length - 1; i >= 0; i--) if (problems[i].startsWith('console: [overlay]')) problems.splice(i, 1);
     console.log(`  a model without ${job.broken} says: ${JSON.stringify(seen.error)}`);
@@ -69,27 +68,25 @@ async function overlay(win) {
     if (first.solid < 0.05) problems.push('the page is empty');
     if (first.sum === second.sum) problems.push('she does not move');
     if (!second.text.includes('baka')) problems.push('the bubble does not show');
-    console.log(`  ${kind}: ${(first.solid * 100).toFixed(1)} % of the window is her`);
-    if (kind === 'live2d') {
-      // What a driver update does to her, twice in a row: without the app's setting Chromium gives the page no WebGL then.
-      // (After three crashes within minutes it turns the graphics card off for the whole program.)
-      for (let i = 1; i <= 2; i++) {
-        const back = nextReady();
-        const crasher = new BrowserWindow({ show: false });
-        crasher.loadURL('chrome://gpucrash').catch(() => {});
-        const came = await started(back);
-        crasher.destroy();
-        await wait(700);
-        const after = await look();
-        if (came && !after.error && after.solid > 0.05) continue;
-        problems.push(`she does not come back after graphics crash ${i}: ${after.error ?? (came ? 'no picture' : 'the page did not start over')}`);
-        break;
-      }
+    console.log(`  ${(first.solid * 100).toFixed(1)} % of the window is her`);
+    // What a driver update does to her, twice in a row: without the app's setting Chromium gives the page no WebGL then.
+    // (After three crashes within minutes it turns the graphics card off for the whole program.)
+    for (let i = 1; i <= 2; i++) {
+      const back = nextReady();
+      const crasher = new BrowserWindow({ show: false });
+      crasher.loadURL('chrome://gpucrash').catch(() => {});
+      const came = await started(back);
+      crasher.destroy();
+      await wait(700);
+      const after = await look();
+      if (came && !after.error && after.solid > 0.05) continue;
+      problems.push(`she does not come back after graphics crash ${i}: ${after.error ?? (came ? 'no picture' : 'the page did not start over')}`);
+      break;
     }
     mkdirSync(job.sheets, { recursive: true });
     await win.webContents.capturePage(); // a hidden window answers the first time with an old picture
     await wait(300);
-    writeFileSync(join(job.sheets, `overlay-${kind}.png`), (await win.webContents.capturePage()).toPNG());
+    writeFileSync(join(job.sheets, 'overlay.png'), (await win.webContents.capturePage()).toPNG());
   }
   for (const p of [...new Set(problems)]) console.error(`  PROBLEM: ${p}`);
   finish(problems.length > 0 ? 1 : 0);
@@ -121,8 +118,7 @@ app.whenReady().then(() => {
     mode: job.mode,
     part: job.part,
     parts: job.parts,
-    files: modelFiles(),
-    vrm: job.vrm ? new Uint8Array(readFileSync(job.vrm)) : null
+    files: modelFiles()
   }));
   ipcMain.handle('check:save', (_e, name, bytes) => {
     mkdirSync(job.sheets, { recursive: true });

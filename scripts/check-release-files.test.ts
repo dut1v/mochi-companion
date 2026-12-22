@@ -14,7 +14,6 @@ const withChange = (change: (s: Record<string, Record<string, unknown>>) => void
 
 function fs(over: { missing?: string[]; settings?: string; license?: string; model?: string } = {}) {
   const files: Record<string, string> = {
-    'models\\mochi.vrm': 'glTF',
     'config\\settings.default.json': over.settings ?? CLEAN_SETTINGS,
     LICENSE: 'MIT',
     'helper\\requirements-cuda.txt': 'nvidia-cublas-cu12',
@@ -35,11 +34,6 @@ function fs(over: { missing?: string[]; settings?: string; license?: string; mod
 describe('checkReleaseFiles', () => {
   it('a clean tree has no problems', () => {
     expect(checkReleaseFiles(ROOT, fs())).toEqual([]);
-  });
-  it('no VRM model', () => {
-    expect(checkReleaseFiles(ROOT, fs({ missing: ['models\\mochi.vrm'] }))).toEqual([
-      'models/mochi.vrm is missing: put your VRM model there before building'
-    ]);
   });
   it('half of the drawn model', () => {
     expect(checkReleaseFiles(ROOT, fs({ missing: ['models\\live2d\\mochi\\textures\\a.png'] }))).toEqual([

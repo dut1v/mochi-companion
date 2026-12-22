@@ -9,7 +9,7 @@ export interface AppPaths {
   packaged: boolean;
   /** app.getAppPath(): inside app.asar when packaged. */
   appRoot: string;
-  /** Packaged: resourcesPath; dev: appRoot. Relative vrmPath, resources/sounds and helper/ resolve here. */
+  /** Packaged: resourcesPath; dev: appRoot. models/, resources/sounds and helper/ resolve here. */
   contentRoot: string;
   userData: string;
   configDir: string;

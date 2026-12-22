@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { EYE_LEVEL_NDC, figureMatrix, placeFigure } from './placement';
 
-it('stands where the 3D body stands', () => {
+it('stands at the bottom, with room for the bubble above', () => {
   const p = placeFigure(400, 600);
   expect(p.side).toBeCloseTo(414.2, 0);
   expect(p.left).toBeCloseTo(-7.1, 0);

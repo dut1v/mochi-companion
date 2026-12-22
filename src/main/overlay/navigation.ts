@@ -7,7 +7,7 @@ export interface GuardedPage {
 
 /**
  * The overlay must never navigate: a dropped file or link would replace the page and drop the preload bridge.
- * Loading the same page again is fine: the drawn body starts over that way when the graphics driver restarts.
+ * Loading the same page again is fine: she starts over that way when the graphics driver restarts.
  */
 export function keepOnPage(page: GuardedPage): void {
   page.on('will-navigate', (e) => {

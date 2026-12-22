@@ -1,4 +1,4 @@
-# One-step setup for Mochi: Node.js, npm packages, Ollama and the model, voice helper, VRM model, build, desktop shortcut.
+# One-step setup for Mochi: Node.js, npm packages, Ollama and the model, voice helper, Mochi's model, build, desktop shortcut.
 # Usage: powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 [-Yes] [-DryRun]
 #   -Yes     do not ask before each step
 #   -DryRun  only report what would be done; installs, downloads and writes nothing
@@ -208,36 +208,16 @@ try {
         }
     }
 
-    # 6. VRM model
-    $vrmPath = ''
-    if ($settings -and $settings.vrmPath) { $vrmPath = "$($settings.vrmPath)".Trim() }
-    $sampleRel = 'resources/models/sample.vrm'
-    if ($vrmPath -eq '') {
-        Write-Host "WARNING: VRM file not found: (vrmPath is empty). Pick one in Mochi's settings."
+    # 6. Mochi's model and Live2D's code: neither is in the repository, and she cannot be shown without them
+    if (Test-Path (Join-Path $root 'models\live2d\mochi\Mochi.model3.json')) {
+        Write-Host "OK: Mochi's model"
     } else {
-        if ([System.IO.Path]::IsPathRooted($vrmPath)) { $vrmFull = $vrmPath } else { $vrmFull = Join-Path $root $vrmPath }
-        if (Test-Path $vrmFull) {
-            Write-Host "OK: VRM model $vrmFull"
-        } elseif (($vrmPath -replace '\\', '/') -eq $sampleRel) {
-            $vrmUrl = 'https://raw.githubusercontent.com/pixiv/three-vrm/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm'
-            if ($DryRun) {
-                Write-Host "Would download the sample VRM model (~10 MB) from $vrmUrl"
-            } else {
-                Confirm-Step 'Download the sample VRM model (~10 MB)'
-                $dir = Split-Path -Parent $vrmFull
-                if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force $dir | Out-Null }
-                $tmp = "$vrmFull.part"
-                Invoke-WebRequest -Uri $vrmUrl -OutFile $tmp -UseBasicParsing
-                if ((Get-Item $tmp).Length -le 1MB) {
-                    Remove-Item $tmp -Force
-                    throw "Downloaded file is too small: $vrmUrl"
-                }
-                Move-Item $tmp $vrmFull -Force
-                Write-Host "Downloaded: $vrmFull"
-            }
-        } else {
-            Write-Host "WARNING: VRM file not found: $vrmPath. Pick one in Mochi's settings."
-        }
+        Write-Host "WARNING: Mochi's model is missing: put it into models\live2d\mochi (see README.md, Build from source)."
+    }
+    if (Test-Path (Join-Path $root 'vendor\cubism\public\cubism\framework.js')) {
+        Write-Host "OK: Live2D's code"
+    } else {
+        Write-Host "WARNING: Live2D's code is missing: download the Cubism SDK for Web and run npm.cmd run setup:cubism, then npm.cmd run build."
     }
 
     # 7. BOM in config\settings.json

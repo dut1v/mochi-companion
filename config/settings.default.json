@@ -1,6 +1,4 @@
 {
-  "body": "vrm",
-  "vrmPath": "models/mochi.vrm",
   "userName": "",
   "ollama": {
     "host": "http://127.0.0.1:11434",

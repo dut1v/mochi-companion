@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, cleanList, isChattiness, isExtraAppPath, isLongSessionHours, loadSettings, resolveFromRoot } from './settings';
+import { DEFAULT_SETTINGS, cleanList, isChattiness, isExtraAppPath, isLongSessionHours, loadSettings } from './settings';
 
 describe('settings', () => {
   let tmp: string;
@@ -23,18 +23,14 @@ describe('settings', () => {
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
-  it('she is 3D unless the drawn body is chosen; junk falls back to 3D', () => {
-    const load = (json: string) => {
-      writeFileSync(join(tmp, 'b.json'), json);
-      return loadSettings(join(tmp, 'b.json')).body;
-    };
-    expect(load('{"userName":"x"}')).toBe('vrm');
-    expect(load('{"body":"live2d"}')).toBe('live2d');
+  it('a settings file of a version with the 3D body still loads', () => {
+    writeFileSync(join(tmp, 'b.json'), '{"body":"vrm","vrmPath":"models/a.vrm","userName":"x"}');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(load('{"body":"fbx"}')).toBe('vrm');
-    expect(load('{"body":null}')).toBe('vrm');
-    expect(warn).toHaveBeenCalledWith("[settings] unknown body \"fbx\", using 'vrm'");
+    expect(loadSettings(join(tmp, 'b.json'))).toMatchObject({ ...DEFAULT_SETTINGS, userName: 'x' });
+    expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
+    expect(DEFAULT_SETTINGS).not.toHaveProperty('body');
+    expect(DEFAULT_SETTINGS).not.toHaveProperty('vrmPath');
   });
   it('the push-to-talk key defaults to backtick', () => {
     expect(DEFAULT_SETTINGS.voice.hotkey).toBe('`');
@@ -47,7 +43,6 @@ describe('settings', () => {
     const s = loadSettings(join(tmp, 's.json'));
     expect(s.ollama.model).toBe('test-model');
     expect(s.ollama.host).toBe('http://127.0.0.1:11434');
-    expect(s.vrmPath).toBe('resources/models/sample.vrm');
   });
   it('fills voice defaults when the file has no voice section', () => {
     writeFileSync(join(tmp, 's.json'), JSON.stringify({ ollama: { model: 'x' } }));
@@ -155,10 +150,6 @@ describe('settings', () => {
     expect(apps).toEqual({ Game: 'C:\\Games\\game.EXE', Link: 'D:\\x\\y.lnk' });
     expect(load('{"tools":{"extraApps":["a"]}}').tools.extraApps).toEqual({});
     warn.mockRestore();
-  });
-  it('resolves relative paths from the root and keeps absolute ones', () => {
-    expect(resolveFromRoot('C:\\root', 'resources\\a.vrm')).toBe('C:\\root\\resources\\a.vrm');
-    expect(resolveFromRoot('C:\\root', 'D:\\models\\b.vrm')).toBe('D:\\models\\b.vrm');
   });
 });
 describe('shared rules', () => {

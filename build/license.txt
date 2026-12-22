@@ -24,8 +24,8 @@ SOFTWARE.
 
 The MIT License above covers Mochi's own program code. It does not cover:
 
-- Live2D Cubism Core and the Cubism Web Framework, which draw the drawn
-  Mochi. They belong to Live2D Inc. and come under Live2D's own licenses.
+- Live2D Cubism Core and the Cubism Web Framework, which draw Mochi.
+  They belong to Live2D Inc. and come under Live2D's own licenses.
   After installation their texts are in resources\licenses\live2d.
   By installing Mochi you agree, for these two parts, to use them only as
   part of this program, and not to change them, take them apart, remove
@@ -33,8 +33,8 @@ The MIT License above covers Mochi's own program code. It does not cover:
   for them and is not liable for damage from their use.
   This program uses Live2D software; Live2D is a trademark of Live2D Inc.
 
-- Mochi's models (resources\models): the 3D one is under the terms written
-  inside its file, the drawn one may only be used as part of this program.
+- Mochi's model (resources\models): it may only be used as part of this
+  program.
 
 - Other parts by other authors, listed in THIRD_PARTY_NOTICES.md on the
   project's page.

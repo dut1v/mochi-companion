@@ -17,7 +17,6 @@ const pickable = ['ignoreApps', 'games', 'ignoreFullscreenApps'] as const;
 let baseline: SettingsForm;
 let canRestart = false;
 let restartPending = false;
-let vrmPath = '';
 
 function setStatus(message: string, isError = false): void {
   const s = el('statusText');
@@ -35,9 +34,6 @@ function clearErrors(): void {
 
 function showForm(f: SettingsForm): void {
   text('userName').value = f.userName;
-  for (const r of document.querySelectorAll<HTMLInputElement>('input[name="body"]')) r.checked = r.value === f.body;
-  vrmPath = f.vrmPath;
-  el('vrmPath').textContent = vrmPath;
   for (const r of document.querySelectorAll<HTMLInputElement>('input[name="chattiness"]')) r.checked = r.value === f.chattiness;
   check('eventsEnabled').checked = f.eventsEnabled;
   for (const id of listBoxes) text(id).value = listToLines(f[id]);
@@ -51,12 +47,9 @@ function showForm(f: SettingsForm): void {
 
 function readForm(): { form: SettingsForm; badLines: number[] } {
   const chosen = document.querySelector<HTMLInputElement>('input[name="chattiness"]:checked');
-  const look = document.querySelector<HTMLInputElement>('input[name="body"]:checked');
   const extra = parseExtraApps(text('extraApps').value);
   const form: SettingsForm = {
     userName: text('userName').value.trim(),
-    body: (look?.value ?? baseline.body) as SettingsForm['body'],
-    vrmPath,
     chattiness: (chosen?.value ?? baseline.chattiness) as SettingsForm['chattiness'],
     eventsEnabled: check('eventsEnabled').checked,
     ignoreApps: linesToList(text('ignoreApps').value),
@@ -158,22 +151,12 @@ async function init(): Promise<void> {
   baseline = view.form;
   canRestart = view.canRestart;
   showForm(view.form);
-  document.querySelector<HTMLInputElement>('input[name="body"][value="live2d"]')!.disabled = !view.live2dAvailable;
-  el('live2dMissing').hidden = view.live2dAvailable;
   el('hotkey').textContent = view.hotkey ?? '(not set)';
   showCounts(view.memory);
 
   el('save').addEventListener('click', () => void save());
   el('restart').addEventListener('click', () => api.restart());
   el('openCharacter').addEventListener('click', () => api.openCharacter());
-  el('browse').addEventListener('click', () => {
-    void api.pickVrm().then((p) => {
-      if (p) {
-        vrmPath = p;
-        el('vrmPath').textContent = p;
-      }
-    });
-  });
   el('changeHotkey').addEventListener('click', () => {
     api.changeHotkey();
     el('hotkeyHint').hidden = false;

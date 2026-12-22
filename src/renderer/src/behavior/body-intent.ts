@@ -40,10 +40,3 @@ export interface ScreenCircle {
   y: number;
   r: number;
 } // client px
-
-export interface Body {
-  /** Where the head is on screen (client px), or null if unknown. */
-  headRegion(): ScreenCircle | null;
-  /** Plays the intent. Call after life.update and before vrm.update. */
-  apply(intent: BodyIntent, dtSec: number): void;
-}

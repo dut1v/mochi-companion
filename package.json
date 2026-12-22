@@ -19,15 +19,12 @@
   "license": "MIT",
   "type": "commonjs",
   "dependencies": {
-    "@pixiv/three-vrm": "^3.6.1",
     "gray-matter": "^4.0.3",
     "koffi": "^3.5.0",
-    "ollama": "^0.6.4",
-    "three": "^0.187.0"
+    "ollama": "^0.6.4"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "@types/three": "^0.187.0",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",

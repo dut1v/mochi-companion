@@ -19,8 +19,7 @@ const MIDDLE = 480;
 const HEAD_Y = 108;
 const HEAD_R = 86;
 
-// Where the 3D body stands in a window 600 px high: tips of the ears and soles, measured on its picture
-// (npm run check:live2d prints them).
+// Where she stands in a window 600 px high: tips of the ears and soles. The space above is for the speech bubble.
 const WINDOW = 600;
 const TOP_AT = 156;
 const SOLES_AT = 554;
@@ -31,7 +30,7 @@ const HEAD_AT = TOP_AT + (HEAD_Y - EARS_TOP) * SCALE;
 /** Her eye level as the cursor is measured: -1 the window's bottom, 1 its top. */
 export const EYE_LEVEL_NDC = 1 - (2 * HEAD_AT) / WINDOW;
 
-/** Stands her where the 3D body stands, as tall, in the middle of a width x height window (client px). */
+/** Stands her on her place in the middle of a width x height window (client px). */
 export function placeFigure(width: number, height: number): Placement {
   const k = height / WINDOW;
   const scale = SCALE * k;

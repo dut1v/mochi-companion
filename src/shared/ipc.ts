@@ -22,7 +22,6 @@ export const IPC = {
   voiceHotkey: 'voice:hotkey',
   settingsGet: 'settings:get',
   settingsSave: 'settings:save',
-  settingsPickVrm: 'settings:pick-vrm',
   settingsOpenCharacter: 'settings:open-character',
   settingsClearMemory: 'settings:clear-memory',
   settingsChangeHotkey: 'settings:change-hotkey',

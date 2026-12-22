@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { LIVE2D_DIR, live2dAvailable, readBody, readLive2dFiles } from './live2d-files';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { LIVE2D_DIR, readLive2dFiles } from './live2d-files';
 
 let root: string;
 const put = (path: string, content: string | Buffer) => {
@@ -35,7 +35,7 @@ beforeEach(() => {
 describe('readLive2dFiles', () => {
   it('reads the model and everything it names, except the editor names', () => {
     const r = readLive2dFiles(root);
-    if (!r.ok || r.kind !== 'live2d') throw new Error('not read');
+    if (!r.ok) throw new Error('not read');
     expect(Object.keys(r.files).sort()).toEqual([
       'Mochi.2048/atlas0.png',
       'Mochi.moc3',
@@ -56,7 +56,7 @@ describe('readLive2dFiles', () => {
       writeFileSync(join(root, LIVE2D_DIR, '..', 'secret.txt'), 'secret');
       putModel({ ...REFS, Moc });
       const r = readLive2dFiles(root);
-      expect(r).toEqual({ ok: false, kind: 'live2d', error: 'the model file names a file outside its folder' });
+      expect(r).toEqual({ ok: false, error: 'the model file names a file outside its folder' });
     }
   );
 
@@ -68,53 +68,15 @@ describe('readLive2dFiles', () => {
     expect(r.error).not.toContain(root);
   });
 
+  it('a copy without her says so in plain words', () => {
+    rmSync(join(root, LIVE2D_DIR), { recursive: true });
+    expect(readLive2dFiles(root)).toEqual({ ok: false, error: 'this copy has no Mochi in models/live2d/mochi' });
+  });
+
   it('a broken model file is an error, not a crash', () => {
     put('Mochi.model3.json', '{"FileReferences"');
     expect(readLive2dFiles(root)).toMatchObject({ ok: false });
     put('Mochi.model3.json', 'null');
     expect(readLive2dFiles(root)).toMatchObject({ ok: false });
-  });
-});
-
-describe('live2dAvailable', () => {
-  const all = [
-    join('C:\\app', 'models/live2d/mochi', 'Mochi.model3.json'),
-    join('C:\\page', 'cubism/live2dcubismcore.min.js'),
-    join('C:\\page', 'cubism/framework.js')
-  ];
-  const ask = (files: string[]) =>
-    live2dAvailable({ contentRoot: 'C:\\app', pageDir: 'C:\\page', exists: (p) => files.includes(p) });
-
-  it('needs the model, the core and the framework', () => {
-    expect(ask(all)).toBe(true);
-    for (const missing of all) expect(ask(all.filter((f) => f !== missing))).toBe(false);
-  });
-});
-
-describe('readBody', () => {
-  const putVrm = () => writeFileSync(join(root, 'a.vrm'), Buffer.concat([Buffer.from('glTF'), Buffer.alloc(8)]));
-
-  it('gives the 3D body, or the drawn one', () => {
-    putVrm();
-    const log = vi.fn();
-    expect(readBody({ contentRoot: root, body: 'vrm', vrmPath: 'a.vrm', available: true, log })).toMatchObject({ ok: true, kind: 'vrm' });
-    expect(readBody({ contentRoot: root, body: 'live2d', vrmPath: 'a.vrm', available: true, log })).toMatchObject({ ok: true, kind: 'live2d' });
-    expect(log).not.toHaveBeenCalled();
-  });
-
-  it('shows 3D when this copy has no drawn body', () => {
-    putVrm();
-    const log = vi.fn();
-    expect(readBody({ contentRoot: root, body: 'live2d', vrmPath: 'a.vrm', available: false, log })).toMatchObject({ ok: true, kind: 'vrm' });
-    expect(log).toHaveBeenCalledWith('[overlay] the drawn body is not in this copy, showing 3D');
-  });
-
-  it('an error says which body it is about, so that the page can advise the other one', () => {
-    rmSync(join(root, LIVE2D_DIR, 'Mochi.moc3'));
-    expect(readBody({ contentRoot: root, body: 'live2d', vrmPath: 'a.vrm', available: true, log: vi.fn() })).toMatchObject({ ok: false, kind: 'live2d' });
-  });
-
-  it('a missing VRM is an error', () => {
-    expect(readBody({ contentRoot: root, body: 'vrm', vrmPath: 'no.vrm', available: true, log: vi.fn() })).toMatchObject({ ok: false, kind: 'vrm' });
   });
 });

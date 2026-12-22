@@ -7,7 +7,7 @@ import { FrameMixer } from './frame-mixer';
 import { placeFigure } from './placement';
 import { readRig, type ModelFiles } from './rig';
 
-/** The drawn body on a view that shows `model`. */
+/** Her body on a view that shows `model`. */
 export function createLive2dAvatar(
   canvas: HTMLCanvasElement,
   view: CubismView,
