@@ -3,6 +3,7 @@ import { IPC } from '../../shared/ipc';
 import type { BodyFilesResult, Point } from '../../shared/types';
 import { DragController } from './drag';
 import { clampToWorkArea, defaultOverlayBounds, OVERLAY_SIZE } from './geometry';
+import { keepOnPage } from './navigation';
 import { createDebouncedSaver, loadWindowState, saveWindowState } from './window-state';
 
 export interface OverlayOptions {
@@ -40,9 +41,7 @@ export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
   });
   win.setIgnoreMouseEvents(true, { forward: true });
 
-  // The overlay must never navigate (a dropped file/link would replace the page and drop the preload bridge).
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  keepOnPage(win.webContents);
 
   // The custom drag moves the window via setPosition, which never enters the OS move loop, so
   // 'moved' does not fire for it on Windows: the drag handlers below schedule saves explicitly.

@@ -49,6 +49,18 @@ async function main(): Promise<void> {
     build: { outDir: join(out, 'page'), emptyOutDir: true, chunkSizeWarningLimit: 2000, rollupOptions: { input: join(__dirname, 'page.html') } }
   });
 
+  // The overlay's own guard against navigation, in a form the hidden window can load.
+  await build({
+    configFile: false,
+    publicDir: false,
+    logLevel: 'warn',
+    build: {
+      outDir: join(out, 'guard'),
+      emptyOutDir: true,
+      lib: { entry: join(root, 'src', 'main', 'overlay', 'navigation.ts'), formats: ['cjs'], fileName: () => 'navigation.cjs' }
+    }
+  });
+
   const electron = require('electron') as unknown as string; // outside Electron the package is the path of its exe
   const window = async (mode: string, scale: string, part = 0, parts = 1, more: object = {}): Promise<void> => {
     const name = [mode, scale, part, ...Object.values(more)].join('-').replace(/[^\w.-]/g, '_');
@@ -66,6 +78,7 @@ async function main(): Promise<void> {
       sheets: join(out, modelRoot === root ? `sheets-${scale}` : `sheets-${scale}-${basename(modelRoot)}`),
       film: join(out, 'reel.mp4'),
       app: join(root, 'out'),
+      guard: join(out, 'guard', 'navigation.cjs'),
       timeoutS: 120,
       ...more
     };

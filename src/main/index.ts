@@ -233,6 +233,9 @@ if (!gotLock) {
   });
 }
 
+// After two graphics crashes in a row Chromium denies the page WebGL until a restart: she would stay invisible.
+app.disableDomainBlockingFor3DAPIs();
+
 app.whenReady().then(async () => {
   if (!gotLock) return;
   const built = await launch;
