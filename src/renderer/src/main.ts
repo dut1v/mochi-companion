@@ -1,12 +1,9 @@
-import { createStage } from './scene/stage';
 import { DragSession } from './scene/drag-state';
 import { HoverTracker } from './scene/hover';
-import { loadVrmFromBuffer } from './scene/vrm';
-import { createLife } from './scene/life';
 import { cursorToNdc } from './scene/look';
-import { createVrmBody } from './scene/vrm-body';
+import { loadVrmAvatar } from './scene/vrm-avatar';
+import type { Avatar, LoadedAvatar } from './avatar/avatar';
 import { Behavior, type PointerSample } from './behavior/behavior';
-import type { Body } from './behavior/body-intent';
 import { createChat } from './ui/chat-controller';
 import { ListenBadge } from './ui/listen-badge';
 import { VoiceInput } from './voice/voice-input';
@@ -38,10 +35,10 @@ interface PointerControl {
   setForced(on: boolean): void;
 }
 
-/** What feels the mouse (petting, pokes). Exists once the VRM is loaded; before that the mouse only hovers, drags and clicks. */
+/** What feels the mouse (petting, pokes). Exists once she is loaded; before that the mouse only hovers, drags and clicks. */
 interface Touchable {
   behavior: Behavior;
-  body: Body;
+  avatar: Avatar;
 }
 
 function pointerSample(e: MouseEvent): PointerSample {
@@ -70,7 +67,7 @@ function setupPointer(readAlpha: (x: number, y: number) => number, touchable: ()
     // Before the drag check: moves during a drag tell the poke detector that the press moved the window.
     // Only mousemove feeds the behavior (pointermove would report the same move twice).
     const t = touchable();
-    if (t) t.behavior.pointerMove(pointerSample(e), t.body.headRegion());
+    if (t) t.behavior.pointerMove(pointerSample(e), t.avatar.headRegion());
     if (session.active) return;
     const schedule = pending === null;
     pending = { x: e.clientX, y: e.clientY };
@@ -87,7 +84,7 @@ function setupPointer(readAlpha: (x: number, y: number) => number, touchable: ()
     canvas.setPointerCapture(e.pointerId);
     apply(hover.setForced(true));
     const t = touchable();
-    if (t) t.behavior.pointerDown(pointerSample(e), t.body.headRegion()); // a press that starts a drag may be a poke
+    if (t) t.behavior.pointerDown(pointerSample(e), t.avatar.headRegion()); // a press that starts a drag may be a poke
     window.neko.dragDown(lastScreen);
   });
 
@@ -127,27 +124,23 @@ function setupPointer(readAlpha: (x: number, y: number) => number, touchable: ()
 }
 
 async function init(): Promise<void> {
-  const stage = createStage(canvas);
-  let touchable: Touchable | null = null; // set right after the VRM loads
-  const pointer = setupPointer(stage.readAlpha, () => touchable);
-  // Subscribe before the (slow) VRM load so the first cursor broadcast is not lost.
+  let loaded: LoadedAvatar | null = null;
+  let touchable: Touchable | null = null; // set right after she loads
+  const readAlpha = (x: number, y: number): number => loaded?.readAlpha(x, y) ?? 0;
+  const pointer = setupPointer(readAlpha, () => touchable);
+  // Subscribe before the (slow) model load so the first cursor broadcast is not lost.
   let cursorNdc: Point | null = null;
   window.neko.onCursor((cursor, win) => {
     cursorNdc = cursorToNdc(cursor, win);
   });
   const res = await window.neko.getVrm();
   if (!res.ok) return showError(res.error);
-  const vrm = await loadVrmFromBuffer(res.data);
-  stage.scene.add(vrm.scene);
-  // Before the first frame: the body reads rest rotations (ear bases: their parent's frame) and spring settings once.
-  const body = createVrmBody(vrm, stage.camera, () => ({ width: canvas.clientWidth, height: canvas.clientHeight }));
+  loaded = await loadVrmAvatar(canvas, res.data);
+  const { avatar, onFrame } = loaded;
   const behavior = new Behavior({ now: () => performance.now(), onTouch: (t) => window.neko.touch(t) });
-  touchable = { behavior, body };
-  const life = createLife(vrm, stage.camera);
+  touchable = { behavior, avatar };
   const voice = await window.neko.getVoiceConfig();
   const chat = createChat({
-    vrm,
-    camera: stage.camera,
     root: document.body,
     setWindowForced: (on) => pointer.setForced(on),
     voice
@@ -181,28 +174,36 @@ async function init(): Promise<void> {
   }
   window.neko.rendererReady();
   window.addEventListener('dblclick', (e) => {
-    if (stage.readAlpha(e.clientX, e.clientY) > 16) chat.open();
+    if (readAlpha(e.clientX, e.clientY) > 16) chat.open();
   });
-  // Order: behavior (this frame's body intent, touch reports) -> life (bones, blink and eyelids, lookAt target)
-  // -> body (ears, tail, arms, one-shots on top of life's pose) -> chat (emotion expressions or the touch face,
-  // mouth, bubble) -> vrm.update, which applies everything set above. Chat never touches 'blink'; life owns it.
-  // The body never touches expressions.
-  stage.onFrame((dt) => {
+  // Order: behavior (this frame's body intent, touch reports) -> chat (settles the emotion, moves the mouth)
+  // -> avatar (poses and shows her) -> the bubble, which follows her head.
+  onFrame((dt) => {
+    const asleep = dozing && !chat.bubbleVisible; // awake while she is talking
     const intent = behavior.update(dt * 1000, {
       emotion: chat.emotion,
       listening: chat.listening,
       talking: chat.bubbleVisible,
-      dozing: dozing && !chat.bubbleVisible,
+      dozing: asleep,
       busy: chat.busy
     });
-    life.setDozing(dozing && !chat.bubbleVisible); // awake while she is talking
-    life.update(dt, cursorNdc, { minClosed: intent.eyelids, forceOpen: intent.eyesOpen });
-    body.apply(intent, dt);
-    chat.setFaceOverride(intent.face);
     chat.update(dt);
-    vrm.update(dt);
+    avatar.update(
+      {
+        intent,
+        emotion: intent.face ?? chat.emotion,
+        mouth: chat.mouth,
+        cursorNdc,
+        dozing: asleep,
+        talking: chat.bubbleVisible,
+        thinking: chat.thinking,
+        greet: false
+      },
+      dt
+    );
+    chat.placeBubble(avatar.bubbleAnchor());
   });
-  console.log(`[overlay] VRM loaded: ${vrm.meta.metaVersion === '1' ? vrm.meta.name : (vrm.meta as { title?: string }).title ?? 'unnamed'}`);
+  console.log(`[overlay] loaded: ${avatar.name}`);
 }
 
 init().catch((err) => showError(err instanceof Error ? err.message : String(err)));

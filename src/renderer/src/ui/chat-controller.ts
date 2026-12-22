@@ -1,9 +1,5 @@
-import { Vector3 } from 'three';
-import type { Camera } from 'three';
-import type { VRM } from '@pixiv/three-vrm';
-import type { Emotion, Notice, ReplyEvent, VoiceConfig } from '../../../shared/types';
+import type { Emotion, Notice, Point, ReplyEvent, VoiceConfig } from '../../../shared/types';
 import { ReplyGate } from './reply-gate';
-import { blendExpressions, disableMouthOverrides, EMOTION_EXPRESSIONS } from '../scene/expressions';
 import { MouthFollower } from '../voice/mouth';
 import { SpeechPlayer } from '../voice/player';
 import { SpeechBubble } from './bubble';
@@ -11,9 +7,6 @@ import { NoticeQueue } from './notice-queue';
 import { ChatInput } from './chat-input';
 import { SPEECH_TAIL_MS, SpeechTurn } from './speech-turn';
 
-// Only these expression keys are driven here; 'blink' (and anything else) belongs to other code.
-const EMOTION_KEYS = new Set(Object.values(EMOTION_EXPRESSIONS).flatMap((weights) => Object.keys(weights)));
-const HEAD_ANCHOR_OFFSET_M = 0.22; // above the head bone, so the bubble clears the hair
 const BUBBLE_GAP_PX = 6;
 const THINKING_PLACEHOLDER = '…';
 export { SPEECH_TAIL_MS };
@@ -28,16 +21,20 @@ export interface Chat {
   open(): void;
   /** Shows a system notice (voice status etc.) in the bubble with the given emotion. */
   notice(n: Notice): void;
-  /** Per-frame: blends emotion expressions, drives the mouth and keeps the bubble above the head. Call before vrm.update. */
+  /** Per-frame: settles the emotion and moves the mouth. Call before the body takes `emotion` and `mouth`. */
   update(dt: number): void;
+  /** Keeps the bubble above her head: its bottom centre goes just above `at` (client px). */
+  placeBubble(at: Point | null): void;
   /** True while the speech bubble is on screen. */
   readonly bubbleVisible: boolean;
   /** The microphone is listening (counts as busy: main's event lines are not shown). */
   setListening(on: boolean): void;
-  /** Face shown instead of the reply's emotion while a touch reaction plays; null hands it back. */
-  setFaceOverride(e: Emotion | null): void;
   /** The reply's emotion (what she shows when nothing overrides it). */
   readonly emotion: Emotion;
+  /** Mouth opening for this frame, 0..MOUTH_MAX. */
+  readonly mouth: number;
+  /** "…" is on screen: the answer has no words yet. */
+  readonly thinking: boolean;
   readonly listening: boolean;
   /** Input open, listening or bubble on screen. */
   readonly busy: boolean;
@@ -50,28 +47,22 @@ export interface Chat {
 }
 
 export interface ChatDeps {
-  vrm: VRM;
-  camera: Camera;
   root: HTMLElement;
   /** Keeps the window interactive (true) or restores click-through (false) while the input is open. */
   setWindowForced(on: boolean): void;
   voice: VoiceConfig;
 }
 
-export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDeps): Chat {
+export function createChat({ root, setWindowForced, voice }: ChatDeps): Chat {
   const bubble = new SpeechBubble(root);
   const input = new ChatInput(root);
-  const head = vrm.humanoid.getNormalizedBoneNode('head');
-  const anchor = new Vector3();
 
   let targetEmotion: Emotion = 'neutral';
-  let faceOverride: Emotion | null = null; // a touch reaction's face; wins over targetEmotion, which keeps its own logic
-  let current: Record<string, number> = {};
   const gate = new ReplyGate();
 
   const player = new SpeechPlayer(voice.volume);
   const mouth = new MouthFollower();
-  disableMouthOverrides(vrm.expressionManager ?? { getExpression: () => null }, EMOTION_KEYS);
+  let mouthOpen = 0;
 
   const queue = new NoticeQueue();
   let showing: 'none' | 'reply' | 'notice' = 'none';
@@ -261,11 +252,14 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
       listening = on;
       if (on) dropPendingEvent();
     },
-    setFaceOverride(e) {
-      faceOverride = e;
-    },
     get emotion() {
       return targetEmotion;
+    },
+    get mouth() {
+      return mouthOpen;
+    },
+    get thinking() {
+      return waiting && bubble.visible;
     },
     get listening() {
       return listening;
@@ -289,29 +283,10 @@ export function createChat({ vrm, camera, root, setWindowForced, voice }: ChatDe
     },
     update(dt) {
       if (!bubble.visible && !eventPending) targetEmotion = 'neutral';
-
-      const next = blendExpressions(current, EMOTION_EXPRESSIONS[faceOverride ?? targetEmotion], dt);
-      const manager = vrm.expressionManager;
-      if (manager) {
-        for (const key of Object.keys(current)) {
-          if (!(key in next) && EMOTION_KEYS.has(key)) manager.setValue(key, 0);
-        }
-        for (const [key, value] of Object.entries(next)) {
-          if (EMOTION_KEYS.has(key)) manager.setValue(key, value);
-        }
-        manager.setValue('aa', mouth.update(player.level(), dt));
-      }
-      current = next;
-
-      if (bubble.visible && head) {
-        camera.updateMatrixWorld();
-        head.getWorldPosition(anchor);
-        anchor.y += HEAD_ANCHOR_OFFSET_M;
-        anchor.project(camera);
-        const x = ((anchor.x + 1) / 2) * root.clientWidth;
-        const y = ((1 - anchor.y) / 2) * root.clientHeight;
-        bubble.positionAt(x, y - BUBBLE_GAP_PX);
-      }
+      mouthOpen = mouth.update(player.level(), dt);
+    },
+    placeBubble(at) {
+      if (at && bubble.visible) bubble.positionAt(at.x, at.y - BUBBLE_GAP_PX);
     }
   };
 }
