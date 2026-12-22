@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MathUtils, Object3D, PerspectiveCamera } from 'three';
 import type { VRM } from '@pixiv/three-vrm';
 import { ARM_BREATH_RAD, createLife, type EyeIntent } from './life';
+
+// Random blinks as late as possible (6 s): a blink on the frame a test measures made it fail now and then.
+beforeEach(() => void vi.spyOn(Math, 'random').mockReturnValue(1));
+afterEach(() => vi.restoreAllMocks());
 
 /** A model with only a head; records the last blink weight life sets. */
 function fakeVrm() {
