@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <!-- The same rules as the overlay's own page. -->
+    <meta http-equiv="Content-Security-Policy" content="%OVERLAY_CSP%" />
+    <title>live2d check</title>
+    <style>
+      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+      canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+    <canvas id="drawn"></canvas>
+    <canvas id="vrm"></canvas>
+    <script type="module" src="./page.ts"></script>
+  </body>
+</html>

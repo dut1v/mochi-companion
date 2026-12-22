@@ -19,10 +19,11 @@ const MIDDLE = 480;
 const HEAD_Y = 108;
 const HEAD_R = 86;
 
-// Where the 3D body stands: tips of the ears and soles in a window 600 px high.
+// Where the 3D body stands in a window 600 px high: tips of the ears and soles, measured on its picture
+// (npm run check:live2d prints them).
 const WINDOW = 600;
-const TOP_AT = 150;
-const SOLES_AT = 547;
+const TOP_AT = 156;
+const SOLES_AT = 554;
 
 const SCALE = (SOLES_AT - TOP_AT) / (SOLES - EARS_TOP); // window px per canvas unit
 const HEAD_AT = TOP_AT + (HEAD_Y - EARS_TOP) * SCALE;

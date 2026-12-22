@@ -11,6 +11,7 @@
     "test:helper": "cd helper && .venv\\Scripts\\python.exe -m pytest -q",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "setup:cubism": "tsx scripts/setup-cubism.ts",
+    "check:live2d": "tsx scripts/live2d-check/run.ts",
     "dist": "npm run build && tsx scripts/check-release-files.ts && electron-builder --win nsis"
   },
   "keywords": [],

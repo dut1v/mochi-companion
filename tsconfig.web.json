@@ -8,6 +8,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/renderer", "src/shared"],
+  "include": ["src/renderer", "src/shared", "scripts/live2d-check/page.ts"],
   "exclude": ["src/shared/**/*.test.ts", "src/shared/settings.ts"]
 }
