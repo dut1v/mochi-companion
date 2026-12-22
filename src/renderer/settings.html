@@ -54,7 +54,14 @@
       <span class="error" data-error="eventsEnabled"></span>
     </div>
     <div class="row">
-      <span class="name" style="flex: 0 0 210px">Model (VRM)</span>
+      <span class="name" style="flex: 0 0 210px">Look</span>
+      <label><input type="radio" name="body" value="vrm" /> 3D</label>
+      <label><input type="radio" name="body" value="live2d" /> Drawn (Live2D)</label>
+      <span id="live2dMissing" class="hint" hidden>not included in this copy</span>
+      <span class="error" data-error="body"></span>
+    </div>
+    <div class="row">
+      <span class="name" style="flex: 0 0 210px">3D model (VRM)</span>
       <span id="vrmPath" class="value"></span>
       <button id="browse" type="button">Browse…</button>
       <span class="error" data-error="vrmPath"></span>

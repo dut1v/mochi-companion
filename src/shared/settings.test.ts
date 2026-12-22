@@ -23,6 +23,19 @@ describe('settings', () => {
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
+  it('she is 3D unless the drawn body is chosen; junk falls back to 3D', () => {
+    const load = (json: string) => {
+      writeFileSync(join(tmp, 'b.json'), json);
+      return loadSettings(join(tmp, 'b.json')).body;
+    };
+    expect(load('{"userName":"x"}')).toBe('vrm');
+    expect(load('{"body":"live2d"}')).toBe('live2d');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(load('{"body":"fbx"}')).toBe('vrm');
+    expect(load('{"body":null}')).toBe('vrm');
+    expect(warn).toHaveBeenCalledWith("[settings] unknown body \"fbx\", using 'vrm'");
+    warn.mockRestore();
+  });
   it('the push-to-talk key defaults to backtick', () => {
     expect(DEFAULT_SETTINGS.voice.hotkey).toBe('`');
   });

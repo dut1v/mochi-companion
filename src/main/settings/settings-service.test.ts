@@ -15,6 +15,7 @@ function make(over: Partial<SettingsServiceDeps> = {}) {
       calls.push('save');
     }),
     checkVrm: vi.fn(() => null as string | null),
+    live2dAvailable: () => true,
     autostart: {
       get: () => auto,
       set: vi.fn((on: boolean) => {
@@ -24,8 +25,8 @@ function make(over: Partial<SettingsServiceDeps> = {}) {
     },
     apply: {
       chattiness: vi.fn(),
-      vrmChanged: vi.fn(() => {
-        calls.push('vrm');
+      bodyChanged: vi.fn(() => {
+        calls.push('body');
       })
     },
     log: vi.fn(),
@@ -39,7 +40,7 @@ describe('SettingsService', () => {
     const { svc, deps } = make();
     expect(svc.save(svc.form())).toEqual({ ok: true, restartNeeded: false });
     expect(deps.save).not.toHaveBeenCalled();
-    expect(deps.apply.vrmChanged).not.toHaveBeenCalled();
+    expect(deps.apply.bodyChanged).not.toHaveBeenCalled();
   });
 
   it('saves only changed fields in one write and updates the live object in place', () => {
@@ -97,15 +98,36 @@ describe('SettingsService', () => {
     const chat = settings.events.chattiness === 'chatty' ? 'quiet' : 'chatty';
     svc.save({ chattiness: chat, vrmPath: 'C:\\proj\\neko\\models\\x.vrm' });
     expect(deps.apply.chattiness).toHaveBeenCalledWith(chat);
-    expect(deps.apply.vrmChanged).toHaveBeenCalledTimes(1);
+    expect(deps.apply.bodyChanged).toHaveBeenCalledTimes(1);
     expect(settings.vrmPath).toBe('models/x.vrm');
+  });
+
+  it('another look reloads her once', () => {
+    const { svc, deps, settings } = make();
+    expect(svc.save({ body: 'live2d' })).toEqual({ ok: true, restartNeeded: false });
+    expect(settings.body).toBe('live2d');
+    expect(deps.save).toHaveBeenCalledWith([{ path: ['body'], value: 'live2d' }]);
+    expect(deps.apply.bodyChanged).toHaveBeenCalledTimes(1);
+    svc.save({ body: 'vrm', vrmPath: 'C:\\proj\\neko\\models\\x.vrm' });
+    expect(deps.apply.bodyChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it('another 3D model does not reload the drawn body, unless 3D stands in for it', () => {
+    const drawn = make();
+    drawn.settings.body = 'live2d';
+    drawn.svc.save({ vrmPath: 'C:\\proj\\neko\\models\\x.vrm' });
+    expect(drawn.deps.apply.bodyChanged).not.toHaveBeenCalled();
+    const standIn = make({ live2dAvailable: () => false });
+    standIn.settings.body = 'live2d';
+    standIn.svc.save({ vrmPath: 'C:\\proj\\neko\\models\\x.vrm' });
+    expect(standIn.deps.apply.bodyChanged).toHaveBeenCalledTimes(1);
   });
 
   it('a non-VRM file is refused and the old model stays', () => {
     const { svc, deps, settings } = make({ checkVrm: () => 'Not a VRM file.' });
     const r = svc.save({ vrmPath: 'C:\\proj\\neko\\models\\x.txt' });
     expect(r).toEqual({ ok: false, errors: { vrmPath: 'Not a VRM file.' } });
-    expect(deps.apply.vrmChanged).not.toHaveBeenCalled();
+    expect(deps.apply.bodyChanged).not.toHaveBeenCalled();
     expect(deps.save).not.toHaveBeenCalled();
     expect(settings.vrmPath).toBe(DEFAULT_SETTINGS.vrmPath);
   });
@@ -116,7 +138,7 @@ describe('SettingsService', () => {
       ok: true,
       restartNeeded: false
     });
-    expect(calls).toEqual(['save', 'vrm', 'autostart']);
+    expect(calls).toEqual(['save', 'body', 'autostart']);
     expect(deps.save).toHaveBeenCalledWith([
       { path: ['userName'], value: 'Ann' },
       { path: ['vrmPath'], value: 'models/x.vrm' }

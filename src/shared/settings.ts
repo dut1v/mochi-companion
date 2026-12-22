@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { DEFAULT_SEARCH_URL, safeUrl } from '../main/tools/web';
-import type { Chattiness, Settings } from './types';
+import type { BodyKind, Chattiness, Settings } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
+  body: 'vrm',
   vrmPath: 'resources/models/sample.vrm',
   userName: '',
   ollama: {
@@ -33,6 +34,10 @@ export const DEFAULT_SETTINGS: Settings = {
   quiet: { autoFullscreen: true, games: [], ignoreFullscreenApps: [] },
   tools: { enabled: true, searchUrl: DEFAULT_SEARCH_URL, extraApps: {} }
 };
+
+export function isBodyKind(v: unknown): v is BodyKind {
+  return v === 'vrm' || v === 'live2d';
+}
 
 export function isChattiness(v: unknown): v is Chattiness {
   return v === 'quiet' || v === 'normal' || v === 'chatty';
@@ -138,6 +143,11 @@ export function loadSettings(filePath: string): Settings {
       return defaults();
     }
     const base = defaults();
+    let body = base.body;
+    if (parsed['body'] !== undefined) {
+      if (isBodyKind(parsed['body'])) body = parsed['body'];
+      else console.warn(`[settings] unknown body ${JSON.stringify(parsed['body'])}, using 'vrm'`);
+    }
     const voice = { ...base.voice, ...section(parsed, 'voice') } as Settings['voice'];
     if (voice.mode !== 'silent' && voice.mode !== 'sounds' && voice.mode !== 'speech') {
       console.warn(`[settings] unknown voice.mode ${JSON.stringify(voice.mode)}, using 'silent'`);
@@ -184,6 +194,7 @@ export function loadSettings(filePath: string): Settings {
     return {
       ...base,
       ...(parsed as Partial<Settings>),
+      body,
       ollama: { ...base.ollama, ...section(parsed, 'ollama') },
       voice,
       events,

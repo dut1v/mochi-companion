@@ -95,7 +95,10 @@ export interface ToolsSettings {
   /** Display name -> absolute path of an .exe or .lnk. */
   extraApps: Record<string, string>;
 }
+/** vrm: the 3D body; live2d: the drawn one. */
+export type BodyKind = 'vrm' | 'live2d';
 export interface Settings {
+  body: BodyKind;
   vrmPath: string;
   userName: string;
   ollama: OllamaSettings;
@@ -129,9 +132,16 @@ export interface VoiceConfig {
 }
 
 export type VrmFileResult = { ok: true; data: Uint8Array } | { ok: false; error: string };
+/** What the overlay page needs to show her. */
+export type BodyFilesResult =
+  | { ok: true; kind: 'vrm'; data: Uint8Array }
+  /** Keyed by path inside the model folder, with '/'. */
+  | { ok: true; kind: 'live2d'; files: Record<string, Uint8Array> }
+  | { ok: false; error: string };
 /** Everything the settings window edits (autostart lives in the Windows registry, not settings.json). */
 export interface SettingsForm {
   userName: string;
+  body: BodyKind;
   vrmPath: string;
   chattiness: Chattiness;
   eventsEnabled: boolean;
@@ -158,6 +168,8 @@ export interface SettingsView {
   hotkey: string | null;
   memory: MemoryCounts;
   canRestart: boolean;
+  /** This copy has the drawn body. */
+  live2dAvailable: boolean;
 }
 export type SaveResult =
   | { ok: true; restartNeeded: boolean; warning?: string }

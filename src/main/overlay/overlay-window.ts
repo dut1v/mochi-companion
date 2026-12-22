@@ -1,17 +1,15 @@
 import { app, BrowserWindow, ipcMain, Menu, screen } from 'electron';
 import { IPC } from '../../shared/ipc';
-import type { Point, Settings } from '../../shared/types';
+import type { BodyFilesResult, Point } from '../../shared/types';
 import { DragController } from './drag';
 import { clampToWorkArea, defaultOverlayBounds, OVERLAY_SIZE } from './geometry';
 import { createDebouncedSaver, loadWindowState, saveWindowState } from './window-state';
-import { readVrmFile } from './vrm-file';
 
 export interface OverlayOptions {
   preload: string;
   statePath: string;
-  settings: Settings;
-  /** Where a relative vrmPath resolves (app-paths contentRoot). */
-  contentRoot: string;
+  /** Reads the body chosen in the settings; asked every time the page loads. */
+  readBody: () => BodyFilesResult;
   /** Context menu, rebuilt on every right-click (it includes Quit). */
   menu: () => Electron.MenuItemConstructorOptions[];
 }
@@ -83,7 +81,7 @@ export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
     console.log(`[renderer:${event.level}] ${event.message}`);
   });
 
-  ipcMain.handle(IPC.getVrm, () => readVrmFile(opts.contentRoot, opts.settings.vrmPath));
+  ipcMain.handle(IPC.getBody, () => opts.readBody());
   ipcMain.on(IPC.setInteractive, (_e, on: boolean) => {
     if (!win.isDestroyed()) win.setIgnoreMouseEvents(!on, { forward: true });
   });

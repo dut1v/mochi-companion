@@ -4,6 +4,11 @@ out/
 resources/models/*.vrm
 models/*.vrm
 models/*.vroid
+
+# Live2D's own code and the drawn Mochi: never in this repository (their license does not allow it).
+vendor/
+models/live2d/
+
 helper/.venv/
 resources/voice/
 resources/whisper/

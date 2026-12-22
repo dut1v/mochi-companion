@@ -19,7 +19,8 @@ describe('validatePatch', () => {
         autostart: true
       },
       ROOT,
-      ok
+      ok,
+      true
     );
     expect(r).toEqual({
       ok: true,
@@ -36,9 +37,9 @@ describe('validatePatch', () => {
   });
   it('keeps a vrm path outside the root absolute, and resolves relative ones against the root', () => {
     const seen: string[] = [];
-    const r = validatePatch({ vrmPath: 'D:\\models\\m.vrm' }, ROOT, (p) => (seen.push(p), null));
+    const r = validatePatch({ vrmPath: 'D:\\models\\m.vrm' }, ROOT, (p) => (seen.push(p), null), true);
     expect(r).toEqual({ ok: true, patch: { vrmPath: 'D:\\models\\m.vrm' } });
-    validatePatch({ vrmPath: 'models/a.vrm' }, ROOT, (p) => (seen.push(p), null));
+    validatePatch({ vrmPath: 'models/a.vrm' }, ROOT, (p) => (seen.push(p), null), true);
     expect(seen[1]).toBe(join(ROOT, 'models/a.vrm'));
   });
   it.each([
@@ -47,6 +48,7 @@ describe('validatePatch', () => {
     ['userName', 'a\nb', 'Up to 40 characters, no line breaks.'],
     ['vrmPath', '', 'Pick a .vrm file.'],
     ['vrmPath', 7, 'Pick a .vrm file.'],
+    ['body', 'fbx', 'Pick 3D or Drawn.'],
     ['chattiness', 'loud', 'Pick Quiet, Normal or Chatty.'],
     ['eventsEnabled', 'yes', 'Must be on or off.'],
     ['autoFullscreen', 1, 'Must be on or off.'],
@@ -63,19 +65,27 @@ describe('validatePatch', () => {
     ['extraApps', { '  ': 'C:\\a.exe' }, 'Each line: Name = C:\\full\\path\\app.exe (or .lnk).'],
     ['extraApps', { ['n'.repeat(41)]: 'C:\\a.exe' }, 'Each line: Name = C:\\full\\path\\app.exe (or .lnk).']
   ])('rejects %s = %j', (field, value, message) => {
-    expect(validatePatch({ [field]: value }, ROOT, ok)).toEqual({ ok: false, errors: { [field]: message } });
+    expect(validatePatch({ [field]: value }, ROOT, ok, true)).toEqual({ ok: false, errors: { [field]: message } });
   });
   it('uses the text from checkVrm', () => {
-    expect(validatePatch({ vrmPath: 'a.vrm' }, ROOT, () => 'No such file.')).toEqual({ ok: false, errors: { vrmPath: 'No such file.' } });
+    expect(validatePatch({ vrmPath: 'a.vrm' }, ROOT, () => 'No such file.', true)).toEqual({ ok: false, errors: { vrmPath: 'No such file.' } });
+  });
+  it('takes the drawn body only when this copy has it', () => {
+    expect(validatePatch({ body: 'live2d' }, ROOT, ok, true)).toEqual({ ok: true, patch: { body: 'live2d' } });
+    expect(validatePatch({ body: 'live2d' }, ROOT, ok, false)).toEqual({
+      ok: false,
+      errors: { body: 'This copy has no drawn Mochi.' }
+    });
+    expect(validatePatch({ body: 'vrm' }, ROOT, ok, false)).toEqual({ ok: true, patch: { body: 'vrm' } });
   });
   it('drops unknown keys and rejects a non-object', () => {
-    expect(validatePatch({ nope: 1, userName: 'A' }, ROOT, ok)).toEqual({ ok: true, patch: { userName: 'A' } });
-    expect(validatePatch(null, ROOT, ok)).toEqual({ ok: false, errors: {} });
-    expect(validatePatch([], ROOT, ok)).toEqual({ ok: false, errors: {} });
-    expect(validatePatch('x', ROOT, ok)).toEqual({ ok: false, errors: {} });
+    expect(validatePatch({ nope: 1, userName: 'A' }, ROOT, ok, true)).toEqual({ ok: true, patch: { userName: 'A' } });
+    expect(validatePatch(null, ROOT, ok, true)).toEqual({ ok: false, errors: {} });
+    expect(validatePatch([], ROOT, ok, true)).toEqual({ ok: false, errors: {} });
+    expect(validatePatch('x', ROOT, ok, true)).toEqual({ ok: false, errors: {} });
   });
   it('trims extra app names', () => {
-    expect(validatePatch({ extraApps: { ' Steam ': 'C:\\S\\steam.exe' } }, ROOT, ok)).toEqual({
+    expect(validatePatch({ extraApps: { ' Steam ': 'C:\\S\\steam.exe' } }, ROOT, ok, true)).toEqual({
       ok: true,
       patch: { extraApps: { Steam: 'C:\\S\\steam.exe' } }
     });
@@ -87,6 +97,7 @@ describe('formOf', () => {
     const f = formOf(DEFAULT_SETTINGS, true);
     expect(f).toMatchObject({
       userName: '',
+      body: 'vrm',
       vrmPath: DEFAULT_SETTINGS.vrmPath,
       chattiness: 'normal',
       eventsEnabled: true,
@@ -104,7 +115,7 @@ describe('formOf', () => {
 
 describe('field tables', () => {
   it('maps every non-autostart field and lists restart fields', () => {
-    expect(Object.keys(FIELD_PATHS)).toHaveLength(13);
+    expect(Object.keys(FIELD_PATHS)).toHaveLength(14);
     expect(FIELD_PATHS.games).toEqual(['quiet', 'games']);
     expect(RESTART_FIELDS).toEqual(['toolsEnabled', 'searchUrl', 'extraApps', 'longSessionHours']);
   });

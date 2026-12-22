@@ -12,6 +12,7 @@ import { TurnRunner } from './brain/turns';
 import { registerBrainIpc } from './brain/brain-ipc';
 import type { OllamaSettings } from '../shared/types';
 import { createOllamaChat, ensureOllama, findOllamaExe, isModelLoaded, pingOllama, startOllamaServe, unloadModel, warmUpModel } from './brain/ollama';
+import { live2dAvailable, readBody } from './overlay/live2d-files';
 import { createOverlayWindow } from './overlay/overlay-window';
 import { createNoticeChannel } from './notice-channel';
 import { createHelperClient } from './voice/helper-client';
@@ -371,11 +372,20 @@ app.whenReady().then(async () => {
         quit: () => app.quit()
       }
     );
+  // The page's own folder; in dev its static files are served straight from where setup-cubism.ts puts them.
+  const pageDir = dev ? join(app.getAppPath(), 'vendor/cubism/public') : join(__dirname, '../renderer');
+  const drawnBody = () => live2dAvailable({ contentRoot: paths.contentRoot, pageDir, exists: existsSync });
   const win = createOverlayWindow({
     preload: join(__dirname, '../preload/index.js'),
     statePath: join(app.getPath('userData'), 'window-state.json'),
-    settings,
-    contentRoot: paths.contentRoot,
+    readBody: () =>
+      readBody({
+        contentRoot: paths.contentRoot,
+        body: settings.body,
+        vrmPath: settings.vrmPath,
+        available: drawnBody(),
+        log
+      }),
     menu
   });
   // Only the overlay may use the microphone (audio only); every other permission is denied.
@@ -644,11 +654,12 @@ app.whenReady().then(async () => {
     root,
     save: (changes) => saveSettings(settingsPath, changes),
     checkVrm: checkVrmFile,
+    live2dAvailable: drawnBody,
     autostart: createAutostart(app, process.execPath, app.isPackaged ? null : app.getAppPath()),
     apply: {
       chattiness: applyChattiness, // the file is already written by the service
-      vrmChanged: () => {
-        if (!win.isDestroyed()) win.webContents.reload(); // the overlay reads vrmPath when it loads
+      bodyChanged: () => {
+        if (!win.isDestroyed()) win.webContents.reload(); // the overlay asks for her body when it loads
       }
     },
     log
@@ -687,7 +698,8 @@ app.whenReady().then(async () => {
       form: settingsService.form(),
       hotkey: capture?.current ?? null,
       memory: { ...store.counts(), persistent: store.persistent },
-      canRestart: !dev
+      canRestart: !dev,
+      live2dAvailable: drawnBody()
     }),
     save: (input) => settingsService.save(input),
     pickVrm: async () => {

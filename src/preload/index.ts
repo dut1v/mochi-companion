@@ -1,9 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/ipc';
-import type { Notice, Point, Rect, ReplyEvent, TouchReport, VoiceConfig, VrmFileResult } from '../shared/types';
+import type { BodyFilesResult, Notice, Point, Rect, ReplyEvent, TouchReport, VoiceConfig } from '../shared/types';
 
 export interface NekoApi {
-  getVrm(): Promise<VrmFileResult>;
+  getBody(): Promise<BodyFilesResult>;
   setInteractive(on: boolean): void;
   dragDown(screen: Point): void;
   dragMove(screen: Point): void;
@@ -34,7 +34,7 @@ function subscribe<A extends unknown[]>(channel: string, cb: (...args: A) => voi
 }
 
 const api: NekoApi = {
-  getVrm: () => ipcRenderer.invoke(IPC.getVrm),
+  getBody: () => ipcRenderer.invoke(IPC.getBody),
   setInteractive: (on) => ipcRenderer.send(IPC.setInteractive, on),
   dragDown: (p) => ipcRenderer.send(IPC.dragDown, p),
   dragMove: (p) => ipcRenderer.send(IPC.dragMove, p),

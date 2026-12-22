@@ -115,6 +115,6 @@ describe('config/settings.default.json', () => {
 
   it('is a full settings file (every section written out)', () => {
     const raw = JSON.parse(readFileSync('config/settings.default.json', 'utf8')) as Record<string, unknown>;
-    expect(Object.keys(raw).sort()).toEqual(['events', 'ollama', 'quiet', 'tools', 'userName', 'voice', 'vrmPath']);
+    expect(Object.keys(raw).sort()).toEqual(['body', 'events', 'ollama', 'quiet', 'tools', 'userName', 'voice', 'vrmPath']);
   });
 });

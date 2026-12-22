@@ -133,8 +133,9 @@ async function init(): Promise<void> {
   window.neko.onCursor((cursor, win) => {
     cursorNdc = cursorToNdc(cursor, win);
   });
-  const res = await window.neko.getVrm();
+  const res = await window.neko.getBody();
   if (!res.ok) return showError(res.error);
+  if (res.kind === 'live2d') return showError('the drawn body is not built yet');
   loaded = await loadVrmAvatar(canvas, res.data);
   const { avatar, onFrame } = loaded;
   const behavior = new Behavior({ now: () => performance.now(), onTouch: (t) => window.neko.touch(t) });

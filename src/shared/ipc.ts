@@ -1,5 +1,5 @@
 export const IPC = {
-  getVrm: 'overlay:get-vrm',
+  getBody: 'overlay:get-body', // invoke -> BodyFilesResult
   setInteractive: 'overlay:set-interactive',
   dragDown: 'overlay:drag-down',
   dragMove: 'overlay:drag-move',
