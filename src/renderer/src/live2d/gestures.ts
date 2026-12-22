@@ -54,6 +54,8 @@ export interface PlayingGesture {
 export class Gestures {
   private playing: { id: GestureId; time: number; direction: 1 | -1 } | null = null;
   private wasCrossed = false;
+  /** She got annoyed and has not shown it yet: a hand is still busy. */
+  private angered = false;
   private sinceSulkS = Infinity;
   private nextSulk: 'sulk' | 'puff' = 'sulk';
   private thinkingS = 0;
@@ -64,27 +66,29 @@ export class Gestures {
   constructor(private readonly durations: Readonly<Record<GestureId, number>>) {}
 
   update(input: GestureInput, dtSec: number): PlayingGesture | null {
-    const angered = input.crossed && !this.wasCrossed;
-    this.wasCrossed = input.crossed;
     this.sinceSulkS += dtSec;
+    if (!input.crossed) this.angered = false;
+    else if (!this.wasCrossed) this.angered = this.sinceSulkS >= CROSSED_GAP_S;
+    this.wasCrossed = input.crossed;
     this.greetLeftS = input.greet ? GREET_WAIT_S : this.greetLeftS - dtSec;
     this.thinkingS = input.thinking ? this.thinkingS + dtSec : 0;
     if (!input.thinking) this.thought = false;
 
     if (this.playing) this.advance(input.thinking, dtSec);
     if (!this.playing && !input.dozing) {
-      const id = this.choose(angered);
+      const id = this.choose();
       if (id) this.playing = { id, time: 0, direction: 1 };
     }
     return this.playing && { id: this.playing.id, timeSec: this.playing.time, weight: this.weight() };
   }
 
-  private choose(angered: boolean): GestureId | null {
+  private choose(): GestureId | null {
     if (this.greetLeftS > 0) {
       this.greetLeftS = 0;
       return 'wave';
     }
-    if (angered && this.sinceSulkS >= CROSSED_GAP_S) {
+    if (this.angered) {
+      this.angered = false;
       const id = this.nextSulk;
       this.nextSulk = id === 'sulk' ? 'puff' : 'sulk';
       this.sinceSulkS = 0;

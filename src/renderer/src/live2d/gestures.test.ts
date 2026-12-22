@@ -64,6 +64,31 @@ describe('thinking', () => {
 });
 
 describe('sulking', () => {
+  it('an annoyed answer after a long think: the hand goes down, then she sulks', () => {
+    const frames = run(new Gestures(LENGTH), 9, (t) => ({ thinking: t < 2, crossed: t >= 2 }));
+    expect(order(frames)).toEqual(['think', 'sulk']);
+    expect(Math.max(...frames.filter((p) => p?.id === 'think').map((p) => p!.timeSec))).toBeGreaterThan(2.85);
+  });
+
+  it('annoyed while she waves: she sulks after it', () => {
+    const frames = run(new Gestures(LENGTH), 6, (t) => ({ greet: t === 0, crossed: t >= 1 }));
+    expect(order(frames)).toEqual(['wave', 'sulk']);
+  });
+
+  it('anger that is over before the hand is down is forgotten', () => {
+    const frames = run(new Gestures(LENGTH), 9, (t) => ({ thinking: t < 2, crossed: t >= 2 && t < 2.5 }));
+    expect(order(frames)).toEqual(['think']);
+  });
+
+  it('staying annoyed is one sulk, not one every 8 s', () => {
+    expect(order(run(new Gestures(LENGTH), 30, () => ({ crossed: true })))).toEqual(['sulk']);
+  });
+
+  it('annoyed again too soon: no sulk later either', () => {
+    const frames = run(new Gestures(LENGTH), 20, (t) => ({ crossed: t < 1 || t >= 5 }));
+    expect(order(frames)).toEqual(['sulk']);
+  });
+
   it('pokes never cut an arm gesture', () => {
     const frames = run(new Gestures(LENGTH), 2.5, (t) => ({ greet: t === 0, crossed: Math.round(t / FRAME_S) % 2 === 1 }));
     expect(order(frames)).toEqual(['wave']);
