@@ -37,7 +37,7 @@ export interface DiaryStore {
 }
 
 const VERSION = 1;
-/** Closed tallies are kept this long: "third day this week" needs them. */
+/** So many closed tallies are kept: "third day this week" and "back after 20 days" need the last ones. */
 export const KEEP_DAYS = 14;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -127,9 +127,8 @@ export function openDiaryStore(path: string, log: (line: string) => void): Diary
     return d;
   };
   const prune = (): void => {
-    let latest = '';
-    for (const key of days.keys()) if (key > latest) latest = key;
-    for (const [key, d] of days) if (d.closed && daysBetween(key, latest) > KEEP_DAYS) days.delete(key);
+    const closed = [...days].filter(([, d]) => d.closed).map(([key]) => key).sort();
+    for (const key of closed.slice(0, -KEEP_DAYS)) days.delete(key);
   };
 
   load();

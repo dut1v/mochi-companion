@@ -173,5 +173,14 @@ export type SaveResult =
   | { ok: true; restartNeeded: boolean; warning?: string }
   | { ok: false; errors: Partial<Record<SettingsField, string>>; message?: string };
 
+/** Her diary as its window shows it: pages from the oldest to the newest. */
+export interface DiaryView {
+  pages: { day: string; text: string }[]; // day: 'YYYY-MM-DD'
+  /** A past day she has not written about yet, or null. */
+  waiting: string | null;
+  /** false: the file cannot be used, new pages are lost at exit. */
+  persistent: boolean;
+}
+
 /** A touch the renderer reports to main so Mochi may answer in words. */
 export type TouchReport = { kind: 'pet' } | { kind: 'poke'; where: 'head' | 'body'; count: number };

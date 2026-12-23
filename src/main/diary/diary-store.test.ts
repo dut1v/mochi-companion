@@ -74,16 +74,16 @@ describe('DiaryStore', () => {
     expect(readFileSync(path, 'utf8')).not.toContain('secret');
   });
 
-  it('forgets closed tallies older than two weeks, never pages or open days', () => {
+  it('keeps the last 14 closed tallies, and every page and open day', () => {
     const s = open();
-    s.addPage('2026-12-01', 'old page');
-    s.day('2026-12-02').pets = 1;
-    s.closeDay('2026-12-20');
-    s.addPage('2026-12-23', 'new page');
+    s.day('2026-11-01').pets = 1; // never closed
+    for (let d = 1; d <= 16; d++) s.addPage(`2026-12-${String(d).padStart(2, '0')}`, `page ${d}`);
     s.flush();
     const again = open();
-    expect([...again.days().keys()].sort()).toEqual(['2026-12-02', '2026-12-20', '2026-12-23']);
-    expect(again.pages().map((p) => p.day)).toEqual(['2026-12-01', '2026-12-23']);
+    const left = [...again.days().keys()].sort();
+    expect(left).toHaveLength(15);
+    expect(left.slice(0, 2)).toEqual(['2026-11-01', '2026-12-03']);
+    expect(again.pages()).toHaveLength(16);
   });
 
   it('clear forgets everything, on the disk too', () => {
