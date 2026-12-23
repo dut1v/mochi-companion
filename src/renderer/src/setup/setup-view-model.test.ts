@@ -42,10 +42,15 @@ describe('formatBytes', () => {
 describe('viewModel', () => {
   it('present parts say so instead of a size', () => {
     const vm = viewModel(view(), 'ru');
-    expect(vm.rows[0]!.sizeText).toBe(TEXTS.ru.present);
-    expect(viewModel(view(), 'en').rows[0]!.sizeText).toBe('already installed');
-    expect(vm.rows[1]!.sizeText).toBe('6,6 ГБ');
+    expect(vm.rows[0]!.side).toBe(TEXTS.ru.present);
+    expect(viewModel(view(), 'en').rows[0]!.side).toBe('already here');
+    expect(vm.rows[1]!.side).toBe('6,6 ГБ');
     expect(vm.totalText).toContain('9,3 ГБ');
+  });
+  it('parts have plain names, the exact one is kept for a tooltip', () => {
+    const rows = viewModel(view(), 'en').rows;
+    expect(rows.map((r) => r.label)).toEqual(['Ollama, runs her on this PC', 'Her mind', 'Voice module']);
+    expect(rows[1]!.hint).toBe('ornith-1.5:9b');
   });
   it('blocked: Start off and the text says how much to free', () => {
     const v = view({ plan: plan({ blocked: true }), hardware: { gpu: { kind: 'none' }, ramMiB: 16384, freeDiskBytes: 5e9 } });
@@ -60,8 +65,40 @@ describe('viewModel', () => {
     expect(vm.startEnabled).toBe(false);
     expect(vm.cancelVisible).toBe(true);
     expect(vm.choiceEnabled).toBe(false);
-    expect(vm.rows[1]!.progress).toBeCloseTo(1.23 / 6.6);
-    expect(vm.rows[1]!.progressText).toBe('1,2 / 6,6 ГБ');
+    expect(vm.rows[1]!.side).toBe('1,2 из 6,6 ГБ');
+    expect(vm.rows[1]!.note).toBe('');
+    expect(vm.mode).toBe('running');
+  });
+  it('one bar for everything: what is here already does not count, what is done does', () => {
+    const items = [item('ollama', 'present'), item('model', 'done'), item('voice', 'running', { done: 50, total: 100, phase: 'downloading' })];
+    const { overall } = viewModel(view({ running: true, items }), 'en');
+    expect(overall!.progress).toBeCloseTo((6.6 + 1.35) / 9.3);
+    expect(overall!.text).toBe('8.0 of 9.3 GB');
+    expect(overall!.busy).toBe(false);
+  });
+  it('installing has no numbers: the bar waits and the part says what is going on', () => {
+    const items = [item('ollama', 'present'), item('model', 'done'), item('voice', 'running', { phase: 'packages' })];
+    const vm = viewModel(view({ running: true, items }), 'en');
+    expect(vm.overall).toMatchObject({ busy: true, text: '6.6 of 9.3 GB' });
+    expect(vm.rows[2]!.note).toBe(TEXTS.en.phase_packages);
+    expect(vm.rows[2]!.side).toBe('2.7 GB');
+  });
+  it('the bar comes with the first download, stays after a stop and goes at the end', () => {
+    expect(viewModel(view(), 'en').overall).toBeNull();
+    const stopped = view({ items: [item('ollama', 'present'), item('model', 'done'), item('voice', 'failed', { error: 'cancelled' })] });
+    expect(viewModel(stopped, 'en')).toMatchObject({ mode: 'before', overall: { busy: false, text: '6.6 of 9.3 GB' } });
+    const items = [item('ollama', 'present'), item('model', 'done'), item('voice', 'done')];
+    expect(viewModel(view({ finished: true, items }), 'en')).toMatchObject({ mode: 'finished', overall: null, laterText: 'Close' });
+    expect(viewModel(view(), 'en').laterText).toBe('Later');
+    const nothing = view({ items: [item('ollama', 'failed', { error: 'code 1' }), item('model', 'waiting'), item('voice', 'waiting')] });
+    expect(viewModel(nothing, 'en').overall).toBeNull();
+  });
+  it('she is moving in until everything is here', () => {
+    const here = [item('ollama', 'present'), item('model', 'present'), item('voice', 'present')];
+    expect(viewModel(view(), 'en').title).toBe('Mochi is moving in');
+    expect(viewModel(view({ plan: null, items: [] }), 'en').title).toBe('Mochi is moving in');
+    expect(viewModel(view({ items: here }), 'en').title).toBe('Mochi has moved in');
+    expect(viewModel(view({ finished: true }), 'en').title).toBe('Mochi has moved in');
   });
   it('every warning has its own line', () => {
     const v = view({ plan: plan({ warnings: ['no-nvidia', 'small-gpu', 'gpu-unknown', 'low-ram'] }) });

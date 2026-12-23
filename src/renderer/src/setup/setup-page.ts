@@ -18,15 +18,14 @@ function setText(id: string, text: string): void {
 }
 
 document.documentElement.lang = lang;
-document.title = T.title;
-setText('title', T.title);
 setText('yourPc', T.yourPc);
 setText('toDownload', T.toDownload);
 setText('voiceLabel', T.voiceToggle);
 setText('modelLabel', T.modelLabel);
+setText('modelHint', T.modelHint);
+setText('closeNote', T.closeNote);
 setText('modelBig', T.modelBig);
 setText('modelSmall', T.modelSmall);
-setText('later', T.later);
 setText('stop', T.stop);
 setText('restart', T.restart);
 setText('total', T.checking);
@@ -38,8 +37,21 @@ function render(state: SetupPageState): void {
   const v = state.view;
   const vm = viewModel(v, lang, state.canRestart);
 
-  const hw = el('hardware');
-  hw.replaceChildren(
+  document.body.dataset.mode = vm.mode; // setup.html hides what does not belong to it
+  document.title = vm.title;
+  setText('title', vm.title);
+  const overall = el('overall');
+  overall.hidden = vm.overall === null;
+  if (vm.overall) {
+    const percent = Math.round(vm.overall.progress * 100);
+    el('fill').style.width = `${percent}%`;
+    const bar = el('bar');
+    bar.classList.toggle('busy', vm.overall.busy);
+    bar.setAttribute('aria-valuenow', String(percent));
+    setText('overallText', vm.overall.text);
+  }
+
+  el('hardware').replaceChildren(
     ...vm.hardware.map((line) => {
       const li = document.createElement('li');
       li.textContent = line.text;
@@ -55,50 +67,30 @@ function render(state: SetupPageState): void {
     r.disabled = !vm.choiceEnabled;
   }
 
-  const parts = el('parts');
-  parts.replaceChildren(
+  el('parts').replaceChildren(
     ...vm.rows.map((row) => {
-      const box = document.createElement('div');
-      box.className = `part ${row.status}`;
-      const head = document.createElement('div');
-      head.className = 'head';
-      const label = document.createElement('span');
-      label.className = 'label';
-      label.textContent = row.label;
-      const size = document.createElement('span');
-      size.className = 'size';
-      size.textContent = row.sizeText;
-      head.append(label, size);
-      box.append(head);
-      if (row.statusText || row.progressText) {
-        const status = document.createElement('div');
-        status.className = 'status';
-        status.textContent = [row.statusText, row.progressText].filter(Boolean).join(' · ');
-        box.append(status);
-      }
-      if (row.status === 'running') {
-        const bar = document.createElement('div');
-        bar.className = row.progress === null ? 'bar busy' : 'bar';
-        const fill = document.createElement('div');
-        if (row.progress !== null) fill.style.width = `${Math.round(row.progress * 100)}%`;
-        bar.append(fill);
-        box.append(bar);
-      }
-      if (row.error) {
-        const err = document.createElement('div');
-        err.className = 'error';
-        err.textContent = row.error;
-        box.append(err);
-      }
+      const li = document.createElement('li');
+      li.className = row.status;
+      const line = (className: string, text: string): HTMLElement => {
+        const e = document.createElement('span');
+        e.className = className;
+        e.textContent = text;
+        li.append(e);
+        return e;
+      };
+      line('label', row.label).title = row.hint;
+      line('side', row.side);
+      if (row.note) line('note', row.note);
+      if (row.error) line('error', row.error);
       if (row.ollamaLink) {
         const link = document.createElement('button');
         link.type = 'button';
         link.className = 'link';
         link.textContent = T.ollamaSite;
         link.addEventListener('click', () => api.openOllamaSite());
-        box.append(link);
+        li.append(link);
       }
-      return box;
+      return li;
     })
   );
 
@@ -120,7 +112,8 @@ function render(state: SetupPageState): void {
   const start = el<HTMLButtonElement>('start');
   start.textContent = vm.startText;
   start.disabled = !vm.startEnabled;
-  start.hidden = v.finished;
+  start.hidden = v.finished || v.running;
+  setText('later', vm.laterText);
   el('stop').hidden = !vm.cancelVisible;
   el('restart').hidden = !vm.restartVisible;
 }

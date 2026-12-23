@@ -23,12 +23,12 @@ export function createSetupWindow(opts: SetupWindowOptions): { open(): void; cur
     }
     const w = new BrowserWindow({
       width: 520,
-      height: 560,
+      height: 640,
       resizable: false,
       maximizable: false,
       title: 'Mochi Setup',
       autoHideMenuBar: true,
-      backgroundColor: '#faf7fb',
+      backgroundColor: '#fdf9fe',
       show: false,
       icon: opts.icon,
       webPreferences: { preload: opts.preload, contextIsolation: true, nodeIntegration: false, sandbox: true }

@@ -4,12 +4,13 @@ import { t, TEXTS, type Lang, type TextKey } from './setup-texts';
 export interface Row {
   id: PartId;
   label: string;
-  sizeText: string;
+  /** The exact name behind a plain one, for a tooltip. */
+  hint: string;
   status: ItemStatus;
-  statusText: string;
-  /** 0..1 while running with known numbers, else null. */
-  progress: number | null;
-  progressText: string;
+  /** At the right: how big it is, how much of it is here, or that it is done. */
+  side: string;
+  /** What is going on when no numbers show it. */
+  note: string;
   error: string | null;
   /** A failed Ollama install also offers the official download page (Windows asked for permission and was refused). */
   ollamaLink: boolean;
@@ -21,12 +22,18 @@ export interface HardwareLine {
 }
 
 export interface SetupViewModel {
+  /** 'before' is also after a stop or a failure: the choices can be changed again. */
+  mode: 'before' | 'running' | 'finished';
+  title: string;
   hardware: HardwareLine[];
   rows: Row[];
+  /** One bar for all parts, from the first download to the end. `busy`: something is being installed, without numbers. */
+  overall: { progress: number; text: string; busy: boolean } | null;
   totalText: string;
   warnings: string[];
   startEnabled: boolean;
   startText: string;
+  laterText: string;
   cancelVisible: boolean;
   choiceEnabled: boolean;
   restartVisible: boolean;
@@ -64,6 +71,11 @@ function formatMiB(mib: number, lang: Lang): string {
   return `${Number.isInteger(gib) ? String(gib) : decimal(gib, 1, lang)} ${unit(lang, true)}`;
 }
 
+/** '1.2 of 6.6 GB' */
+function partOf(done: number, total: number, lang: Lang): string {
+  return t(lang, 'part_of', { done: amount(done, lang, total >= GB), total: formatBytes(total, lang) });
+}
+
 function phaseText(lang: Lang, phase: string): string {
   const key = `phase_${phase}`;
   return key in TEXTS[lang] ? TEXTS[lang][key as TextKey] : phase;
@@ -71,28 +83,46 @@ function phaseText(lang: Lang, phase: string): string {
 
 const VOICE_PARTS: PartId[] = ['voice', 'whisper-small', 'whisper-medium'];
 
+/** How much of a running part is here, 0..1; null: it has no numbers. */
+function fraction(item: ItemState): number | null {
+  return item.done !== null && item.total !== null && item.total > 0 ? Math.min(1, item.done / item.total) : null;
+}
+
+function overall(v: SetupView, lang: Lang): SetupViewModel['overall'] {
+  const started = v.running || v.items.some((i) => i.status === 'done' || i.status === 'failed');
+  if (!started || v.finished) return null;
+  let total = 0;
+  let done = 0;
+  for (const i of v.items) {
+    if (i.status === 'present') continue;
+    const size = v.plan?.items.find((p) => p.id === i.id)?.sizeBytes ?? 0;
+    total += size;
+    done += size * (i.status === 'done' ? 1 : i.status === 'running' ? (fraction(i) ?? 0) : 0);
+  }
+  if (total === 0 || (done === 0 && !v.running)) return null;
+  return { progress: done / total, text: partOf(done, total, lang), busy: v.items.some((i) => i.status === 'running' && fraction(i) === null) };
+}
+
 function row(item: ItemState, v: SetupView, lang: Lang): Row {
   const planItem = v.plan?.items.find((p) => p.id === item.id);
-  const label = t(lang, `part_${item.id}` as TextKey, { name: planItem?.model ?? '' });
   const running = item.status === 'running';
-  const known = running && item.done !== null && item.total !== null && item.total > 0;
-  let progressText = '';
-  if (known) {
-    const inGb = item.total! >= GB;
-    progressText = `${amount(item.done!, lang, inGb)} / ${formatBytes(item.total!, lang)}`;
-  }
-  const statusText =
-    item.status === 'waiting' ? TEXTS[lang].waiting : item.status === 'done' ? TEXTS[lang].doneItem : running ? phaseText(lang, item.phase) : '';
+  const known = running && fraction(item) !== null;
+  const side = known
+    ? partOf(item.done!, item.total!, lang)
+    : item.status === 'present'
+      ? TEXTS[lang].present
+      : item.status === 'done'
+        ? TEXTS[lang].doneItem
+        : formatBytes(planItem?.sizeBytes ?? 0, lang);
   const failed = item.status === 'failed';
   const cancelled = failed && item.error === 'cancelled';
   return {
     id: item.id,
-    label,
-    sizeText: item.status === 'present' ? TEXTS[lang].present : formatBytes(planItem?.sizeBytes ?? 0, lang),
+    label: TEXTS[lang][`part_${item.id}` as TextKey],
+    hint: planItem?.model ?? '',
     status: item.status,
-    statusText,
-    progress: known ? Math.min(1, item.done! / item.total!) : null,
-    progressText,
+    side,
+    note: running && !(known && item.phase === 'downloading') ? phaseText(lang, item.phase) : '',
     error: failed ? (cancelled ? TEXTS[lang].cancelled : item.error) : null,
     ollamaLink: item.id === 'ollama' && failed && !cancelled
   };
@@ -126,8 +156,11 @@ export function viewModel(v: SetupView, lang: Lang, canRestart = false): SetupVi
   const needsRestart = v.finished && voiceInstalledNow;
   const free = v.hardware?.freeDiskBytes ?? null;
   return {
+    mode: v.running ? 'running' : v.finished ? 'finished' : 'before',
+    title: TEXTS[lang][v.finished || (v.items.length > 0 && v.items.every((i) => i.status === 'present')) ? 'titleHere' : 'title'],
     hardware: hardwareLines(v, lang),
     rows,
+    overall: overall(v, lang),
     totalText: plan ? (plan.totalBytes > 0 ? t(lang, 'total', { size: formatBytes(plan.totalBytes, lang) }) : TEXTS[lang].nothingToDownload) : TEXTS[lang].checking,
     warnings: plan ? plan.warnings.map((w) => TEXTS[lang][`warn_${w}` as TextKey]) : [],
     startEnabled: plan !== null && !plan.blocked && !v.running && !v.finished,
@@ -136,6 +169,7 @@ export function viewModel(v: SetupView, lang: Lang, canRestart = false): SetupVi
       : plan !== null && plan.totalBytes === 0
         ? TEXTS[lang].apply
         : TEXTS[lang].start,
+    laterText: v.finished ? TEXTS[lang].close : TEXTS[lang].later,
     cancelVisible: v.running,
     choiceEnabled: plan !== null && !v.running,
     restartVisible: needsRestart && canRestart,
