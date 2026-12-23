@@ -1,10 +1,11 @@
-import { cleanList, isChattiness, isExtraAppPath, isLongSessionHours } from '../../shared/settings';
+import { cleanList, isChattiness, isExtraAppPath, isLongSessionHours, isOutfit } from '../../shared/settings';
 import type { Settings, SettingsField, SettingsForm, SettingsPatch } from '../../shared/types';
 import { safeUrl } from '../tools/web';
 import type { SettingPath } from '../settings-file';
 
 export const FIELD_PATHS: Record<Exclude<SettingsField, 'autostart'>, SettingPath> = {
   userName: ['userName'],
+  outfit: ['outfit'],
   chattiness: ['events', 'chattiness'],
   eventsEnabled: ['events', 'enabled'],
   ignoreApps: ['events', 'ignoreApps'],
@@ -45,6 +46,7 @@ const CHECKS: Record<SettingsField, Check> = {
     if (t.length > 40 || /[\u0000-\u001f\u007f]/.test(t)) return { error: 'Up to 40 characters, no line breaks.' };
     return { value: t };
   },
+  outfit: (v) => (isOutfit(v) ? { value: v } : { error: 'Pick one of her outfits.' }),
   chattiness: (v) => (isChattiness(v) ? { value: v } : { error: 'Pick Quiet, Normal or Chatty.' }),
   eventsEnabled: flag,
   ignoreApps: list,
@@ -92,6 +94,7 @@ export function validatePatch(
 export function formOf(s: Settings, autostart: boolean): SettingsForm {
   return {
     userName: s.userName,
+    outfit: s.outfit,
     chattiness: s.events.chattiness,
     eventsEnabled: s.events.enabled,
     ignoreApps: [...s.events.ignoreApps],

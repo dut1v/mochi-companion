@@ -211,6 +211,9 @@ try {
     # 6. Mochi's model and Live2D's code: neither is in the repository, and she cannot be shown without them
     if (Test-Path (Join-Path $root 'models\live2d\mochi\Mochi.model3.json')) {
         Write-Host "OK: Mochi's model"
+        if (-not (Test-Path (Join-Path $root 'models\live2d\mochi-dress\Mochi.model3.json'))) {
+            Write-Host "Her dress is not here (models\live2d\mochi-dress): she has one outfit."
+        }
     } else {
         Write-Host "WARNING: Mochi's model is missing: put it into models\live2d\mochi (see README.md, Build from source)."
     }

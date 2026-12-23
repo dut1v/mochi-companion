@@ -21,7 +21,10 @@ function make(over: Partial<SettingsServiceDeps> = {}) {
       })
     },
     apply: {
-      chattiness: vi.fn()
+      chattiness: vi.fn(),
+      outfit: vi.fn(() => {
+        calls.push('outfit');
+      })
     },
     log: vi.fn(),
     ...over
@@ -91,6 +94,27 @@ describe('SettingsService', () => {
     const chat = settings.events.chattiness === 'chatty' ? 'quiet' : 'chatty';
     svc.save({ chattiness: chat });
     expect(deps.apply.chattiness).toHaveBeenCalledWith(chat);
+  });
+
+  it('another outfit is saved and put on at once, without a restart', () => {
+    const { svc, deps, settings, calls } = make();
+    expect(svc.save({ outfit: 'dress' })).toEqual({ ok: true, restartNeeded: false });
+    expect(settings.outfit).toBe('dress');
+    expect(deps.save).toHaveBeenCalledWith([{ path: ['outfit'], value: 'dress' }]);
+    expect(calls).toEqual(['save', 'outfit']);
+    svc.save({ outfit: 'dress', userName: 'Ann' });
+    expect(deps.apply.outfit).toHaveBeenCalledTimes(1); // the same outfit again changes nothing on her
+  });
+
+  it('an outfit that could not be saved is not put on', () => {
+    const { svc, deps, settings } = make({
+      save: () => {
+        throw new Error('EBUSY');
+      }
+    });
+    expect(svc.save({ outfit: 'dress' }).ok).toBe(false);
+    expect(settings.outfit).toBe('vest');
+    expect(deps.apply.outfit).not.toHaveBeenCalled();
   });
 
   it('autostart is set last and its failure is a warning', () => {

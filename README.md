@@ -27,7 +27,7 @@ with no cloud and no account. She speaks English.
 - **Hold `` ` ``** (the key under Esc) and talk; release to send.
 - **Double-click** Mochi to type to her.
 - **Right-click** her (or the tray icon) for the menu: quiet mode, chattiness, **Setup…** (downloads),
-  **Settings…** (your name, ignored apps and more).
+  **Settings…** (your name, her outfit, ignored apps and more).
 
 ## Privacy
 
@@ -46,16 +46,18 @@ downloaded parts (by default they are kept). Ollama is a separate program: remov
 - `npm.cmd run dist` builds `dist\Mochi-Setup-<version>.exe`. It needs both parts below.
 
 The sources alone cannot show her. She needs Live2D's code, which its terms do not allow in this repository, and her
-model, which is not published separately. To add Live2D's code, download the **Cubism SDK for Web** yourself from
+models, one per outfit, which are not published separately. To add Live2D's code, download the **Cubism SDK for Web** yourself from
 [Live2D's site](https://www.live2d.com/en/sdk/download/web/) (you accept their license there), leave the zip in
-Downloads and run `npm.cmd run setup:cubism`. The model goes into `models\live2d\mochi`; its main file must be called
-`Mochi.model3.json`, and she relies on this model's own movements and faces, so another model will not simply work.
+Downloads and run `npm.cmd run setup:cubism`. The models go into `models\live2d\mochi` (the knit vest) and
+`models\live2d\mochi-dress` (the lavender dress); the main file of each must be called `Mochi.model3.json`. One outfit
+is enough to run her, the installer needs both. She relies on these models' own movements and faces, so another model
+will not simply work.
 
 See `docs/release-checklist.md` for the release steps.
 
 ## Licenses
 
 - The code is under the MIT license (`LICENSE`).
-- Mochi's model (by dut1v) and Live2D's code (Cubism Core and Framework, by Live2D Inc.) come only inside the installer
-  and are not under the MIT license. The model may only be used as part of this program. Live2D's terms are in `resources\licenses\live2d` after installation.
+- Mochi's models (by dut1v) and Live2D's code (Cubism Core and Framework, by Live2D Inc.) come only inside the installer
+  and are not under the MIT license. The models may only be used as part of this program. Live2D's terms are in `resources\licenses\live2d` after installation.
 - Third-party components and the models Mochi downloads: `THIRD_PARTY_NOTICES.md`.

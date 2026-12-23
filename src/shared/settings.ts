@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { DEFAULT_SEARCH_URL, safeUrl } from '../main/tools/web';
-import type { Chattiness, Settings } from './types';
+import { OUTFITS, type Chattiness, type Outfit, type Settings } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
   userName: '',
+  outfit: 'vest',
   ollama: {
     host: 'http://127.0.0.1:11434',
     model: '',
@@ -34,6 +35,10 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export function isChattiness(v: unknown): v is Chattiness {
   return v === 'quiet' || v === 'normal' || v === 'chatty';
+}
+
+export function isOutfit(v: unknown): v is Outfit {
+  return (OUTFITS as readonly unknown[]).includes(v);
 }
 
 /** A finite number of hours from 0.5 to 12. */
@@ -136,6 +141,11 @@ export function loadSettings(filePath: string): Settings {
       return defaults();
     }
     const base = defaults();
+    let outfit = base.outfit;
+    if (parsed['outfit'] !== undefined) {
+      if (isOutfit(parsed['outfit'])) outfit = parsed['outfit'];
+      else console.warn(`[settings] unknown outfit ${JSON.stringify(parsed['outfit'])}, using '${outfit}'`);
+    }
     const voice = { ...base.voice, ...section(parsed, 'voice') } as Settings['voice'];
     if (voice.mode !== 'silent' && voice.mode !== 'sounds' && voice.mode !== 'speech') {
       console.warn(`[settings] unknown voice.mode ${JSON.stringify(voice.mode)}, using 'silent'`);
@@ -182,6 +192,7 @@ export function loadSettings(filePath: string): Settings {
     return {
       ...base,
       ...(parsed as Partial<Settings>),
+      outfit,
       ollama: { ...base.ollama, ...section(parsed, 'ollama') },
       voice,
       events,

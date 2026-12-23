@@ -26,11 +26,11 @@ setTimeout(() => {
 
 const { keepOnPage } = require(job.guard);
 
-const modelFiles = () => Object.fromEntries(job.files.map((name) => [name, new Uint8Array(readFileSync(join(job.modelDir, name)))]));
+const modelFiles = ({ modelDir, files } = job) => Object.fromEntries(files.map((name) => [name, new Uint8Array(readFileSync(join(modelDir, name)))]));
 
 /** Mochi's own built page, with stand-ins for everything the main process would answer. */
 async function overlay(win) {
-  const files = modelFiles();
+  let files = modelFiles();
   if (job.broken) delete files[job.broken];
   ipcMain.handle('overlay:get-body', () => ({ ok: true, files }));
   ipcMain.handle('voice:config', () => ({ enabled: false, volume: 0, silenceMs: 800 }));
@@ -45,8 +45,12 @@ async function overlay(win) {
       const copy = document.createElement('canvas'); copy.width = c.width; copy.height = c.height;
       const ctx = copy.getContext('2d'); ctx.drawImage(c, 0, 0);
       const { data } = ctx.getImageData(0, 0, c.width, c.height);
-      let solid = 0, sum = 0; for (let i = 0; i < data.length; i += 4) { if (data[i + 3] > 128) solid++; sum = (sum * 31 + data[i] + data[i + 3]) % 1000003; }
-      return { solid: solid / (c.width * c.height), sum, error: e.hidden ? null : e.textContent, text: document.body.innerText.trim() };
+      let solid = 0, sum = 0; const color = [0, 0, 0];
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] > 128) { solid++; for (let k = 0; k < 3; k++) color[k] += data[i + k]; }
+        sum = (sum * 31 + data[i] + data[i + 3]) % 1000003;
+      }
+      return { solid: solid / (c.width * c.height), sum, color: color.map((v) => Math.round(v / Math.max(1, solid))), error: e.hidden ? null : e.textContent, text: document.body.innerText.trim() };
     })()`);
   if (job.broken) {
     await wait(2500);
@@ -87,6 +91,23 @@ async function overlay(win) {
     await win.webContents.capturePage(); // a hidden window answers the first time with an old picture
     await wait(300);
     writeFileSync(join(job.sheets, 'overlay.png'), (await win.webContents.capturePage()).toPNG());
+    // Another outfit from the settings: the page loads again and asks for her files (src/main/index.ts).
+    if (job.other) {
+      const before = await look();
+      files = modelFiles(job.other);
+      const back = nextReady();
+      win.webContents.reload();
+      const came = await started(back);
+      await wait(1200);
+      const after = await look();
+      const change = Math.max(...after.color.map((v, k) => Math.abs(v - before.color[k])));
+      console.log(`  her mean colour in the other outfit: ${before.color} -> ${after.color}`);
+      if (!came || after.error || after.solid < 0.05) problems.push(`she does not come in the other outfit: ${after.error ?? 'no picture'}`);
+      else if (change < 5) problems.push('she did not change her outfit');
+      await win.webContents.capturePage();
+      await wait(300);
+      writeFileSync(join(job.sheets, 'overlay-changed.png'), (await win.webContents.capturePage()).toPNG());
+    }
   }
   for (const p of [...new Set(problems)]) console.error(`  PROBLEM: ${p}`);
   finish(problems.length > 0 ? 1 : 0);

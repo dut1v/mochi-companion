@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { OUTFIT_DIRS } from '../src/main/overlay/live2d-files';
 import { checkReleaseFiles } from './check-release-files';
 
 const ROOT = 'C:\\proj';
@@ -20,6 +21,8 @@ function fs(over: { missing?: string[]; settings?: string; license?: string; mod
     'models\\live2d\\mochi\\Mochi.model3.json': over.model ?? '{"FileReferences":{"Moc":"a.moc3","Textures":["textures/a.png"]}}',
     'models\\live2d\\mochi\\a.moc3': '',
     'models\\live2d\\mochi\\textures\\a.png': '',
+    'models\\live2d\\mochi-dress\\Mochi.model3.json': '{"FileReferences":{"Moc":"b.moc3"}}',
+    'models\\live2d\\mochi-dress\\b.moc3': '',
     'vendor\\cubism\\public\\cubism\\live2dcubismcore.min.js': '',
     'vendor\\cubism\\public\\cubism\\framework.js': '',
     'vendor\\cubism\\licenses\\Core\\LICENSE.md': 'terms',
@@ -39,6 +42,16 @@ describe('checkReleaseFiles', () => {
     expect(checkReleaseFiles(ROOT, fs({ missing: ['models\\live2d\\mochi\\textures\\a.png'] }))).toEqual([
       'models/live2d/mochi/textures/a.png is missing: unpack the drawn Mochi there again'
     ]);
+  });
+  it('every outfit has to be there, whole, and in the installer', () => {
+    expect(checkReleaseFiles(ROOT, fs({ missing: ['models\\live2d\\mochi-dress\\Mochi.model3.json'] }))).toEqual([
+      'models/live2d/mochi-dress is missing: unpack the drawn Mochi there before building'
+    ]);
+    expect(checkReleaseFiles(ROOT, fs({ missing: ['models\\live2d\\mochi-dress\\b.moc3'] }))).toEqual([
+      'models/live2d/mochi-dress/b.moc3 is missing: unpack the drawn Mochi there again'
+    ]);
+    const builder = readFileSync(join(__dirname, '..', 'electron-builder.yml'), 'utf8').replaceAll('\r', '');
+    for (const dir of Object.values(OUTFIT_DIRS)) expect(builder).toContain(`  - from: ${dir}\n    to: ${dir}\n`);
   });
   it('a drawn model that cannot be read', () => {
     for (const model of ['{', '{}']) {

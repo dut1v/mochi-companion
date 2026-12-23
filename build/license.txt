@@ -33,7 +33,7 @@ The MIT License above covers Mochi's own program code. It does not cover:
   for them and is not liable for damage from their use.
   This program uses Live2D software; Live2D is a trademark of Live2D Inc.
 
-- Mochi's model (resources\models): it may only be used as part of this
+- Mochi's models (resources\models): they may only be used as part of this
   program.
 
 - Other parts by other authors, listed in THIRD_PARTY_NOTICES.md on the

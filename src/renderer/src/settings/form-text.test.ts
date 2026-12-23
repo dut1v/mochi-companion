@@ -4,6 +4,7 @@ import { addLine, diffForm, extraAppsToLines, linesToList, listToLines, parseExt
 
 const form = (): SettingsForm => ({
   userName: 'Sam',
+  outfit: 'vest',
   chattiness: 'normal',
   eventsEnabled: true,
   ignoreApps: ['a.exe', 'b.exe'],
@@ -50,6 +51,7 @@ describe('form-text', () => {
     expect(diffForm(before, { ...form(), ignoreApps: ['b.exe', 'a.exe'] })).toEqual({ ignoreApps: ['b.exe', 'a.exe'] });
     expect(diffForm(before, { ...form(), extraApps: { Steam: 'C:\\other.exe' } })).toEqual({ extraApps: { Steam: 'C:\\other.exe' } });
     expect(diffForm(before, { ...form(), autostart: true, longSessionHours: 3 })).toEqual({ autostart: true, longSessionHours: 3 });
+    expect(diffForm(before, { ...form(), outfit: 'dress' })).toEqual({ outfit: 'dress' });
   });
 
   it('addLine appends once', () => {

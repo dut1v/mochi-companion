@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, cleanList, isChattiness, isExtraAppPath, isLongSessionHours, loadSettings } from './settings';
+import { DEFAULT_SETTINGS, cleanList, isChattiness, isExtraAppPath, isLongSessionHours, isOutfit, loadSettings } from './settings';
 
 describe('settings', () => {
   let tmp: string;
@@ -31,6 +31,22 @@ describe('settings', () => {
     warn.mockRestore();
     expect(DEFAULT_SETTINGS).not.toHaveProperty('body');
     expect(DEFAULT_SETTINGS).not.toHaveProperty('vrmPath');
+  });
+  it('she wears the vest unless told otherwise; an unknown outfit falls back to it', () => {
+    const load = (json: string) => {
+      writeFileSync(join(tmp, 'o.json'), json);
+      return loadSettings(join(tmp, 'o.json')).outfit;
+    };
+    expect(DEFAULT_SETTINGS.outfit).toBe('vest');
+    expect(load('{"outfit":"dress"}')).toBe('dress');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(load('{}')).toBe('vest');
+    expect(warn).not.toHaveBeenCalled();
+    expect(load('{"outfit":"kimono"}')).toBe('vest');
+    expect(load('{"outfit":["dress"]}')).toBe('vest');
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+    expect([isOutfit('vest'), isOutfit('dress'), isOutfit('Dress'), isOutfit(undefined)]).toEqual([true, true, false, false]);
   });
   it('the push-to-talk key defaults to backtick', () => {
     expect(DEFAULT_SETTINGS.voice.hotkey).toBe('`');

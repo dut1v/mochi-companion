@@ -95,8 +95,12 @@ export interface ToolsSettings {
   /** Display name -> absolute path of an .exe or .lnk. */
   extraApps: Record<string, string>;
 }
+/** What she can wear. Each outfit is a drawn model of its own (OUTFIT_DIRS in main/overlay/live2d-files.ts). */
+export const OUTFITS = ['vest', 'dress'] as const;
+export type Outfit = (typeof OUTFITS)[number];
 export interface Settings {
   userName: string;
+  outfit: Outfit;
   ollama: OllamaSettings;
   voice: VoiceSettings;
   events: EventsSettings;
@@ -132,6 +136,7 @@ export type BodyFilesResult = { ok: true; files: Record<string, Uint8Array> } | 
 /** Everything the settings window edits (autostart lives in the Windows registry, not settings.json). */
 export interface SettingsForm {
   userName: string;
+  outfit: Outfit;
   chattiness: Chattiness;
   eventsEnabled: boolean;
   ignoreApps: string[];
@@ -157,6 +162,8 @@ export interface SettingsView {
   hotkey: string | null;
   memory: MemoryCounts;
   canRestart: boolean;
+  /** The outfits this copy has. */
+  outfits: Outfit[];
 }
 export type SaveResult =
   | { ok: true; restartNeeded: boolean; warning?: string }

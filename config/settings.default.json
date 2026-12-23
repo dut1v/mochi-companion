@@ -1,5 +1,6 @@
 {
   "userName": "",
+  "outfit": "vest",
   "ollama": {
     "host": "http://127.0.0.1:11434",
     "model": "ornith-1.5:9b",

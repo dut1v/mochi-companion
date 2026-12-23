@@ -24,6 +24,8 @@ extraResources:
     to: helper/requirements-cuda.txt
   - from: models/live2d/mochi
     to: models/live2d/mochi
+  - from: models/live2d/mochi-dress
+    to: models/live2d/mochi-dress
   - from: vendor/cubism/licenses
     to: licenses/live2d
   - from: resources/sounds

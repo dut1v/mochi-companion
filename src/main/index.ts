@@ -12,7 +12,7 @@ import { TurnRunner } from './brain/turns';
 import { registerBrainIpc } from './brain/brain-ipc';
 import type { OllamaSettings } from '../shared/types';
 import { createOllamaChat, ensureOllama, findOllamaExe, isModelLoaded, pingOllama, startOllamaServe, unloadModel, warmUpModel } from './brain/ollama';
-import { readLive2dFiles } from './overlay/live2d-files';
+import { outfitsHere, readLive2dFiles } from './overlay/live2d-files';
 import { createOverlayWindow } from './overlay/overlay-window';
 import { hideOverlay, showOverlay } from './overlay/visibility';
 import { createNoticeChannel } from './notice-channel';
@@ -378,7 +378,7 @@ app.whenReady().then(async () => {
   const win = createOverlayWindow({
     preload: join(__dirname, '../preload/index.js'),
     statePath: join(app.getPath('userData'), 'window-state.json'),
-    readBody: () => readLive2dFiles(paths.contentRoot),
+    readBody: () => readLive2dFiles(paths.contentRoot, settings.outfit, log),
     menu
   });
   // Only the overlay may use the microphone (audio only); every other permission is denied.
@@ -642,7 +642,10 @@ app.whenReady().then(async () => {
     save: (changes) => saveSettings(settingsPath, changes),
     autostart: createAutostart(app, process.execPath, app.isPackaged ? null : app.getAppPath()),
     apply: {
-      chattiness: applyChattiness // the file is already written by the service
+      chattiness: applyChattiness, // the file is already written by the service
+      outfit: () => {
+        if (!win.isDestroyed()) win.webContents.reload(); // the overlay asks for her files when it loads
+      }
     },
     log
   });
@@ -680,7 +683,8 @@ app.whenReady().then(async () => {
       form: settingsService.form(),
       hotkey: capture?.current ?? null,
       memory: { ...store.counts(), persistent: store.persistent },
-      canRestart: !dev
+      canRestart: !dev,
+      outfits: outfitsHere(paths.contentRoot)
     }),
     save: (input) => settingsService.save(input),
     openCharacter: () => {

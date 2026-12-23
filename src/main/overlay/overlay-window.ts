@@ -9,7 +9,7 @@ import { createDebouncedSaver, loadWindowState, saveWindowState } from './window
 export interface OverlayOptions {
   preload: string;
   statePath: string;
-  /** Reads the body chosen in the settings; asked every time the page loads. */
+  /** Reads her in the outfit chosen in the settings; asked every time the page loads. */
   readBody: () => BodyFilesResult;
   /** Context menu, rebuilt on every right-click (it includes Quit). */
   menu: () => Electron.MenuItemConstructorOptions[];

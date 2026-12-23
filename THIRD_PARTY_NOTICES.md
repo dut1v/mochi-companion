@@ -14,7 +14,7 @@
 The two Live2D parts draw Mochi. They belong to Live2D Inc. and are not in this repository; the installer
 carries them together with their license texts (`resources\licenses\live2d`).
 
-Mochi's own model (inside the installer only) is by dut1v and may only be used as part of this program.
+Mochi's own models (inside the installer only) are by dut1v and may only be used as part of this program.
 
 ## Downloaded by the first setup
 

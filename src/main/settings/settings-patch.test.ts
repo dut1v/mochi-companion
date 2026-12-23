@@ -10,6 +10,7 @@ describe('validatePatch', () => {
         ignoreApps: [' a.exe ', '', 'A.exe', 'b.exe'],
         searchUrl: 'https://duck.example/?q=',
         chattiness: 'chatty',
+        outfit: 'dress',
         longSessionHours: 3,
         autostart: true
       }
@@ -21,6 +22,7 @@ describe('validatePatch', () => {
         ignoreApps: ['a.exe', 'b.exe'],
         searchUrl: 'https://duck.example/?q=',
         chattiness: 'chatty',
+        outfit: 'dress',
         longSessionHours: 3,
         autostart: true
       }
@@ -31,6 +33,8 @@ describe('validatePatch', () => {
     ['userName', 'x'.repeat(41), 'Up to 40 characters, no line breaks.'],
     ['userName', 'a\nb', 'Up to 40 characters, no line breaks.'],
     ['chattiness', 'loud', 'Pick Quiet, Normal or Chatty.'],
+    ['outfit', 'kimono', 'Pick one of her outfits.'],
+    ['outfit', 1, 'Pick one of her outfits.'],
     ['eventsEnabled', 'yes', 'Must be on or off.'],
     ['autoFullscreen', 1, 'Must be on or off.'],
     ['toolsEnabled', null, 'Must be on or off.'],
@@ -48,7 +52,7 @@ describe('validatePatch', () => {
   ])('rejects %s = %j', (field, value, message) => {
     expect(validatePatch({ [field]: value })).toEqual({ ok: false, errors: { [field]: message } });
   });
-  it('has no look to choose: the 3D body of older versions is dropped like any unknown key', () => {
+  it('drops the 3D body of older versions like any unknown key', () => {
     expect(validatePatch({ body: 'vrm', vrmPath: 'models/a.vrm', userName: 'A' })).toEqual({ ok: true, patch: { userName: 'A' } });
   });
   it('drops unknown keys and rejects a non-object', () => {
@@ -70,6 +74,7 @@ describe('formOf', () => {
     const f = formOf(DEFAULT_SETTINGS, true);
     expect(f).toMatchObject({
       userName: '',
+      outfit: 'vest',
       chattiness: 'normal',
       eventsEnabled: true,
       longSessionHours: 2,
@@ -86,7 +91,8 @@ describe('formOf', () => {
 
 describe('field tables', () => {
   it('maps every non-autostart field and lists restart fields', () => {
-    expect(Object.keys(FIELD_PATHS)).toHaveLength(12);
+    expect(Object.keys(FIELD_PATHS)).toHaveLength(13);
+    expect(FIELD_PATHS.outfit).toEqual(['outfit']);
     expect(FIELD_PATHS.games).toEqual(['quiet', 'games']);
     expect(RESTART_FIELDS).toEqual(['toolsEnabled', 'searchUrl', 'extraApps', 'longSessionHours']);
   });

@@ -7,7 +7,11 @@ export interface SettingsServiceDeps {
   settings: Settings;
   save(changes: SettingChange[]): void;
   autostart: { get(): boolean; set(on: boolean): void };
-  apply: { chattiness(c: Chattiness): void };
+  apply: {
+    chattiness(c: Chattiness): void;
+    /** She changes into `settings.outfit`. */
+    outfit(): void;
+  };
   log(l: string): void;
 }
 
@@ -67,6 +71,7 @@ export class SettingsService {
     }
 
     if (changed.includes('chattiness')) d.apply.chattiness(d.settings.events.chattiness);
+    if (changed.includes('outfit')) d.apply.outfit();
 
     let warning: string | undefined;
     if (changed.includes('autostart')) {
