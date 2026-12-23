@@ -1,6 +1,6 @@
 import type { CannedLine, ChatFn, ChatMessage, ToolRecord } from '../../shared/types';
 import { eventMessage } from '../brain/conversation';
-import { asksForAction, isRefusedExchange, withoutRefusalSentences } from '../brain/refusals';
+import { HELLO_NOTE, asksForAction, isRefusedExchange, withoutRefusalSentences } from '../brain/refusals';
 import type { MemoryStore, StoredMessage } from './memory-store';
 
 export const HISTORY_LOAD = 20;
@@ -62,7 +62,7 @@ export class MemoryKeeper {
     if (who === this.who) return null;
     this.who = who;
     const opening: ChatMessage[] = [
-      { role: 'user', content: eventMessage('The user is here and looks at you.') },
+      { role: 'user', content: eventMessage(HELLO_NOTE) },
       { role: 'assistant', content: `[${hello.emotion}] ${hello.text}` },
     ];
     const { store } = this.deps;

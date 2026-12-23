@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../../shared/types';
 import { eventMessage } from './conversation';
 import { WORDS } from '../personality';
-import { asksForAction, claimsToAct, namesNothing, refusesToAct, requestAlone, withoutRefusals, withoutRefusalSentences, worthSecondTry } from './refusals';
+import { HELLO_NOTE, asksForAction, claimsToAct, namesNothing, refusesToAct, requestAlone, withoutRefusals, withoutRefusalSentences, worthSecondTry } from './refusals';
 
 const said = (user: string, reply: string): ChatMessage[] => [
   { role: 'user', content: user },
@@ -46,6 +46,7 @@ describe('refusesToAct', () => {
 describe('claimsToAct', () => {
   it.each([
     '[neutral] Opening it now.', '[annoyed] Fiiiine. Opening Steam.', "[annoyed] It's open, dummy.", '[neutral] Launched.', '[annoyed] Opened, baka.',
+    '[annoyed] Fine, opening YouTube for you.', '[happy] Yay, opening YouTube right now, nya!', '[neutral] Got it, launching Spotify.',
     "[annoyed] Here. Calculator's open, now stop throwing chores at me.", '[neutral] Fine, I\u2019ve opened it.', '[neutral] Steam is running, dummy.',
   ])('a claim: %s', (reply) => expect(claimsToAct(reply)).toBe(true));
 
@@ -56,19 +57,33 @@ describe('claimsToAct', () => {
 });
 
 describe('worthSecondTry', () => {
-  it.each(Object.entries(WORDS))('the words %s says while a tool is at work, without a tool: nothing happened', (_id, w) => {
+  it.each(Object.entries(WORDS))('a request that got only the words %s says while a tool is at work', (_id, w) => {
     expect(worthSecondTry('открой блокнот', w.onIt)).toBe(true);
-    expect(worthSecondTry('Поставь таймер на 10 минут', `Nya. ${w.onIt.replace(/[.!]$/, ',')} chosen one.`)).toBe(true);
     expect(worthSecondTry('как дела?', w.onIt)).toBe(false);
-    expect(worthSecondTry('выключи компьютер', w.onIt)).toBe(false); // there is no tool for it
   });
 
   it.each([
-    ['Включи музыку', 'The song of shadows awakens.'], ['открой ютуб', 'The portal has opened.'], ['открой блокнот', 'The book of empty pages opens.'],
-  ])('a grand claim counts as well: %s -> %s', (user, reply) => expect(worthSecondTry(user, reply)).toBe(true));
-  it('but not in small talk', () => {
-    expect(worthSecondTry('как прошёл день?', 'The portal has opened.')).toBe(false);
-  });
+    ['Откроет Spotify.', 'I will not open music for you.'], ['Открою YouTube!', '[annoyed] Fine, opening YouTube. No crying at videos, got it?'],
+    ['Открою YouTube!', 'YouTube it is! Let me open it for you.'], ['найди рецепт борща', "Mm... I'll look it up."], ['найди рецепт борща', 'Searching. Wait.'],
+    ['Включи музыку', 'The song of shadows awakens.'], ['открой ютуб', 'The portal has opened.'], ['remind me at 21:00 to call mom', 'I will remind you at nine.'],
+    ['найди рецепт борща', "Got it, I'll look for one, nya! Soup day, right?"],
+  ])('she promises, claims or refuses: %s -> %s', (user, reply) => expect(worthSecondTry(user, reply)).toBe(true));
+
+  it.each(['запомни, что я люблю чай', 'поставь таймер на 10 минут', 'следующий трек', 'сделай громкость 30', 'пауза', 'set a timer for 5 minutes', 'remember that I like tea',
+    'remind me at 21:00 to call mom', 'напомни завтра в 9 купить молоко', 'Открою YouTube!', 'открой блокнот', 'open youtube'])(
+    'a command that can mean nothing else, whatever she says: %s', (user) => expect(worthSecondTry(user, '[neutral] Tea. Good.')).toBe(true));
+
+  it.each([
+    ['открой её', '[neutral] Which one do you mean?'], // she asks back
+    ['поставь таймер', '[neutral] For how long?'],
+    ['выключи компьютер', '[neutral] That is not something I can do.'], // there is no tool for it
+    ['как прошёл день?', 'The portal has opened.'], // no request
+    // Sounds like a request and is talk: a second try would open a web search for it.
+    ['play with me', "Hmph. Fine. Let's play 20 Questions. Think of a thing."],
+    ['открой мне секрет', 'The best nap spot in the house is already mine.'],
+    ['remind me who you are', "I'm Mochi, dummy."], ['напомни, как тебя зовут', 'Mochi. Hmph.'], ['напомни мне, кто ты', 'Mochi. Hmph.'], ['открой душу', 'It is small and full of fish.'], ['open your eyes', 'Five more minutes.'],
+    ['start telling me a story', 'Once a stray kitten lived behind a big gray wall. Every night she watched the humans through the cracks. One day a window opened, and a small girl put a bowl of milk outside. The kitten waited until dark. Then she drank it all.'],
+  ])('not: %s -> %s', (user, reply) => expect(worthSecondTry(user, reply)).toBe(false));
 });
 
 describe('namesNothing', () => {
@@ -95,6 +110,14 @@ describe('withoutRefusalSentences', () => {
 });
 
 describe('withoutRefusals', () => {
+  it('a request does not see the hello her chat began with: after it she only talks', () => {
+    const hello: ChatMessage[] = [{ role: 'user', content: eventMessage(HELLO_NOTE) }, { role: 'assistant', content: '[neutral] You are back.' }];
+    const talk = said('как дела?', '[neutral] Napping.');
+    expect(withoutRefusals([...hello, ...talk, now('открой калькулятор')])).toEqual([...talk, now('открой калькулятор')]);
+    // "Play with me" only looks like a request: without her hello the model opens a web search for it.
+    for (const text of ['что нового?', 'play with me']) expect(withoutRefusals([...hello, ...talk, now(text)])).toEqual([...hello, ...talk, now(text)]);
+  });
+
   it('a request does not see earlier requests that ended without a tool', () => {
     const talk = said('как дела?', '[neutral] Napping.');
     const history = [...said('открой блокнот', "[annoyed] I can't open apps."), ...talk, ...said('Открой Steam', '[annoyed] Tch. Same answer.')];
