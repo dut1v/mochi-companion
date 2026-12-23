@@ -1,12 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { IPC } from '../shared/ipc';
-import type { MemoryCounts, SaveResult, SettingsPatch, SettingsView } from '../shared/types';
+import type { MemoryCounts, MemoryKind, SaveResult, SettingsPatch, SettingsView } from '../shared/types';
 
 export interface NekoSettingsApi {
   get(): Promise<SettingsView>;
   save(p: SettingsPatch): Promise<SaveResult>;
   openCharacter(): void;
-  clearMemory(kind: 'conversation' | 'facts'): Promise<MemoryCounts | null>;
+  clearMemory(kind: MemoryKind): Promise<MemoryCounts | null>;
   changeHotkey(): void;
   restart(): void;
   runningApps(): Promise<string[]>;

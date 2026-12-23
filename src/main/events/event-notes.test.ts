@@ -41,6 +41,11 @@ describe('eventNote', () => {
       'The user switched to Code and has stayed there for a while.',
     );
   });
+  it('describes a peek into her diary, without a word from it', () => {
+    expect(eventNote({ kind: 'diary-open' })).toBe(
+      'The user just opened your secret diary and is reading it. You notice. React in one short flustered line and insist it is only research.',
+    );
+  });
   it('describes touches', () => {
     expect(eventNote({ kind: 'pet' })).toBe('The user is petting your head.');
     expect(eventNote({ kind: 'poke', where: 'head', count: 1 })).toBe('The user poked you on the head.');

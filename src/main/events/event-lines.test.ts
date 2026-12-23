@@ -49,6 +49,7 @@ describe('shipped touch lines', () => {
     const lines = parseEventLines(readFileSync(join(process.cwd(), 'config', 'event-lines.json'), 'utf8'), log);
     expect(lines.pet).toHaveLength(3);
     expect(lines.poke).toHaveLength(3);
+    expect(lines['diary-open']).toHaveLength(4);
     expect(log).not.toHaveBeenCalled();
   });
 });

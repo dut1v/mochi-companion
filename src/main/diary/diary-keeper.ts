@@ -55,9 +55,14 @@ export class DiaryKeeper {
     return this.view();
   }
 
+  /** Drops a page she is writing right now; the day waits. */
+  pause(): void {
+    this.abort?.abort();
+  }
+
   clear(): void {
     this.epoch++;
-    this.abort?.abort();
+    this.pause();
     this.deps.store.clear();
     this.deps.store.flush();
   }

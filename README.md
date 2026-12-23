@@ -27,11 +27,14 @@ with no cloud and no account. She speaks English.
 - **Hold `` ` ``** (the key under Esc) and talk; release to send.
 - **Double-click** Mochi to type to her.
 - **Right-click** her (or the tray icon) for the menu: quiet mode, chattiness, **Outfits…** (her wardrobe:
-  click a picture and she changes), **Setup…** (downloads), **Settings…** (your name, ignored apps and more).
+  click a picture and she changes), **Her diary…**, **Setup…** (downloads), **Settings…** (your name, ignored apps and more).
+- **Her diary:** once a day is over, she writes a short page about it: what you played, how often you petted her, how late
+  it got. A page can be torn out; Settings → Memory → **Forget diary** erases it all.
 
 ## Privacy
 
 Everything stays on your PC: Mochi does not send your conversations anywhere.
+Her diary holds only counted facts (games, times, touches): no window titles, no conversations, no ignored apps.
 She goes online only for the first-setup downloads and when you ask her to open a site or search for something.
 
 ## Uninstall

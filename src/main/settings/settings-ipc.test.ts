@@ -67,6 +67,8 @@ describe('registerSettingsIpc', () => {
     expect(deps.clearMemory).not.toHaveBeenCalled();
     expect(await call(IPC.settingsClearMemory, 'mine', 'facts')).toBe(view.memory);
     expect(deps.clearMemory).toHaveBeenCalledWith('facts');
+    expect(await call(IPC.settingsClearMemory, 'mine', 'diary')).toBe(view.memory);
+    expect(deps.clearMemory).toHaveBeenCalledWith('diary');
     vi.mocked(deps.clearMemory).mockResolvedValueOnce(false);
     expect(await call(IPC.settingsClearMemory, 'mine', 'conversation')).toBeNull();
   });

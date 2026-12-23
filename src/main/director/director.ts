@@ -20,9 +20,10 @@ export const KIND_COOLDOWN_MS: Record<EventKind, number> = {
   'high-load': 1_800_000,
   'download-done': 300_000,
   'quiet-end': 600_000,
-  // touch kinds never reach the director; TouchWords paces them
+  // touches and a peek into her diary never reach the director: they have their own pace
   pet: 0,
-  poke: 0
+  poke: 0,
+  'diary-open': 0
 };
 
 /** Same kind about the same program. */

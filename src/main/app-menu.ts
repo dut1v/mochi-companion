@@ -25,6 +25,8 @@ export interface MenuActions {
   openSettings(): void;
   /** The window where she changes her clothes. */
   openOutfits(): void;
+  /** Her secret diary. */
+  openDiary(): void;
   quit(): void;
 }
 
@@ -56,6 +58,7 @@ export function buildMenu(s: MenuState, a: MenuActions): Electron.MenuItemConstr
       }))
     },
     { label: 'Outfits…', click: () => a.openOutfits() },
+    { label: 'Her diary…', click: () => a.openDiary() },
     { type: 'separator' }
   ];
   if (s.voiceEnabled && !s.silent) items.push({ label: s.muteLabel, type: 'checkbox', checked: s.muted, click: () => a.toggleMute() });

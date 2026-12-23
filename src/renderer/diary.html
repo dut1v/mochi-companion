@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+    <title>Mochi's Diary</title>
+    <style>
+      :root { --line: 32px; --plum: #6b3f7e; --plum-dark: #4d2b5c; --ink: #3b2a4a; --paper: #fffaf0; --rule: #e4d8ee; }
+      html, body { height: 100%; margin: 0; }
+      body { display: flex; flex-direction: column; box-sizing: border-box; gap: 12px; padding: 20px 22px 14px; overflow: hidden;
+        background: #e6d8ec; color: var(--ink); font: 14px sans-serif; }
+
+      #book { position: relative; flex: 1; min-height: 0; perspective: 1800px; }
+      .sheet { position: absolute; inset: 0; box-sizing: border-box; border-radius: 6px 14px 14px 6px; transform-origin: left center; backface-visibility: hidden; }
+      .page { display: flex; flex-direction: column; padding: 0 14px 0 0; background: var(--paper);
+        box-shadow: 3px 3px 0 -1px #f3ead9, 3px 3px 0 0 #dccde2, 6px 6px 0 -1px #f3ead9, 6px 6px 0 0 #dccde2, 0 14px 26px rgb(77 43 92 / 22%); }
+      /* the stitched spine */
+      .page::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 22px; border-radius: 6px 0 0 6px;
+        background: linear-gradient(90deg, var(--plum-dark), var(--plum) 70%, rgb(107 63 126 / 0%)); }
+      .page::after { content: ''; position: absolute; top: 14px; bottom: 14px; left: 8px; width: 0; border-left: 2px dashed #d9b9e6; }
+      .day { margin: 0; padding: 26px 0 8px 44px; font: 600 22px/1.2 'Ink Free', 'Segoe Print', cursive; color: var(--plum); }
+      .text { position: relative; z-index: 1; scrollbar-width: thin; scrollbar-color: #cfa9dd transparent; flex: 1; min-height: 0; overflow-y: auto; margin: 0 0 14px 22px; padding: 0 8px 0 22px; border-left: 1px solid #f0b8cc;
+        font: 600 21px/var(--line) 'Ink Free', 'Segoe Print', cursive; overflow-wrap: anywhere;
+        background: repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), var(--rule) calc(var(--line) - 1px) var(--line)) local; }
+      .paw { position: absolute; right: 26px; bottom: 26px; width: 58px; height: 58px; fill: #cfa9dd; opacity: .45; pointer-events: none; }
+
+      .cover { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding: 30px 30px 30px 46px; text-align: center; color: #fbeffd;
+        background: linear-gradient(90deg, var(--plum-dark) 0 26px, #5c346d 26px 29px, var(--plum) 29px);
+        box-shadow: 4px 4px 0 0 #f3ead9, 6px 6px 0 0 var(--plum-dark), 0 16px 28px rgb(77 43 92 / 30%); }
+      .cover h1 { margin: 0; font: 600 38px/1.1 'Ink Free', 'Segoe Print', cursive; }
+      .cover svg { width: 84px; height: 84px; fill: #e9b8f5; }
+      .cover .note { margin: 0; padding: 10px 18px; background: #fff3a8; color: #5b4300; font: 600 19px/1.3 'Ink Free', 'Segoe Print', cursive; transform: rotate(-3deg);
+        box-shadow: 0 3px 6px rgb(0 0 0 / 25%); }
+
+      nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+      nav > :last-child { justify-self: end; }
+      nav .turns { display: flex; align-items: center; gap: 10px; }
+      #where { min-width: 74px; text-align: center; }
+      button { padding: 7px 14px; border: 1px solid #b996c8; border-radius: 9px; background: #fff; color: inherit; font: inherit; cursor: pointer; }
+      button:hover:not(:disabled) { border-color: var(--plum); background: #f7edfa; }
+      button:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
+      button:disabled { opacity: .4; cursor: default; }
+      #tear { padding: 7px 4px; white-space: nowrap; border-color: transparent; background: none; color: #6d5678; text-decoration: underline; }
+      #tear:hover { color: #a3324b; background: none; }
+      #tear[hidden] { display: none; }
+      #status { min-height: 18px; margin: 0; text-align: center; color: #5f4a69; }
+
+      @keyframes turn { from { transform: rotateY(0); } to { transform: rotateY(-105deg); } }
+      .turning { z-index: 1; animation: turn 420ms ease-in forwards; }
+      .turning.back { animation-direction: reverse; animation-timing-function: ease-out; }
+      @media (prefers-reduced-motion: reduce) { .turning { animation-duration: 1ms; } }
+    </style>
+  </head>
+  <body>
+    <main id="book" aria-live="polite"></main>
+    <p id="status" role="status"></p>
+    <nav aria-label="Pages">
+      <span></span>
+      <div class="turns">
+        <button id="back" type="button" aria-label="Previous page">‹</button>
+        <span id="where"></span>
+        <button id="forward" type="button" aria-label="Next page">›</button>
+      </div>
+      <button id="tear" type="button" hidden>Tear out</button>
+    </nav>
+    <script type="module" src="./src/diary/main.ts"></script>
+  </body>
+</html>

@@ -1,4 +1,4 @@
-import type { SettingsField, SettingsForm } from '../../../shared/types';
+import type { MemoryCounts, MemoryKind, SettingsField, SettingsForm } from '../../../shared/types';
 import { addLine, diffForm, extraAppsToLines, linesToList, listToLines, parseExtraApps } from './form-text';
 
 const api = window.nekoSettings;
@@ -69,8 +69,8 @@ function readForm(): { form: SettingsForm; badLines: number[] } {
   return { form, badLines: extra.badLines };
 }
 
-function showCounts(m: { messages: number; facts: number; persistent: boolean }): void {
-  const base = `${m.messages} messages and ${m.facts} facts saved.`;
+function showCounts(m: MemoryCounts): void {
+  const base = `${m.messages} messages, ${m.facts} facts and ${m.pages} diary pages saved.`;
   (el('forgetFacts') as HTMLButtonElement).disabled = m.facts === 0;
   el('memoryCounts').textContent = m.persistent ? base : `${base} (memory is not saved to disk)`;
 }
@@ -143,7 +143,7 @@ async function save(): Promise<void> {
   setStatus(result.message ?? (badLines.length > 0 ? 'Fix the marked fields.' : 'Could not save.'), true);
 }
 
-async function clear(kind: 'conversation' | 'facts'): Promise<void> {
+async function clear(kind: MemoryKind): Promise<void> {
   const counts = await api.clearMemory(kind);
   if (counts) showCounts(counts);
 }
@@ -165,6 +165,7 @@ async function init(): Promise<void> {
   });
   el('forgetConversations').addEventListener('click', () => void clear('conversation'));
   el('forgetFacts').addEventListener('click', () => void clear('facts'));
+  el('forgetDiary').addEventListener('click', () => void clear('diary'));
 
   for (const id of pickable) {
     const select = document.querySelector<HTMLSelectElement>(`select[data-pick="${id}"]`);

@@ -12,6 +12,7 @@ export default defineConfig({
           index: resolve(__dirname, 'src/preload/index.ts'),
           settings: resolve(__dirname, 'src/preload/settings.ts'),
           outfits: resolve(__dirname, 'src/preload/outfits.ts'),
+          diary: resolve(__dirname, 'src/preload/diary.ts'),
           setup: resolve(__dirname, 'src/preload/setup.ts')
         }
       }
@@ -27,6 +28,7 @@ export default defineConfig({
           index: resolve(__dirname, 'src/renderer/index.html'),
           settings: resolve(__dirname, 'src/renderer/settings.html'),
           outfits: resolve(__dirname, 'src/renderer/outfits.html'),
+          diary: resolve(__dirname, 'src/renderer/diary.html'),
           setup: resolve(__dirname, 'src/renderer/setup.html')
         }
       }

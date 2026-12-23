@@ -22,6 +22,7 @@ function actions(): MenuActions {
     openSetup: vi.fn(),
     openSettings: vi.fn(),
     openOutfits: vi.fn(),
+    openDiary: vi.fn(),
     quit: vi.fn()
   };
 }
@@ -34,6 +35,7 @@ describe('buildMenu', () => {
       'Be quiet for an hour',
       'Chattiness',
       'Outfits…',
+      'Her diary…',
       'separator',
       'Change hotkey…',
       'Setup…',
@@ -64,6 +66,7 @@ describe('buildMenu', () => {
       'Be quiet for an hour',
       'Chattiness',
       'Outfits…',
+      'Her diary…',
       'separator',
       'Mute voice',
       'Change hotkey…',
@@ -72,7 +75,7 @@ describe('buildMenu', () => {
       'separator',
       'Quit'
     ]);
-    expect(items[5]).toMatchObject({ type: 'checkbox', checked: false });
+    expect(items[6]).toMatchObject({ type: 'checkbox', checked: false });
   });
 
   it('hides voice items when voice is off', () => {
@@ -81,6 +84,7 @@ describe('buildMenu', () => {
       'Be quiet for an hour',
       'Chattiness',
       'Outfits…',
+      'Her diary…',
       'separator',
       'Setup…',
       'Settings…',
@@ -110,9 +114,17 @@ describe('buildMenu', () => {
     expect(a.openOutfits).toHaveBeenCalledTimes(1);
   });
 
+  it('Her diary… opens it', () => {
+    const a = actions();
+    const item = buildMenu(s, a).find((i) => i.label === 'Her diary…')!;
+    expect(item.enabled).not.toBe(false);
+    (item.click as () => void)();
+    expect(a.openDiary).toHaveBeenCalledTimes(1);
+  });
+
   it('mute click toggles', () => {
     const a = actions();
-    (buildMenu({ ...s, silent: false }, a)[5].click as () => void)();
+    (buildMenu({ ...s, silent: false }, a)[6].click as () => void)();
     expect(a.toggleMute).toHaveBeenCalled();
   });
 

@@ -18,5 +18,11 @@
     "[annoyed] Hey! Stop poking me, baka!",
     "[surprised] Eep! Don't do that!",
     "[annoyed] Poke me one more time and see what happens, dummy."
+  ],
+  "diary-open": [
+    "[embarrassed] P-put that down! It's research!",
+    "[surprised] W-wait, that's private! It's just... field notes!",
+    "[annoyed] Hey! Who said you could read that, baka?!",
+    "[embarrassed] It's not about you! It's about... a different human."
   ]
 }

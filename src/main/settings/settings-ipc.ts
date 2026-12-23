@@ -1,12 +1,12 @@
 import { IPC } from '../../shared/ipc';
-import type { MemoryCounts, SaveResult, SettingsView } from '../../shared/types';
+import type { MemoryCounts, MemoryKind, SaveResult, SettingsView } from '../../shared/types';
 
 export interface SettingsIpcDeps {
   view(): SettingsView;
   save(input: unknown): SaveResult;
   openCharacter(): void;
   /** false: the user declined. */
-  clearMemory(kind: 'conversation' | 'facts'): Promise<boolean>;
+  clearMemory(kind: MemoryKind): Promise<boolean>;
   changeHotkey(): void;
   restart(): void;
   runningApps(): string[];
@@ -33,7 +33,7 @@ export function registerSettingsIpc(ipc: IpcLike, sender: () => unknown | null, 
   handle(IPC.settingsGet, () => deps.view());
   handle(IPC.settingsSave, (input) => deps.save(input));
   handle(IPC.settingsClearMemory, async (kind): Promise<MemoryCounts | null> => {
-    if (kind !== 'conversation' && kind !== 'facts') throw new Error('bad kind');
+    if (kind !== 'conversation' && kind !== 'facts' && kind !== 'diary') throw new Error('bad kind');
     return (await deps.clearMemory(kind)) ? deps.view().memory : null;
   });
   handle(IPC.settingsRunningApps, () => deps.runningApps());

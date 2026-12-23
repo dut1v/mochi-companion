@@ -31,6 +31,8 @@ export function eventNote(e: PcEvent): string {
       return `A download just finished: "${e.file}".`;
     case 'quiet-end':
       return `The user just finished a fullscreen game or video after ${min(e.ms)} minutes.`;
+    case 'diary-open':
+      return 'The user just opened your secret diary and is reading it. You notice. React in one short flustered line and insist it is only research.';
     case 'pet':
       return 'The user is petting your head.';
     case 'poke':

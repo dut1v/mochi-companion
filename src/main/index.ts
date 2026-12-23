@@ -40,7 +40,7 @@ import {
   noticeChattiness,
   noticeEarsReady
 } from '../shared/notices';
-import type { Chattiness, HelperHealth } from '../shared/types';
+import type { Chattiness, HelperHealth, MemoryKind } from '../shared/types';
 import { createWin32Probe } from './events/win32';
 import { canDeliverReminder, createAssistant } from './assistant';
 import { openMemoryStore } from './memory/memory-store';
@@ -66,6 +66,8 @@ import { resolveAppPaths, USER_DATA_DIR_NAME } from './app-paths';
 import { ensureUserConfig, type ConfigFs } from './user-config';
 import { SettingsService } from './settings/settings-service';
 import { registerSettingsIpc } from './settings/settings-ipc';
+import { createDiary, TICK_MS } from './diary/diary';
+import { registerDiaryIpc } from './diary/diary-ipc';
 import { createPageWindow } from './page-window';
 import { runningAppChoices } from './settings/running-apps';
 import { createSetupWindow } from './setup/setup-window';
@@ -322,6 +324,15 @@ app.whenReady().then(async () => {
     minWidth: 400,
     preload: join(__dirname, '../preload/outfits.js')
   });
+  const diaryWindow = createPageWindow({
+    ...pageWindow,
+    page: 'diary.html',
+    title: "Mochi's Diary",
+    width: 540,
+    height: 740,
+    minWidth: 380,
+    preload: join(__dirname, '../preload/diary.js')
+  });
   // First setup: downloads Ollama, her model and the voice parts into %LOCALAPPDATA%\Mochi.
   const canRestart = !dev; // electron-vite owns the dev run
   const setupState = (view: SetupView) => ({ view, canRestart });
@@ -392,6 +403,10 @@ app.whenReady().then(async () => {
         openSetup: () => setupWindow.open(),
         openSettings: () => settingsWindow.open(),
         openOutfits: () => outfitsWindow.open(),
+        openDiary: () => {
+          diaryWindow.open();
+          setTimeout(() => void diary.opened(), 1500); // she needs a moment to notice
+        },
         quit: () => app.quit()
       }
     );
@@ -460,7 +475,10 @@ app.whenReady().then(async () => {
         tools: assistant.registry !== null
       }),
     tools: assistant.registry ?? undefined,
-    onExchange: (u, a, t) => assistant.keeper.record(u, a, t),
+    onExchange: (u, a, t) => {
+      diary.counter.chat();
+      assistant.keeper.record(u, a, t);
+    },
     initialHistory: assistant.keeper.initialHistory(),
     log
   });
@@ -543,6 +561,7 @@ app.whenReady().then(async () => {
       },
       show: (peek) => showOverlay(win, peek),
       unloadModels: () => {
+        diary.keeper.pause(); // a page in the middle would load the model again
         background('model unload', unloadModel(settings.ollama));
         if (settings.voice.enabled) background('whisper unload', helperClient.sttUnload(), ' (helper unavailable?)');
       },
@@ -554,6 +573,30 @@ app.whenReady().then(async () => {
     settings.quiet // live: a change from the settings window counts at the next sample
   );
   quiet = quietMode;
+  // Her secret diary: the program counts the day's facts, she writes the page once the day is over.
+  const talkSwitches = (): boolean => settings.events.enabled && !eventLoop.snoozed && !quietMode.active && !runner.busy;
+  const diaryChanged = (): void => {
+    const wc = diaryWindow.current()?.webContents;
+    if (wc && !wc.isDestroyed()) wc.send(IPC.diaryChanged);
+  };
+  const diary = createDiary({
+    path: join(app.getPath('userData'), 'diary.json'),
+    chat: createOllamaChat(settings.ollama),
+    games: () => settings.quiet.games,
+    programOf: (pid) => probe?.programOf(pid) ?? null,
+    date: () => new Date(),
+    idle: () => !quietMode.active && !runner.busy && Date.now() - runner.lastUserTurnAt > 60_000,
+    modelLoaded: () => isModelLoaded(settings.ollama),
+    mayTalk: talkSwitches,
+    speak: (e) => speaker.speak(e),
+    onPage: diaryChanged,
+    log
+  });
+  const diaryTimer = setInterval(() => void diary.tick(), TICK_MS);
+  app.on('will-quit', () => {
+    clearInterval(diaryTimer);
+    diary.close();
+  });
   let dozing = false;
   const eventLoop = new EventLoop({
     probe,
@@ -573,6 +616,7 @@ app.whenReady().then(async () => {
       dozing = on;
       send(IPC.doze, on);
     },
+    watch: (s) => diary.counter.sample(s),
     log
   });
   loop = eventLoop;
@@ -624,6 +668,8 @@ app.whenReady().then(async () => {
     if (e.sender !== win.webContents) return;
     const t = parseTouch(raw);
     if (!t) return;
+    if (t.kind === 'pet') diary.counter.pet();
+    else diary.counter.poke();
     const verdict = touchWords.consider(Date.now(), {
       enabled: settings.events.enabled,
       chattiness: eventLoop.chattiness,
@@ -664,25 +710,38 @@ app.whenReady().then(async () => {
     apply: {
       chattiness: applyChattiness, // the file is already written by the service
       outfit: () => {
+        diary.counter.outfit(WARDROBE[settings.outfit].name);
         if (!win.isDestroyed()) win.webContents.reload(); // the overlay asks for her files when it loads
       }
     },
     log
   });
-  const forgetQuestion = (kind: 'conversation' | 'facts'): Electron.MessageBoxOptions => ({
+  const forgetTexts = (kind: MemoryKind): { message: string; detail: string } => {
+    const { facts } = store.counts();
+    switch (kind) {
+      case 'conversation':
+        return {
+          message: 'Forget all your conversations with Mochi?',
+          detail: "She won't remember what you talked about. Facts about you stay. This can't be undone."
+        };
+      case 'facts':
+        return {
+          message: 'Forget everything Mochi knows about you?',
+          detail: `All ${facts} ${facts === 1 ? 'fact' : 'facts'} will be deleted. This can't be undone.`
+        };
+      case 'diary':
+        return {
+          message: "Burn Mochi's diary?",
+          detail: "Every page and everything counted for the next ones will be deleted. This can't be undone."
+        };
+    }
+  };
+  const forgetQuestion = (kind: MemoryKind): Electron.MessageBoxOptions => ({
     type: 'warning',
     buttons: ['Forget', 'Cancel'],
     defaultId: 1,
     cancelId: 1,
-    ...(kind === 'conversation'
-      ? {
-          message: 'Forget all your conversations with Mochi?',
-          detail: "She won't remember what you talked about. Facts about you stay. This can't be undone."
-        }
-      : {
-          message: 'Forget everything Mochi knows about you?',
-          detail: `All ${store.counts().facts} ${store.counts().facts === 1 ? 'fact' : 'facts'} will be deleted. This can't be undone.`
-        })
+    ...forgetTexts(kind)
   });
   registerSetupIpc(ipcMain, () => setupWindow.current()?.webContents ?? null, {
     view: () => setupState(setup.view()),
@@ -702,7 +761,7 @@ app.whenReady().then(async () => {
     view: () => ({
       form: settingsService.form(),
       hotkey: capture?.current ?? null,
-      memory: { ...store.counts(), persistent: store.persistent },
+      memory: { ...store.counts(), pages: diary.keeper.view().pages.length, persistent: store.persistent },
       canRestart: !dev
     }),
     save: (input) => settingsService.save(input),
@@ -721,6 +780,10 @@ app.whenReady().then(async () => {
         conversation.clearHistory();
         assistant.keeper.clearConversation();
         log('[memory] conversation cleared');
+      } else if (kind === 'diary') {
+        diary.keeper.clear();
+        diaryChanged();
+        log('[diary] cleared');
       } else {
         store.clearFacts();
         log('[memory] facts cleared');
@@ -749,6 +812,23 @@ app.whenReady().then(async () => {
     wear: (outfit) => {
       const saved = settingsService.save({ outfit });
       return saved.ok ? null : (saved.message ?? 'She could not change.');
+    }
+  });
+
+  registerDiaryIpc(ipcMain, () => diaryWindow.current()?.webContents ?? null, {
+    view: () => diary.keeper.view(),
+    tear: async (day) => {
+      const question: Electron.MessageBoxOptions = {
+        type: 'warning',
+        buttons: ['Tear it out', 'Keep it'],
+        defaultId: 1,
+        cancelId: 1,
+        message: 'Tear this page out of her diary?',
+        detail: "She will not write it again. This can't be undone."
+      };
+      const parent = diaryWindow.current();
+      const { response } = parent ? await dialog.showMessageBox(parent, question) : await dialog.showMessageBox(question);
+      return response === 0 ? diary.keeper.tear(day) : null;
     }
   });
 

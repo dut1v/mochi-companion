@@ -161,8 +161,11 @@ export type SettingsPatch = Partial<SettingsForm>;
 export interface MemoryCounts {
   messages: number;
   facts: number;
+  pages: number; // of her diary
   persistent: boolean;
 }
+/** What the settings window can make her forget. */
+export type MemoryKind = 'conversation' | 'facts' | 'diary';
 export interface SettingsView {
   form: SettingsForm;
   hotkey: string | null;
