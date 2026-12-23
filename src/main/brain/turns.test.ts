@@ -396,6 +396,32 @@ describe('TurnRunner', () => {
     expect(t.runner.lastUserTurnAt).toBe(-Infinity);
     expect(before).toBe(1234);
   });
+  it('cut ends the turn and tells the bubble, which would wait for the rest of the reply otherwise', async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((r) => (release = r));
+    const { runner, out } = setup({
+      gen: async function* () {
+        yield { type: 'text', delta: 'Half a sen' };
+        await held;
+        yield { type: 'text', delta: 'tence.' };
+        yield { type: 'done', text: 'Half a sentence.' };
+      }
+    });
+    const id = runner.start({ text: 'hi' });
+    await vi.waitFor(() => expect(out.length).toBeGreaterThan(0));
+    runner.cut();
+    expect(runner.busy).toBe(false);
+    release();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(out.at(-1)).toEqual({ type: 'cut', requestId: id });
+  });
+
+  it('cut with nothing to end says nothing', () => {
+    const { runner, out } = setup({});
+    runner.cut();
+    expect(out).toEqual([]);
+  });
+
   it('interrupt frees busy', () => {
     const { runner } = setup({ gen: hang });
     runner.start({ text: 'a' });

@@ -239,6 +239,15 @@ export function createChat({ root, setWindowForced, voice }: ChatDeps): Chat {
       case 'speech-end':
         turn.speechEnd(e.count);
         break;
+      case 'cut':
+        gate.cancel();
+        turn.interrupt();
+        bubble.hideNow();
+        waiting = false;
+        eventPending = false;
+        greeting.drop();
+        settle();
+        break;
     }
   }
 

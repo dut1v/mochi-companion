@@ -52,11 +52,13 @@ export type ConversationEvent =
 export type SpeechEvent = { type: 'audio'; seq: number; wav: Uint8Array; mouth?: boolean } | { type: 'speech-end'; count: number };
 /** First event of a turn that Mochi starts herself (a reaction to something on the PC). `greet`: the line says hello. */
 export type TurnStartEvent = { type: 'start'; greet?: true };
-export type ReplyEvent = (ConversationEvent | SpeechEvent | TurnStartEvent) & { requestId: number };
-/** A ready-made reply line (used instead of asking the model). */
+/** Main ended the turn before its reply was over: nothing more comes. */
+export type TurnCutEvent = { type: 'cut' };
+export type ReplyEvent = (ConversationEvent | SpeechEvent | TurnStartEvent | TurnCutEvent) & { requestId: number };
 /** Why nothing came of listening: no microphone, or only silence. */
 export type ListenTrouble = 'mic' | 'heardNothing';
 
+/** A ready-made reply line (used instead of asking the model). */
 export interface CannedLine {
   emotion: Emotion;
   text: string;

@@ -104,6 +104,13 @@ export class TurnRunner {
     this.deps.conversation.cancel();
   }
 
+  /** Like interrupt, when it is not the overlay that asks: the bubble has to be told, or it waits for the rest of the reply. */
+  cut(): void {
+    if (!this.busy) return;
+    this.interrupt();
+    this.deps.emit({ type: 'cut', requestId: this.id });
+  }
+
   private launch(input: RunInput): number {
     const controller = new AbortController();
     this.controller = controller;

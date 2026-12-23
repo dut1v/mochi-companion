@@ -765,7 +765,7 @@ app.whenReady().then(async () => {
         if (!win.isDestroyed()) win.webContents.reload(); // the overlay asks for her files when it loads
       },
       personality: () => {
-        runner.interrupt(); // whoever she was does not finish the sentence
+        runner.cut(); // whoever she was does not finish the sentence
         conversation.refresh();
         noticeChannel.post(persona.hello());
       }
@@ -834,7 +834,7 @@ app.whenReady().then(async () => {
       const { response } = parent ? await dialog.showMessageBox(parent, question) : await dialog.showMessageBox(question);
       if (response !== 0) return false;
       if (kind === 'conversation') {
-        runner.interrupt();
+        runner.cut();
         conversation.clearHistory();
         assistant.keeper.clearConversation();
         log('[memory] conversation cleared');

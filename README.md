@@ -2,7 +2,7 @@
 
 [Русская версия](README.ru.md)
 
-Mochi is a desktop companion: a drawn (Live2D) tsundere catgirl who lives on top of your windows, talks with you,
+Mochi is a desktop companion: a drawn (Live2D) catgirl who lives on top of your windows, talks with you,
 comments on what you do and can open apps and sites when you ask. Everything runs on your own PC,
 with no cloud and no account. She speaks English.
 
@@ -28,6 +28,8 @@ with no cloud and no account. She speaks English.
 - **Double-click** Mochi to type to her.
 - **Right-click** her (or the tray icon) for her menu: **Outfits** (click a picture and she changes), **Her diary**, how often she
   talks on her own, **Silent for an hour**, **Hide her**, **Settings** and **Quit**.
+- **Settings → Personality**: pick who she is. Tsundere, Deredere, Kuudere, Dandere, Himedere, Nemuidere, Onee-san, Chuunibyou,
+  or **My own**, a text file where you describe her yourself. She changes at once and still remembers you.
 - **Settings** save as you change them: your name, the talk key, ignored apps, games, the apps she opens, her memory and the downloads.
 - **Her diary:** once a day is over, she writes a short page about it: what you played, how often you petted her, how late
   it got. A page can be torn out; Settings → Memory → **Burn it** erases it all.
