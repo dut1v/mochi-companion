@@ -11,6 +11,8 @@ export interface SettingsServiceDeps {
     chattiness(c: Chattiness): void;
     /** She changes into `settings.outfit`. */
     outfit(): void;
+    /** She becomes `settings.personality`. */
+    personality(): void;
   };
   log(l: string): void;
 }
@@ -72,6 +74,7 @@ export class SettingsService {
 
     if (changed.includes('chattiness')) d.apply.chattiness(d.settings.events.chattiness);
     if (changed.includes('outfit')) d.apply.outfit();
+    if (changed.includes('personality')) d.apply.personality();
 
     let warning: string | undefined;
     if (changed.includes('autostart')) {

@@ -1,7 +1,7 @@
 import type { ChatFn, DiaryView } from '../../shared/types';
 import { dayFacts, type Fact } from './day-facts';
 import type { DiaryStore } from './diary-store';
-import { cleanPage, PAGE_MAX, pageMessages, pageProblem, plainPage } from './page-text';
+import { cleanPage, PAGE_MAX, pageMessages, pageProblem, plainPage, type DiaryVoice } from './page-text';
 
 export const WRITE_TIMEOUT_MS = 60_000;
 /** Pause after the model failed. */
@@ -16,6 +16,8 @@ export interface DiaryKeeperDeps {
   now(): number;
   /** The model is loaded and nothing else is going on. */
   canWrite(): Promise<boolean>;
+  /** How she writes: as who she is now. */
+  voice(): DiaryVoice;
   /** A page was added. */
   onPage?(): void;
   log(line: string): void;
@@ -115,7 +117,7 @@ export class DiaryKeeper {
       if (problem === null) text = page;
       else this.deps.log(`[diary] a page was not accepted: ${problem}`);
     }
-    this.deps.store.addPage(day, text ?? plainPage(day, facts));
+    this.deps.store.addPage(day, text ?? plainPage(day, facts, this.deps.voice()));
     this.deps.store.flush();
     this.deps.log(`[diary] page for ${day} written (${facts.length} facts${text === null ? ', without the model' : ''})`);
     this.deps.onPage?.();
@@ -127,7 +129,7 @@ export class DiaryKeeper {
     const timer = setTimeout(() => abort.abort(), WRITE_TIMEOUT_MS);
     let text = '';
     try {
-      for await (const chunk of this.deps.chat(pageMessages(day, facts), abort.signal)) {
+      for await (const chunk of this.deps.chat(pageMessages(day, facts, this.deps.voice()), abort.signal)) {
         if (abort.signal.aborted) break;
         if (chunk.type === 'text') text += chunk.delta;
         if (text.length > PAGE_MAX * 2) break; // far too long: refused below

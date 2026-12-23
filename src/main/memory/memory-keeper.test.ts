@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatChunk, ChatFn, ChatMessage } from '../../shared/types';
 import { openMemoryStore, type MemoryStore } from './memory-store';
-import { MemoryKeeper, SUMMARY_BATCH_MAX, SUMMARY_PROMPT, SUMMARY_TIMEOUT_MS } from './memory-keeper';
+import { eventMessage } from '../brain/conversation';
+import { MemoryKeeper, SAID_LINES, SUMMARY_BATCH_MAX, SUMMARY_PROMPT, SUMMARY_TIMEOUT_MS } from './memory-keeper';
 
 function chatReturning(reply: string | Error, calls: { messages: ChatMessage[]; opts?: unknown }[] = []): ChatFn {
   return async function* (messages, _signal, opts): AsyncIterable<ChatChunk> {
@@ -265,5 +266,95 @@ describe('MemoryKeeper', () => {
     const k2 = make(store, chatReturning('Fresh'));
     await k2.maybeSummarize();
     expect(store.recentSummaries(3).map((s) => s.text)).toEqual(['Fresh']);
+  });
+});
+
+describe('MemoryKeeper.chatFor: the chat belongs to who she was in it', () => {
+  const hello = { emotion: 'neutral', text: 'You are back.' } as const;
+  const opening = [
+    { role: 'user', content: eventMessage('The user is here and looks at you.') },
+    { role: 'assistant', content: '[neutral] You are back.' },
+  ];
+  const store = () => openMemoryStore(':memory:', () => {});
+
+  it('a new chat begins with her real hello, and goes on after a restart', () => {
+    const s = store();
+    const k = make(s, chatReturning('x'));
+    expect(k.chatFor('kuudere', hello)).toEqual(opening);
+    expect(k.chatFor('kuudere', hello)).toBeNull();
+    k.record('hi', '[neutral] Hello.');
+    expect(make(s, chatReturning('x')).chatFor('kuudere', hello)).toEqual([...opening, { role: 'user', content: 'hi' }, { role: 'assistant', content: '[neutral] Hello.' }]);
+  });
+
+  it('a chat longer than what she sees does not begin with a hello', () => {
+    const s = store();
+    fill(s, 30);
+    expect(make(s, chatReturning('x')).chatFor('tsundere', hello)![0]).toEqual({ role: 'user', content: 'u10' });
+  });
+
+  it('the chat from before there were personalities stays hers, unless she is someone new', () => {
+    for (const [who, kept] of [['tsundere', true], ['own:0123456789abcdef', true], ['deredere', false]] as const) {
+      const s = store();
+      fill(s, 4);
+      const chat = make(s, chatReturning('x')).chatFor(who, hello)!;
+      expect(chat.some((m) => m.content === '[happy] a1'), who).toBe(kept);
+    }
+  });
+
+  it('as someone else she does not see her old replies, and not after switching back either; nothing is deleted', () => {
+    const s = store();
+    const k = make(s, chatReturning('x'));
+    k.chatFor('tsundere', hello);
+    k.record('hi', '[annoyed] Hmph, baka.');
+    expect(k.chatFor('kuudere', hello)).toEqual(opening);
+    k.record('how are you', '[neutral] Fine.');
+    expect(k.chatFor('tsundere', hello)).toEqual(opening);
+    expect(s.counts().messages).toBe(4);
+  });
+
+  it('she still knows what the user said, without the commands and without her own words', () => {
+    const s = store();
+    const k = make(s, chatReturning('x'));
+    k.chatFor('tsundere', hello);
+    k.record('Я сегодня\nочень устал', '[annoyed] Hmph, baka.');
+    k.record('открой блокнот', '[annoyed] Fine.');
+    k.record('x'.repeat(300), '[annoyed] What?');
+    expect(k.promptMemory().summaries).toEqual([]); // still in the chat itself
+    k.chatFor('kuudere', hello);
+    k.record('new', '[neutral] Yes.');
+    expect(k.promptMemory().summaries).toEqual([`Before this the user said: Я сегодня очень устал; ${'x'.repeat(100)}…`]);
+  });
+
+  it('only the last few of those lines, and none that a summary already covers', () => {
+    const s = store();
+    fill(s, 40);
+    const k = make(s, chatReturning('x'));
+    s.addSummary('They chat.', 30, 1);
+    k.chatFor('kuudere', hello);
+    expect(k.promptMemory().summaries).toEqual(['They chat.', 'Before this the user said: u30; u32; u34; u36; u38']);
+    fill(s, 40);
+    k.chatFor('deredere', hello);
+    expect(k.promptMemory().summaries[1]!.split(';')).toHaveLength(SAID_LINES);
+  });
+
+  it('after "Forget conversations" she says hello again and remembers no lines', () => {
+    const s = store();
+    const k = make(s, chatReturning('x'));
+    k.chatFor('tsundere', hello);
+    k.record('hi', '[annoyed] Hmph.');
+    k.chatFor('kuudere', hello);
+    k.clearConversation();
+    expect(k.chatFor('kuudere', hello)).toEqual(opening);
+    expect(k.promptMemory().summaries).toEqual([]);
+  });
+
+  it('a broken database: she still changes, for this session', () => {
+    const s = store();
+    const logs: string[] = [];
+    const k = make({ ...s, chat: () => { throw new Error('disk'); }, startChat: () => { throw new Error('disk'); } }, chatReturning('x'), true, logs);
+    expect(k.chatFor('kuudere', hello)).toEqual(opening);
+    expect(k.chatFor('kuudere', hello)).toBeNull();
+    expect(k.chatFor('deredere', hello)).toEqual(opening);
+    expect(logs[0]).toContain('disk');
   });
 });

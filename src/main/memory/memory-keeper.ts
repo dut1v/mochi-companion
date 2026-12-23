@@ -1,11 +1,15 @@
-import type { ChatFn, ChatMessage, ToolRecord } from '../../shared/types';
-import { isRefusedExchange, withoutRefusalSentences } from '../brain/refusals';
+import type { CannedLine, ChatFn, ChatMessage, ToolRecord } from '../../shared/types';
+import { eventMessage } from '../brain/conversation';
+import { asksForAction, isRefusedExchange, withoutRefusalSentences } from '../brain/refusals';
 import type { MemoryStore, StoredMessage } from './memory-store';
 
 export const HISTORY_LOAD = 20;
 export const SUMMARY_TRIGGER = 40;
 export const SUMMARIES_IN_PROMPT = 3;
 const SUMMARY_MAX = 600;
+/** As someone new she is told this many of the last things the user said before, each cut to SAID_MAX. */
+export const SAID_LINES = 8;
+const SAID_MAX = 100;
 /** A summary request that takes longer than this is given up (and retried at the next record). */
 export const SUMMARY_TIMEOUT_MS = 90_000;
 /** One summary run covers at most this many of the oldest unsummarized messages, so failures do not grow the request. */
@@ -43,12 +47,61 @@ export class MemoryKeeper {
   private promptFailed = false;
   /** Bumped by clearConversation: a summary started in an older epoch is dropped when it finishes. */
   private epoch = 0;
+  /** Who the chat in use belongs to; null: none was asked for yet, or it was cleared. */
+  private who: string | null = null;
 
   constructor(private readonly deps: MemoryKeeperDeps) {}
 
+  /**
+   * The chat for who she is now (a persona key): null while it goes on, else the messages to begin with.
+   * She copies the tone of her own earlier replies, so as someone else she must not see them; nothing is deleted.
+   * A chat begins with her real hello: from an empty one she calls tools nobody asked for, and invented examples
+   * become false memories.
+   */
+  chatFor(who: string, hello: CannedLine): ChatMessage[] | null {
+    if (who === this.who) return null;
+    this.who = who;
+    const opening: ChatMessage[] = [
+      { role: 'user', content: eventMessage('The user is here and looks at you.') },
+      { role: 'assistant', content: `[${hello.emotion}] ${hello.text}` },
+    ];
+    const { store } = this.deps;
+    try {
+      const chat = store.chat();
+      if (chat?.who !== who) {
+        // Chats from before there were personalities belong to the tsundere, or to the user's own character.
+        const goesOn = chat === null && (who === 'tsundere' || who.startsWith('own:'));
+        store.startChat(who, goesOn ? 0 : store.lastMessageId());
+      }
+      const whole = store.recentMessages(HISTORY_LOAD, this.chatStart()).length < HISTORY_LOAD;
+      return whole ? [...opening, ...this.initialHistory()] : this.initialHistory();
+    } catch (e) {
+      this.deps.log(`[memory] could not switch the chat: ${e instanceof Error ? e.message : String(e)}`);
+      return opening;
+    }
+  }
+
+  private chatStart(): number {
+    return this.deps.store.chat()?.afterId ?? 0;
+  }
+
+  /** What the user said before this chat began and no summary covers yet: their words only, without commands. */
+  private saidBefore(): string[] {
+    const start = this.chatStart();
+    if (start === 0) return [];
+    const said = this.deps.store
+      .unsummarized()
+      .filter((m) => m.id <= start && m.role === 'user' && !asksForAction(m.content))
+      .slice(-SAID_LINES)
+      .map((m) => m.content.replace(/\s+/g, ' ').trim())
+      .map((t) => (t.length > SAID_MAX ? `${t.slice(0, SAID_MAX)}…` : t));
+    return said.length > 0 ? [`Before this the user said: ${said.join('; ')}`] : [];
+  }
+
+  /** The last messages of the chat that goes on. */
   initialHistory(): ChatMessage[] {
     const out: ChatMessage[] = [];
-    for (const m of this.deps.store.recentMessages(HISTORY_LOAD)) {
+    for (const m of this.deps.store.recentMessages(HISTORY_LOAD, this.chatStart())) {
       // The LIMIT may cut in the middle of an exchange: history starts at a user message.
       if (out.length === 0 && m.role !== 'user') continue;
       if (m.role === 'assistant' && m.tools && m.tools.length > 0) {
@@ -99,9 +152,10 @@ export class MemoryKeeper {
     }
   }
 
-  /** Forgets all messages and summaries; a summary still in flight is dropped. */
+  /** Forgets all messages and summaries; a summary still in flight is dropped. The chat begins anew. */
   clearConversation(): void {
     this.epoch++;
+    this.who = null;
     this.deps.store.clearConversation();
   }
 
@@ -110,7 +164,10 @@ export class MemoryKeeper {
     try {
       return {
         facts: this.deps.store.facts().map((f) => f.text),
-        summaries: this.deps.store.recentSummaries(SUMMARIES_IN_PROMPT).map((s) => withoutRefusalSentences(s.text)).filter((t) => t !== ''),
+        summaries: [
+          ...this.deps.store.recentSummaries(SUMMARIES_IN_PROMPT).map((s) => withoutRefusalSentences(s.text)).filter((t) => t !== ''),
+          ...this.saidBefore(),
+        ],
       };
     } catch (e) {
       if (!this.promptFailed) {

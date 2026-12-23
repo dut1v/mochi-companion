@@ -27,19 +27,9 @@ import { SoundPicker } from './sounds/sound-picker';
 import { isAllowedPermission } from './permissions';
 import { HotkeyCapture, chooseStartupHotkey } from './voice/hotkey-capture';
 import { saveSetting, saveSettings } from './settings-file';
-import {
-  NOTICE_ALREADY_HERE,
-  NOTICE_CHARACTER_BROKEN,
-  NOTICE_EARS_WAKING,
-  NOTICE_MEMORY_BROKEN,
-  NOTICE_NO_EARS,
-  NOTICE_NO_MODEL,
-  NOTICE_OLD_BUILD,
-  NOTICE_SNOOZE_OFF,
-  NOTICE_SNOOZE_ON,
-  noticeChattiness,
-  noticeEarsReady
-} from '../shared/notices';
+import type { Personality } from '../shared/personalities';
+import { createNotices } from './personality/notices';
+import { createPersona, firstPersonality } from './personality/persona';
 import type { Chattiness, HelperHealth, MemoryKind } from '../shared/types';
 import { createWin32Probe } from './events/win32';
 import { canDeliverReminder, createAssistant } from './assistant';
@@ -50,7 +40,7 @@ import { runNvidiaSmi } from './tools/status';
 import { captureScreen } from './tools/screen';
 import { createPresenceStore, PresenceTracker } from './events/presence-tracker';
 import { Director } from './director/director';
-import { loadEventLines, LinePicker } from './events/event-lines';
+import { LinePicker } from './events/event-lines';
 import { EventSpeaker } from './events/event-speaker';
 import { parseTouch, TouchWords } from './events/touch-words';
 import { EventLoop, createLoadSampler } from './events/event-loop';
@@ -266,15 +256,43 @@ app.whenReady().then(async () => {
       characterBrokenPending = true;
       return;
     }
-    noticeChannel.post(NOTICE_CHARACTER_BROKEN);
+    noticeChannel.post(say.characterBroken());
   };
-  const characterFile = new CharacterFile(paths.characterFile, {
-    read: (p) => readFileSync(p, 'utf8'),
-    mtime: realFs.mtime,
-    onBroken: postCharacterBroken,
-    log: (l) => console.error(l)
-  });
-  characterFile.get(); // detect a broken file at startup
+  // Settings from before there were personalities: decided once, then it is the user's choice.
+  const readText = (p: string): string | null => {
+    try {
+      return readFileSync(p, 'utf8');
+    } catch {
+      return null;
+    }
+  };
+  const first = firstPersonality(readText(paths.settingsFile), readText(paths.characterFile));
+  if (first) {
+    settings.personality = first;
+    try {
+      saveSettings(paths.settingsFile, [{ path: ['personality'], value: first }]);
+    } catch {
+      console.warn('[config] could not save who she is');
+    }
+  }
+  const sheets = new Map<Personality, CharacterFile>();
+  const sheetOf = (p: Personality) => {
+    let file = sheets.get(p);
+    if (!file) {
+      const own = p === 'own';
+      file = new CharacterFile(own ? paths.characterFile : join(paths.personalitiesDir, `${p}.md`), {
+        read: (path) => readFileSync(path, 'utf8'),
+        mtime: own ? realFs.mtime : () => 0, // only the user's own file changes while she runs
+        onBroken: own ? postCharacterBroken : () => {},
+        log: (l) => console.error(l)
+      });
+      sheets.set(p, file);
+    }
+    return file.get();
+  };
+  const persona = createPersona({ current: () => settings.personality, sheet: sheetOf });
+  const say = createNotices(persona.words);
+  persona.sheet(); // detect a broken file at startup
 
   const settingsPath = paths.settingsFile;
   const log = (line: string): void => console.log(line);
@@ -295,7 +313,7 @@ app.whenReady().then(async () => {
   const applyChattiness = (c: Chattiness): void => {
     loop?.setChattiness(c);
     settings.events.chattiness = c;
-    notices?.post(noticeChattiness(c));
+    notices?.post(say.chattiness(c));
   };
   const changeHotkey = (): void => {
     if (win.isDestroyed()) return;
@@ -373,7 +391,7 @@ app.whenReady().then(async () => {
     setQuiet: (on) => quiet?.setManual(on, Date.now()),
     snooze: (on) => {
       loop?.snooze(on);
-      notices?.post(on ? NOTICE_SNOOZE_ON : NOTICE_SNOOZE_OFF);
+      notices?.post(say.snooze(on));
     },
     setChattiness: (c: Chattiness) => {
       if (c === (loop?.chattiness ?? settings.events.chattiness)) return;
@@ -414,6 +432,7 @@ app.whenReady().then(async () => {
     view: () => {
       const until = loop?.silentUntil ?? null;
       return menuView({
+        words: persona.words().menu,
         outfit: WARDROBE[settings.outfit].name,
         picture: readCard(paths.contentRoot, settings.outfit),
         newPage: diary.keeper.newPage,
@@ -468,7 +487,8 @@ app.whenReady().then(async () => {
         notificationState: probe?.notificationState() ?? 0,
         quietAuto: (quiet?.active ?? false) && quiet?.reason === 'auto'
       }),
-    deliver: (n, r) => {
+    deliver: (r, missedAt) => {
+      const n = say.reminder(r, missedAt);
       quietMode.showForNotice(Date.now());
       noticeChannel.post(n);
       conversation.remember(`Reminder: ${r.text}`, { emotion: n.emotion, text: n.text });
@@ -487,21 +507,23 @@ app.whenReady().then(async () => {
   const conversation = new Conversation({
     chat: createOllamaChat(settings.ollama),
     systemPrompt: () =>
-      buildSystemPrompt(characterFile.get(), {
+      buildSystemPrompt(persona.sheet(), {
         userName: settings.userName,
         now: new Date(),
         activity: loop?.activity() ?? null,
         ...assistant.keeper.promptMemory(),
-        tools: assistant.registry !== null
+        tools: assistant.registry !== null,
+        onIt: persona.words().onIt
       }),
     tools: assistant.registry ?? undefined,
     onExchange: (u, a, t) => {
       diary.counter.chat();
       assistant.keeper.record(u, a, t);
     },
-    initialHistory: assistant.keeper.initialHistory(),
+    renew: () => assistant.keeper.chatFor(persona.key(), persona.hello()),
     log
   });
+  conversation.refresh(); // the chat from last time, if she is still who she was in it
   // Quiet mode with no peek: models stay unloaded (startup warm-up and Whisper must not undo the unload).
   const quietHidden = (): boolean => quiet !== undefined && quiet.active && !quiet.peeking;
   // Quiet mode may have started while the warm-up was in flight: the model it loaded must not stay in memory.
@@ -530,6 +552,11 @@ app.whenReady().then(async () => {
   notices = noticeChannel;
   ipcMain.on(IPC.rendererReady, () => noticeChannel.setReady(true));
   win.webContents.on('did-start-loading', () => noticeChannel.setReady(false));
+  ipcMain.on(IPC.listenTrouble, (e, what: unknown) => {
+    if (e.sender !== win.webContents) return;
+    if (what === 'mic') noticeChannel.post(say.mic());
+    else if (what === 'heardNothing') noticeChannel.post(say.heardNothing());
+  });
   ipcMain.handle(IPC.voiceConfig, () => ({
     enabled: settings.voice.enabled,
     volume: settings.voice.volume,
@@ -546,7 +573,7 @@ app.whenReady().then(async () => {
   }
   const runner = registerBrainIpc(
     win,
-    (emit) => new TurnRunner({ conversation, voice, sounds, isMuted: () => muted || silent, emit, log })
+    (emit) => new TurnRunner({ conversation, voice, notices: say, sounds, isMuted: () => muted || silent, emit, log })
   );
 
   // --- Stage 5: events, director, quiet mode ---
@@ -554,7 +581,7 @@ app.whenReady().then(async () => {
     longSessionHours: settings.events.longSessionHours,
     store: createPresenceStore(join(app.getPath('userData'), 'presence.json'), log)
   });
-  const picker = new LinePicker(loadEventLines(paths.eventLinesFile, log));
+  const picker = new LinePicker(() => persona.words().events);
   const speaker = new EventSpeaker({ runner, modelLoaded: () => isModelLoaded(settings.ollama),
     canStart: () => !(quiet?.active ?? false),
     picker,
@@ -612,6 +639,7 @@ app.whenReady().then(async () => {
     modelLoaded: () => isModelLoaded(settings.ollama),
     mayTalk: talkSwitches,
     speak: (e) => speaker.speak(e),
+    voice: () => persona.words().diary,
     onPage: diaryChanged,
     log
   });
@@ -652,13 +680,13 @@ app.whenReady().then(async () => {
     if (loopStarted) return;
     loopStarted = true;
     rendererSeen = true;
-    if (characterBrokenPending) noticeChannel.post(NOTICE_CHARACTER_BROKEN);
+    if (characterBrokenPending) noticeChannel.post(say.characterBroken());
     characterBrokenPending = false;
-    if (noModel) noticeChannel.post(NOTICE_NO_MODEL);
-    if (built === 'failed') noticeChannel.post(NOTICE_OLD_BUILD);
+    if (noModel) noticeChannel.post(say.noModel());
+    if (built === 'failed') noticeChannel.post(say.oldBuild());
     eventLoop.start();
     assistant.scheduler.start(appStartedAt);
-    if (!store.persistent) noticeChannel.post(NOTICE_MEMORY_BROKEN); // reminders and memory will not survive a restart
+    if (!store.persistent) noticeChannel.post(say.memoryBroken()); // reminders and memory will not survive a restart
   });
   app.on('will-quit', () => eventLoop.stop());
   // Windows can demote her below a normal window although she is still WS_EX_TOPMOST: re-assert only after detecting it
@@ -722,7 +750,7 @@ app.whenReady().then(async () => {
   // A second launch (the shortcut clicked again) quits at once: she shows up, even in quiet mode, and says so.
   app.on('second-instance', () => {
     quietMode.showForNotice(Date.now());
-    noticeChannel.post(NOTICE_ALREADY_HERE);
+    noticeChannel.post(say.alreadyHere());
   });
 
   // --- Stage 7: the settings window ---
@@ -735,6 +763,11 @@ app.whenReady().then(async () => {
       outfit: () => {
         diary.counter.outfit(WARDROBE[settings.outfit].name);
         if (!win.isDestroyed()) win.webContents.reload(); // the overlay asks for her files when it loads
+      },
+      personality: () => {
+        runner.interrupt(); // whoever she was does not finish the sentence
+        conversation.refresh();
+        noticeChannel.post(persona.hello());
       }
     },
     log
@@ -877,10 +910,10 @@ app.whenReady().then(async () => {
         quiet?.hotkey(Date.now());
         const action = hotkeyAction(voice.status, voice.sttReady);
         if (action === 'listen') send(IPC.voiceHotkey);
-        else if (action === 'waking') noticeChannel.post(NOTICE_EARS_WAKING);
-        else if (action === 'no-ears') noticeChannel.post(NOTICE_NO_EARS);
+        else if (action === 'waking') noticeChannel.post(say.earsWaking());
+        else if (action === 'no-ears') noticeChannel.post(say.noEars());
       });
-    const startup = chooseStartupHotkey(settings.voice.hotkey, register);
+    const startup = chooseStartupHotkey(settings.voice.hotkey, register, say);
     console.log(
       startup.hotkey ? `[voice] hotkey ${startup.hotkey} registered` : `[voice] hotkey ${settings.voice.hotkey} NOT registered (taken)`
     );
@@ -893,6 +926,7 @@ app.whenReady().then(async () => {
           saveSetting(settingsPath, 'voice', 'hotkey', acc);
           settings.voice.hotkey = acc;
         },
+        notices: say,
         notify: (n) => noticeChannel.post(n),
         setTimer: (ms, cb) => {
           const t = setTimeout(cb, ms);
@@ -926,7 +960,7 @@ app.whenReady().then(async () => {
         if (!was && voice.sttReady && quietHidden()) background('whisper unload', helperClient.sttUnload(), ' (helper unavailable?)');
         if (!was && voice.sttReady && shownNoEars) {
           shownNoEars = false;
-          noticeChannel.post(noticeEarsReady(capture?.current ?? null));
+          noticeChannel.post(say.earsReady(capture?.current ?? null));
         }
       },
       setTimer: (ms, cb) => {
@@ -942,10 +976,10 @@ app.whenReady().then(async () => {
         voice.setHealth(h);
         console.log(describeHealth(h));
         if (quietHidden()) background('whisper unload', helperClient.sttUnload(), ' (helper unavailable?)');
-        const notice = voice.startupNotice();
-        if (notice) {
-          shownNoEars = notice === NOTICE_NO_EARS;
-          noticeChannel.post(notice);
+        const trouble = voice.startupTrouble();
+        if (trouble) {
+          shownNoEars = trouble === 'noEars';
+          noticeChannel.post(say[trouble]());
         }
         // Started exactly once, after ready settled: a second start() while a ping is in flight would double the chain.
         health.start(h);

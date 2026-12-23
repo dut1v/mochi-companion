@@ -3,7 +3,7 @@ import type { SaveResult, SettingsForm, SettingsPatch } from '../../../shared/ty
 import { AutoSave } from './auto-save';
 
 const form = (over: Partial<SettingsForm> = {}): SettingsForm => ({
-  userName: 'Alex', outfit: 'dress', chattiness: 'normal', eventsEnabled: true, ignoreApps: ['a.exe'], ignoreTitleWords: [], longSessionHours: 2,
+  userName: 'Alex', outfit: 'dress', personality: 'tsundere', chattiness: 'normal', eventsEnabled: true, ignoreApps: ['a.exe'], ignoreTitleWords: [], longSessionHours: 2,
   games: [], ignoreFullscreenApps: [], autoFullscreen: true, toolsEnabled: true, searchUrl: 'https://example.com/?q=%s', extraApps: {}, autostart: false, ...over
 });
 function setup(answer: (p: SettingsPatch) => SaveResult | Promise<SaveResult> = () => ({ ok: true, restartNeeded: false })) {

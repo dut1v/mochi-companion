@@ -15,8 +15,8 @@ export interface AppPaths {
   configDir: string;
   settingsFile: string;
   characterFile: string;
-  /** Read-only, ships with the program. */
-  eventLinesFile: string;
+  /** The sheets of her built-in personalities: read-only, ship with the program. */
+  personalitiesDir: string;
   downloadsDir: string;
 }
 
@@ -38,7 +38,7 @@ export function resolveAppPaths(o: {
     configDir,
     settingsFile: win32.join(configDir, 'settings.json'),
     characterFile: win32.join(configDir, 'character.md'),
-    eventLinesFile: win32.join(o.appPath, 'config', 'event-lines.json'),
+    personalitiesDir: win32.join(o.appPath, 'config', 'personalities'),
     downloadsDir: win32.join(o.localAppData, DOWNLOADS_DIR_NAME)
   };
 }

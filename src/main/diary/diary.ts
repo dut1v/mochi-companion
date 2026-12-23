@@ -5,6 +5,7 @@ import { DayCounter } from './day-counter';
 import { DiaryKeeper } from './diary-keeper';
 import { openDiaryStore } from './diary-store';
 import type { ProgramInfo } from './game-name';
+import type { DiaryVoice } from './page-text';
 
 export const TICK_MS = 60_000;
 
@@ -20,6 +21,7 @@ export interface DiaryDeps {
   /** She may say something now (same switches as for touches). */
   mayTalk(): boolean;
   speak(e: PcEvent): Promise<boolean>;
+  voice(): DiaryVoice;
   onPage(): void;
   log(line: string): void;
 }
@@ -43,6 +45,7 @@ export function createDiary(d: DiaryDeps): Diary {
     today: () => dayKey(d.date()),
     now: () => d.date().getTime(),
     canWrite: async () => d.idle() && (await d.modelLoaded()) && d.idle(),
+    voice: d.voice,
     onPage: d.onPage,
     log: d.log
   });

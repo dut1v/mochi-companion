@@ -32,6 +32,21 @@ describe('settings', () => {
     expect(DEFAULT_SETTINGS).not.toHaveProperty('body');
     expect(DEFAULT_SETTINGS).not.toHaveProperty('vrmPath');
   });
+  it('she is a tsundere unless told otherwise; an unknown personality falls back to it', () => {
+    const load = (json: string) => {
+      writeFileSync(join(tmp, 'p.json'), json);
+      return loadSettings(join(tmp, 'p.json')).personality;
+    };
+    expect(load('{"personality":"kuudere"}')).toBe('kuudere');
+    expect(load('{"personality":"own"}')).toBe('own');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(load('{}')).toBe('tsundere');
+    expect(warn).not.toHaveBeenCalled();
+    expect(load('{"personality":"yandere"}')).toBe('tsundere');
+    expect(load('{"personality":["own"]}')).toBe('tsundere');
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+  });
   it('she wears the vest unless told otherwise; an unknown outfit falls back to it', () => {
     const load = (json: string) => {
       writeFileSync(join(tmp, 'o.json'), json);

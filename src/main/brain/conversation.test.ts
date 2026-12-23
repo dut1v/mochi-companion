@@ -782,3 +782,56 @@ describe('Conversation.clearHistory', () => {
     expect(c.history).toEqual([]);
   });
 });
+
+describe('Conversation.refresh: she became someone else', () => {
+  const opening: ChatMessage[] = [{ role: 'user', content: eventMessage('Here.') }, { role: 'assistant', content: '[neutral] You are back.' }];
+  function setup(chat: ChatFn = chatOf(['[neutral] ok'])) {
+    const state = { fresh: null as ChatMessage[] | null };
+    const onExchange = vi.fn();
+    const renew = vi.fn(() => {
+      const f = state.fresh;
+      state.fresh = null;
+      return f;
+    });
+    return { state, onExchange, renew, c: new Conversation({ chat, systemPrompt: () => 'SYS', renew, onExchange, initialHistory: [{ role: 'user', content: 'old' }, { role: 'assistant', content: '[annoyed] Hmph.' }] }) };
+  }
+
+  it('the next message, event or canned line starts from the new chat', async () => {
+    const { state, c } = setup();
+    state.fresh = opening;
+    await collect(c.send('hi'));
+    expect(c.history).toEqual([...opening, { role: 'user', content: 'hi' }, { role: 'assistant', content: '[neutral] ok' }]);
+    state.fresh = opening;
+    c.remember('A timer.', { emotion: 'happy', text: 'Ding.' });
+    expect(c.history).toHaveLength(4);
+    expect(c.history[0]).toEqual(opening[0]);
+  });
+
+  it('nothing changes while she is the same', () => {
+    const { c, renew } = setup();
+    c.refresh();
+    expect(renew).toHaveBeenCalled();
+    expect(c.history).toHaveLength(2);
+  });
+
+  it('a reply under way is dropped and does not land in the new chat', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const { state, c, onExchange } = setup(async function* () {
+      yield { type: 'text', delta: '[annoyed] Hmph' };
+      await gate;
+      yield { type: 'text', delta: ', baka.' };
+    });
+    const events: ConversationEvent[] = [];
+    const run = (async () => {
+      for await (const e of c.send('hello')) events.push(e);
+    })();
+    await vi.waitFor(() => expect(events.length).toBeGreaterThan(0));
+    state.fresh = opening;
+    c.refresh();
+    release();
+    await run;
+    expect(c.history).toEqual(opening);
+    expect(onExchange).not.toHaveBeenCalled();
+  });
+});

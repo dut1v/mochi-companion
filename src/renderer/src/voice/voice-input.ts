@@ -1,5 +1,4 @@
-import { NOTICE_HEARD_NOTHING, NOTICE_MIC } from '../../../shared/notices';
-import type { Notice } from '../../../shared/types';
+import type { ListenTrouble } from '../../../shared/types';
 
 export interface Recording {
   audio: Uint8Array;
@@ -19,7 +18,8 @@ export interface VoiceInputDeps {
   recorder: Recorder;
   beforeListen(): void;
   submit(rec: Recording): void;
-  notice(n: Notice): void;
+  /** Main tells the user in her words. */
+  trouble(what: ListenTrouble): void;
   onListening(on: boolean): void;
   now?(): number;
 }
@@ -66,7 +66,7 @@ export class VoiceInput {
     } catch (err) {
       if (this.current !== 'starting') return; // cancelled while starting: nothing to report
       console.error('[voice] could not start recording:', err);
-      this.deps.notice(NOTICE_MIC);
+      this.deps.trouble('mic');
       this.deps.onListening(false);
       this.current = 'idle';
       return;
@@ -86,7 +86,7 @@ export class VoiceInput {
       this.deps.recorder.cancel();
       this.deps.onListening(false);
       this.current = 'idle';
-      this.deps.notice(NOTICE_HEARD_NOTHING);
+      this.deps.trouble('heardNothing');
       return;
     }
     void this.finishListening();
@@ -102,7 +102,7 @@ export class VoiceInput {
     } catch (err) {
       failed = true;
       console.error('[voice] recording failed:', err);
-      if (!this.cancelledWhileStopping) this.deps.notice(NOTICE_MIC);
+      if (!this.cancelledWhileStopping) this.deps.trouble('mic');
     }
     this.deps.onListening(false);
     this.current = 'idle';
@@ -111,6 +111,6 @@ export class VoiceInput {
       return;
     }
     if (rec) this.deps.submit(rec);
-    else if (!failed) this.deps.notice(NOTICE_HEARD_NOTHING);
+    else if (!failed) this.deps.trouble('heardNothing');
   }
 }

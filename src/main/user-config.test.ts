@@ -44,7 +44,7 @@ describe('ensureUserConfig', () => {
     const { fs, map } = fakeFs({
       [`${p.appRoot}\\config\\settings.json`]: '{"userName":"dev"}',
       [`${p.appRoot}\\config\\settings.default.json`]: FACTORY,
-      [`${p.appRoot}\\config\\character.md`]: CHARACTER
+      [`${p.appRoot}\\config\\personalities\\tsundere.md`]: CHARACTER
     });
     const r = ensureUserConfig(p, fs);
     expect(r).toEqual({ settings: 'factory', character: 'factory' });
@@ -57,7 +57,7 @@ describe('ensureUserConfig', () => {
     const { fs, map } = fakeFs({
       'C:\\proj\\config\\settings.json': '{"userName":"dev"}',
       'C:\\proj\\config\\settings.default.json': FACTORY,
-      'C:\\proj\\config\\character.md': '# My Mochi'
+      'C:\\proj\\config\\personalities\\tsundere.md': '# My Mochi'
     });
     expect(ensureUserConfig(p, fs)).toEqual({ settings: 'migrated', character: 'migrated' });
     expect(map.get(p.settingsFile)).toBe('{"userName":"dev"}');
@@ -71,7 +71,7 @@ describe('ensureUserConfig', () => {
     const p = paths(false);
     const { fs, map } = fakeFs({
       'C:\\proj\\config\\settings.default.json': FACTORY,
-      'C:\\proj\\config\\character.md': CHARACTER
+      'C:\\proj\\config\\personalities\\tsundere.md': CHARACTER
     });
     expect(ensureUserConfig(p, fs)).toEqual({ settings: 'factory', character: 'migrated' });
     expect(map.get(p.settingsFile)).toBe(FACTORY);
@@ -83,7 +83,7 @@ describe('ensureUserConfig', () => {
       [p.settingsFile]: '{"userName":"me"}',
       [p.characterFile]: '# mine',
       [`${p.appRoot}\\config\\settings.default.json`]: FACTORY,
-      [`${p.appRoot}\\config\\character.md`]: CHARACTER
+      [`${p.appRoot}\\config\\personalities\\tsundere.md`]: CHARACTER
     });
     expect(ensureUserConfig(p, fs)).toEqual({ settings: 'existing', character: 'existing' });
     expect(calls.filter((c) => c.startsWith('write'))).toEqual([]);
@@ -93,7 +93,7 @@ describe('ensureUserConfig', () => {
     const p = paths(true);
     const { fs, calls } = fakeFs({
       [`${p.appRoot}\\config\\settings.default.json`]: FACTORY,
-      [`${p.appRoot}\\config\\character.md`]: CHARACTER
+      [`${p.appRoot}\\config\\personalities\\tsundere.md`]: CHARACTER
     });
     ensureUserConfig(p, fs);
     expect(calls[0]).toBe(`mkdir ${p.configDir}`);
@@ -114,6 +114,6 @@ describe('config/settings.default.json', () => {
 
   it('is a full settings file (every section written out)', () => {
     const raw = JSON.parse(readFileSync('config/settings.default.json', 'utf8')) as Record<string, unknown>;
-    expect(Object.keys(raw).sort()).toEqual(['events', 'ollama', 'outfit', 'quiet', 'tools', 'userName', 'voice']);
+    expect(Object.keys(raw).sort()).toEqual(['events', 'ollama', 'outfit', 'personality', 'quiet', 'tools', 'userName', 'voice']);
   });
 });

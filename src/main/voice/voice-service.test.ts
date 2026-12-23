@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../shared/settings';
-import { NOTICE_NO_EARS, NOTICE_NO_VOICE } from '../../shared/notices';
 import type { HelperHealth } from '../../shared/types';
 import type { HelperClient } from './helper-client';
 import { VoiceService } from './voice-service';
@@ -29,7 +28,7 @@ describe('VoiceService', () => {
     expect(s.status).toBe('ready');
     expect(s.ttsReady).toBe(true);
     expect(s.sttReady).toBe(true);
-    expect(s.startupNotice()).toBeNull();
+    expect(s.startupTrouble()).toBeNull();
   });
   it('failed helper', () => {
     const s = new VoiceService(client(), speech);
@@ -37,18 +36,18 @@ describe('VoiceService', () => {
     expect(s.status).toBe('failed');
     expect(s.ttsReady).toBe(false);
     expect(s.sttReady).toBe(false);
-    expect(s.startupNotice()).toEqual(NOTICE_NO_VOICE);
+    expect(s.startupTrouble()).toBe('noVoice');
   });
   it('tts not ready', () => {
     const s = new VoiceService(client(), speech);
     s.setHealth(health(false));
     expect(s.ttsReady).toBe(false);
-    expect(s.startupNotice()).toEqual(NOTICE_NO_VOICE);
+    expect(s.startupTrouble()).toBe('noVoice');
   });
   it('disabled', () => {
     const s = new VoiceService(client(), { ...speech, enabled: false });
     expect(s.status).toBe('disabled');
-    expect(s.startupNotice()).toBeNull();
+    expect(s.startupTrouble()).toBeNull();
   });
   it('tts uses the configured voice and speed', async () => {
     const c = client();
@@ -62,17 +61,17 @@ describe('VoiceService', () => {
     it('failed helper shows the no-ears notice', () => {
       const s = new VoiceService(client(), sounds);
       s.setHealth(null);
-      expect(s.startupNotice()).toEqual(NOTICE_NO_EARS);
+      expect(s.startupTrouble()).toBe('noEars');
     });
     it('ready stt with tts not ready shows nothing', () => {
       const s = new VoiceService(client(), sounds);
       s.setHealth(health(false, true));
-      expect(s.startupNotice()).toBeNull();
+      expect(s.startupTrouble()).toBeNull();
     });
     it('ready helper with stt not ready shows the no-ears notice', () => {
       const s = new VoiceService(client(), sounds);
       s.setHealth(health(false, false));
-      expect(s.startupNotice()).toEqual(NOTICE_NO_EARS);
+      expect(s.startupTrouble()).toBe('noEars');
     });
   });
 });

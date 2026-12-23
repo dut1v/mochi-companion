@@ -55,7 +55,7 @@ async function main(): Promise<void> {
     console.error(`Ollama is not reachable at ${base.host}`);
     process.exit(1);
   }
-  const sheet = parseCharacter(readFileSync('config/character.md', 'utf8'));
+  const sheet = parseCharacter(readFileSync('config/personalities/tsundere.md', 'utf8'));
   const system = buildSystemPrompt(sheet, { userName: '', now: new Date() });
   const client = new Ollama({ host: base.host });
 

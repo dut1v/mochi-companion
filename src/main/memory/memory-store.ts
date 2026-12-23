@@ -5,6 +5,8 @@ import type { ToolRecord } from '../../shared/types';
 export interface StoredMessage { id: number; role: 'user' | 'assistant'; content: string; at: number; tools?: ToolRecord[] }
 export interface Summary { id: number; text: string; uptoId: number; at: number }
 export interface Fact { id: number; text: string; at: number }
+/** Who she is in the chat that goes on, and the last message from before it. */
+export interface Chat { who: string; afterId: number }
 export type ReminderKind = 'timer' | 'reminder';
 export interface Reminder { id: number; kind: ReminderKind; text: string; dueAt: number; createdAt: number; doneAt: number | null }
 
@@ -13,7 +15,10 @@ export interface MemoryStore {
   addMessage(role: 'user' | 'assistant', content: string, at: number): number;
   /** The user line and the assistant line in one transaction: both or neither. */
   addExchange(user: string, assistant: string, at: number, tools?: ToolRecord[]): void;
-  recentMessages(limit: number): StoredMessage[]; // ascending id
+  recentMessages(limit: number, afterId?: number): StoredMessage[]; // ascending id
+  lastMessageId(): number; // 0: none
+  chat(): Chat | null;
+  startChat(who: string, afterId: number): void;
   unsummarized(): StoredMessage[]; // id > uptoId of the last summary
   addSummary(text: string, uptoId: number, at: number): void;
   recentSummaries(limit: number): Summary[]; // oldest -> newest
@@ -62,6 +67,11 @@ CREATE TABLE IF NOT EXISTS reminders (
   due_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
   done_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS chat (
+  one INTEGER PRIMARY KEY CHECK (one = 1),
+  who TEXT NOT NULL,
+  after_id INTEGER NOT NULL
 );
 `;
 
@@ -125,7 +135,10 @@ function openDb(path: string): DatabaseSync {
 function build(db: DatabaseSync, persistent: boolean): MemoryStore {
   const insMsg = db.prepare('INSERT INTO messages (role, content, at) VALUES (?, ?, ?)');
   const insMsgTools = db.prepare('INSERT INTO messages (role, content, at, tools) VALUES (?, ?, ?, ?)');
-  const recent = db.prepare('SELECT * FROM (SELECT * FROM messages ORDER BY id DESC LIMIT ?) ORDER BY id ASC');
+  const recent = db.prepare('SELECT * FROM (SELECT * FROM messages WHERE id > ? ORDER BY id DESC LIMIT ?) ORDER BY id ASC');
+  const lastId = db.prepare('SELECT MAX(id) AS id FROM messages');
+  const getChat = db.prepare('SELECT who, after_id FROM chat');
+  const setChat = db.prepare('INSERT OR REPLACE INTO chat (one, who, after_id) VALUES (1, ?, ?)');
   const lastUpto = db.prepare('SELECT upto_id FROM summaries ORDER BY id DESC LIMIT 1');
   const afterId = db.prepare('SELECT * FROM messages WHERE id > ? ORDER BY id ASC');
   const insSum = db.prepare('INSERT INTO summaries (text, upto_id, at) VALUES (?, ?, ?)');
@@ -163,8 +176,18 @@ function build(db: DatabaseSync, persistent: boolean): MemoryStore {
         throw e;
       }
     },
-    recentMessages(limit) {
-      return (recent.all(limit) as Row[]).map(msg);
+    recentMessages(limit, after = 0) {
+      return (recent.all(after, limit) as Row[]).map(msg);
+    },
+    lastMessageId() {
+      return Number((lastId.get() as Row).id ?? 0);
+    },
+    chat() {
+      const r = getChat.get() as Row | undefined;
+      return r ? { who: String(r.who), afterId: Number(r.after_id) } : null;
+    },
+    startChat(who, after) {
+      setChat.run(who, after);
     },
     unsummarized() {
       const last = lastUpto.get() as Row | undefined;

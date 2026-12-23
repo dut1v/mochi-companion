@@ -54,7 +54,7 @@ export const nemuidere: Words = {
       first: 'It is soft enough to sleep on...',
       away: 'I woke up properly for that... it is rare.',
       game: 'I watched with one eye open...',
-      outfit: 'Good to nap in... I checked twice.',
+      outfit: 'Good to nap in... I tried it right away.',
       touch: 'I nearly melted into the desktop...',
       late: 'Even I was still up... for company.',
       chats: 'I stayed awake for all of it... nearly.',

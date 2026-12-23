@@ -1,9 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { FIRST_REPLY_TIMEOUT_MS, TURN_STALL_MS, TurnRunner, type TurnRunnerDeps } from './turns';
-import { DIDNT_CATCH, SLOW_BRAIN } from '../../shared/notices';
+import { WORDS } from '../personality';
+import { createNotices } from '../personality/notices';
 import type { ConversationEvent, ReplyEvent } from '../../shared/types';
 import { SoundPicker } from '../sounds/sound-picker';
 import { SOUND_FOLDERS, type SoundClip, type SoundFolder, type SoundLibrary } from '../sounds/sound-library';
+
+const say = createNotices(() => WORDS.tsundere);
+const DIDNT_CATCH = say.didntCatch().text;
+const SLOW_BRAIN = say.slowBrain().text;
 
 const reply = (text: string): ConversationEvent[] => [
   { type: 'emotion', emotion: 'happy' },
@@ -35,6 +40,7 @@ function setup(over: { sounds?: SoundPicker; events?: ConversationEvent[]; muted
   const runner = new TurnRunner({
     conversation: { send, react, remember, cancel },
     voice: { ttsReady: over.ttsReady ?? true, tts, stt },
+    notices: say,
     isMuted: () => over.muted ?? false,
     emit: (e) => out.push(e),
     sounds: over.sounds,

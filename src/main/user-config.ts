@@ -30,7 +30,8 @@ export function ensureUserConfig(paths: AppPaths, fs: ConfigFs): { settings: See
     fs.write(target, text);
     return fromProject ? 'migrated' : 'factory';
   };
-  const characterSource = win32.join(projectConfig, 'character.md');
+  // The user's own character starts as a copy of the default one: something to change rather than an empty page.
+  const characterSource = win32.join(paths.personalitiesDir, 'tsundere.md');
   return {
     settings: seed(paths.settingsFile, win32.join(projectConfig, 'settings.json'), win32.join(projectConfig, 'settings.default.json')),
     character: seed(paths.characterFile, characterSource, characterSource)

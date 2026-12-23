@@ -24,12 +24,14 @@ export interface PromptContext {
   facts?: readonly string[];
   summaries?: readonly string[];
   tools?: boolean;
+  /** What she says while a tool is at work: the model repeats it word for word, so it has to be hers. */
+  onIt?: string;
 }
 
-const TOOL_RULES = [
+const toolRules = (onIt: string): string[] => [
   '- Your words alone change nothing on the computer. To open, search, set, remind, play or change anything, call the tool in this same reply. The user often writes in Russian; that is still a request to act.',
   '- The user talks through speech recognition, which mishears commands: "Открою YouTube" or "Откроет Spotify" mean "Открой …", a request for you to act.',
-  '- While calling a tool say only a few words, like "Fine, on it." Never say it is done before the tool result comes back.',
+  `- While calling a tool say only a few words, like "${onIt}" Never say it is done before the tool result comes back.`,
   '- If a tool fails, say so in character. Never claim success.',
   '- Programs installed on this PC: open_app. Websites and online services (YouTube, Gmail, Twitch): open_url with the full address. Anything to look up: web_search.',
   '- "In 10 minutes" is set_timer with seconds (600). "At 21:00" is set_reminder with at "21:00".',
@@ -74,7 +76,7 @@ export function buildSystemPrompt(sheet: CharacterSheet, ctx: PromptContext): st
   }
   lines.push(...block('Earlier conversations (summary):', (ctx.summaries ?? []).map(fenced)));
   lines.push(...block('What you know about the user:', (ctx.facts ?? []).map(fenced)));
-  if (ctx.tools) lines.push('', 'Tools:', ...TOOL_RULES);
+  if (ctx.tools) lines.push('', 'Tools:', ...toolRules(ctx.onIt ?? 'On it.'));
   const userName = ctx.userName.trim();
   if (userName) lines.push('', `Call the user "${userName}".`);
   return lines.join('\n');

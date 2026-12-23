@@ -1,14 +1,5 @@
-import {
-  NOTICE_HOTKEY_PROMPT,
-  NOTICE_HOTKEY_UNSUPPORTED,
-  noticeHotkeyBusy,
-  noticeHotkeyFallback,
-  noticeHotkeyKept,
-  noticeHotkeySet,
-  noticeHotkeySetUnsaved,
-  noticeHotkeyTaken
-} from '../../shared/notices';
 import type { Notice } from '../../shared/types';
+import type { Notices } from '../personality/notices';
 import { withSetting } from '../settings-file';
 
 export const FALLBACK_HOTKEY = 'Control+Alt+N';
@@ -105,19 +96,21 @@ export function withHotkey(raw: string | null, hotkey: string): string | null {
 
 export function chooseStartupHotkey(
   configured: string,
-  register: (acc: string) => boolean
+  register: (acc: string) => boolean,
+  notices: Pick<Notices, 'keyFallback' | 'keyTaken'>
 ): { hotkey: string | null; notice: Notice | null } {
   if (register(configured)) return { hotkey: configured, notice: null };
   if (configured !== FALLBACK_HOTKEY && register(FALLBACK_HOTKEY)) {
-    return { hotkey: FALLBACK_HOTKEY, notice: noticeHotkeyFallback(configured, FALLBACK_HOTKEY) };
+    return { hotkey: FALLBACK_HOTKEY, notice: notices.keyFallback(configured, FALLBACK_HOTKEY) };
   }
-  return { hotkey: null, notice: noticeHotkeyTaken(configured) };
+  return { hotkey: null, notice: notices.keyTaken(configured) };
 }
 
 export interface HotkeyCaptureDeps {
   register(acc: string): boolean;
   unregister(acc: string): void;
   save(acc: string): void; // may throw
+  notices: Pick<Notices, 'keyPrompt' | 'keyUnsupported' | 'keySet' | 'keyUnsaved' | 'keyBusy' | 'keyKept' | 'keyTaken'>;
   notify(n: Notice): void;
   setTimer(ms: number, cb: () => void): () => void; // returns a canceller
   log?(line: string): void;
@@ -144,7 +137,7 @@ export class HotkeyCapture {
     if (this._active) return;
     this._active = true;
     if (this._current) this.deps.unregister(this._current);
-    this.deps.notify(NOTICE_HOTKEY_PROMPT);
+    this.deps.notify(this.deps.notices.keyPrompt());
     this.stopTimer = this.deps.setTimer(CAPTURE_TIMEOUT_MS, () => this.cancel());
   }
 
@@ -154,7 +147,7 @@ export class HotkeyCapture {
     const captured = inputToKey(input);
     if (captured.kind === 'modifier') return true;
     if (captured.kind === 'unsupported') {
-      this.deps.notify(NOTICE_HOTKEY_UNSUPPORTED);
+      this.deps.notify(this.deps.notices.keyUnsupported());
       return true;
     }
     if (captured.kind === 'cancel') {
@@ -166,7 +159,7 @@ export class HotkeyCapture {
     this._active = false;
     if (acc === old) {
       // Same key: just put it back.
-      if (this.deps.register(acc)) this.deps.notify(noticeHotkeySet(acc));
+      if (this.deps.register(acc)) this.deps.notify(this.deps.notices.keySet(acc));
       else this.lost(acc);
     } else if (this.deps.register(acc)) {
       let saved = true;
@@ -177,11 +170,11 @@ export class HotkeyCapture {
         this.deps.log?.(`[voice] could not save hotkey: ${err instanceof Error ? err.message : String(err)}`);
       }
       this._current = acc;
-      this.deps.notify(saved ? noticeHotkeySet(acc) : noticeHotkeySetUnsaved(acc));
+      this.deps.notify(saved ? this.deps.notices.keySet(acc) : this.deps.notices.keyUnsaved(acc));
     } else if (old === null) {
-      this.deps.notify(noticeHotkeyBusy(acc, null));
+      this.deps.notify(this.deps.notices.keyBusy(acc, null));
     } else if (this.restore(old)) {
-      this.deps.notify(noticeHotkeyBusy(acc, old));
+      this.deps.notify(this.deps.notices.keyBusy(acc, old));
     }
     this.endTimer();
     return true;
@@ -192,8 +185,8 @@ export class HotkeyCapture {
     if (!this._active) return;
     const old = this._current;
     this._active = false;
-    if (old === null) this.deps.notify(noticeHotkeyKept(null));
-    else if (this.restore(old)) this.deps.notify(noticeHotkeyKept(old));
+    if (old === null) this.deps.notify(this.deps.notices.keyKept(null));
+    else if (this.restore(old)) this.deps.notify(this.deps.notices.keyKept(old));
     this.endTimer();
   }
 
@@ -212,6 +205,6 @@ export class HotkeyCapture {
 
   private lost(old: string): void {
     this._current = null;
-    this.deps.notify(noticeHotkeyTaken(old));
+    this.deps.notify(this.deps.notices.keyTaken(old));
   }
 }

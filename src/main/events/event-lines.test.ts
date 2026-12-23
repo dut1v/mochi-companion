@@ -1,58 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { join } from 'node:path';
-import { readFileSync } from 'node:fs';
-import { EVENT_KINDS } from './types';
-import { parseEventLines, loadEventLines, fillLine, LinePicker } from './event-lines';
-
-describe('parseEventLines', () => {
-  it('parses lines with emotion tags', () => {
-    const log = vi.fn();
-    const lines = parseEventLines(
-      '{"back":["[sleepy] Oh. Hi.","No tag here","[angry] Odd tag", 5],"bogus":["x"]}',
-      log,
-    );
-    expect(lines.back).toEqual([
-      { emotion: 'sleepy', text: 'Oh. Hi.' },
-      { emotion: 'neutral', text: 'No tag here' },
-      { emotion: 'neutral', text: '[angry] Odd tag' },
-    ]);
-    expect(lines).not.toHaveProperty('bogus');
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('bogus'));
-  });
-  it('broken json gives no lines', () => {
-    const log = vi.fn();
-    expect(parseEventLines('{oops', log)).toEqual({});
-    expect(log).toHaveBeenCalledTimes(1);
-  });
-  it('non-object json gives no lines', () => {
-    expect(parseEventLines('[1,2]', vi.fn())).toEqual({});
-  });
-});
-
-describe('loadEventLines', () => {
-  it('the shipped file parses and covers every kind', () => {
-    const log = vi.fn();
-    const lines = loadEventLines(join(process.cwd(), 'config', 'event-lines.json'), log);
-    for (const k of EVENT_KINDS) expect(lines[k]?.length).toBeGreaterThanOrEqual(2);
-    expect(log).not.toHaveBeenCalled();
-  });
-  it('a missing file gives no lines and one log line', () => {
-    const log = vi.fn();
-    expect(loadEventLines(join(process.cwd(), 'config', 'nope-event-lines.json'), log)).toEqual({});
-    expect(log).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('shipped touch lines', () => {
-  it('the shipped event-lines.json has three lines each for pet and poke and no unknown kinds', () => {
-    const log = vi.fn();
-    const lines = parseEventLines(readFileSync(join(process.cwd(), 'config', 'event-lines.json'), 'utf8'), log);
-    expect(lines.pet).toHaveLength(3);
-    expect(lines.poke).toHaveLength(3);
-    expect(lines['diary-open']).toHaveLength(4);
-    expect(log).not.toHaveBeenCalled();
-  });
-});
+import { describe, expect, it } from 'vitest';
+import { fillLine, LinePicker } from './event-lines';
 
 describe('fillLine', () => {
   const l = (text: string) => ({ emotion: 'neutral' as const, text });
@@ -74,40 +21,44 @@ describe('fillLine', () => {
 
 describe('LinePicker', () => {
   const lines = {
-    back: [
-      { emotion: 'neutral' as const, text: 'one' },
-      { emotion: 'neutral' as const, text: 'two' },
-    ],
+    back: ['[happy] one', 'two'],
   };
   it('does not repeat itself', () => {
-    const p = new LinePicker(lines, () => 0);
+    const p = new LinePicker(() => lines, () => 0);
     const e = { kind: 'back' as const, awayMs: 1 };
     expect([p.pick(e)?.text, p.pick(e)?.text, p.pick(e)?.text]).toEqual(['one', 'two', 'one']);
   });
   it('a single line may repeat', () => {
-    const p = new LinePicker({ back: [lines.back[0]] }, () => 0);
+    const p = new LinePicker(() => ({ back: [lines.back[0]] }), () => 0);
     const e = { kind: 'back' as const, awayMs: 1 };
     expect([p.pick(e)?.text, p.pick(e)?.text]).toEqual(['one', 'one']);
   });
   it('skips lines that cannot be filled', () => {
     const p = new LinePicker(
-      { back: [{ emotion: 'neutral', text: '{app}?' }, { emotion: 'neutral', text: 'ok' }] },
+      () => ({ back: ['{app}?', 'ok'] }),
       () => 0,
     );
     expect(p.pick({ kind: 'back', awayMs: 1 })?.text).toBe('ok');
     expect(p.pick({ kind: 'back', awayMs: 1 })?.text).toBe('ok');
   });
   it('returns null when nothing is usable', () => {
-    const p = new LinePicker({ back: [{ emotion: 'neutral', text: '{app}?' }] }, () => 0);
+    const p = new LinePicker(() => ({ back: ['{app}?'] }), () => 0);
     expect(p.pick({ kind: 'back', awayMs: 1 })).toBeNull();
     expect(p.pick({ kind: 'late-night' })).toBeNull();
   });
   it('tracks the last text per kind', () => {
     const p = new LinePicker(
-      { ...lines, 'late-night': [{ emotion: 'neutral', text: 'one' }, { emotion: 'neutral', text: 'zzz' }] },
+      () => ({ ...lines, 'late-night': ['one', 'zzz'] }),
       () => 0,
     );
     expect(p.pick({ kind: 'back', awayMs: 1 })?.text).toBe('one');
     expect(p.pick({ kind: 'late-night' })?.text).toBe('one');
+  });
+  it('speaks the lines of who she is now, with their mood', () => {
+    let now = lines;
+    const p = new LinePicker(() => now, () => 0);
+    expect(p.pick({ kind: 'back', awayMs: 1 })).toEqual({ emotion: 'happy', text: 'one' });
+    now = { back: ['[sad] other'] };
+    expect(p.pick({ kind: 'back', awayMs: 1 })).toEqual({ emotion: 'sad', text: 'other' });
   });
 });

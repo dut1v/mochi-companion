@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../../shared/types';
 import { eventMessage } from './conversation';
-import { asksForAction, claimsToAct, namesNothing, refusesToAct, requestAlone, withoutRefusals, withoutRefusalSentences } from './refusals';
+import { WORDS } from '../personality';
+import { asksForAction, claimsToAct, namesNothing, refusesToAct, requestAlone, withoutRefusals, withoutRefusalSentences, worthSecondTry } from './refusals';
 
 const said = (user: string, reply: string): ChatMessage[] => [
   { role: 'user', content: user },
@@ -52,6 +53,22 @@ describe('claimsToAct', () => {
     '[neutral] Napping. You?', '[annoyed] You opened Steam again, baka.', "[annoyed] You're always opening games at night.", "[sad] It didn't open, nya.",
     "[neutral] I'm open to fish, obviously.", '[annoyed] Are you running from your homework?', "[sad] It's not open yet.",
   ])('not a claim: %s', (reply) => expect(claimsToAct(reply)).toBe(false));
+});
+
+describe('worthSecondTry', () => {
+  it.each(Object.entries(WORDS))('the words %s says while a tool is at work, without a tool: nothing happened', (_id, w) => {
+    expect(worthSecondTry('открой блокнот', w.onIt)).toBe(true);
+    expect(worthSecondTry('Поставь таймер на 10 минут', `Nya. ${w.onIt.replace(/[.!]$/, ',')} chosen one.`)).toBe(true);
+    expect(worthSecondTry('как дела?', w.onIt)).toBe(false);
+    expect(worthSecondTry('выключи компьютер', w.onIt)).toBe(false); // there is no tool for it
+  });
+
+  it.each([
+    ['Включи музыку', 'The song of shadows awakens.'], ['открой ютуб', 'The portal has opened.'], ['открой блокнот', 'The book of empty pages opens.'],
+  ])('a grand claim counts as well: %s -> %s', (user, reply) => expect(worthSecondTry(user, reply)).toBe(true));
+  it('but not in small talk', () => {
+    expect(worthSecondTry('как прошёл день?', 'The portal has opened.')).toBe(false);
+  });
 });
 
 describe('namesNothing', () => {

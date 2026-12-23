@@ -8,6 +8,10 @@ import {
   ReminderScheduler,
   SCHEDULER_MAX_WAIT_MS,
 } from './reminder-scheduler';
+import { WORDS } from '../personality';
+import { createNotices } from '../personality/notices';
+
+const say = createNotices(() => WORDS.tsundere);
 
 function setup(opts: { t0?: number; can?: () => boolean; throwOnDeliver?: boolean } = {}) {
   const store = openMemoryStore(':memory:', () => {});
@@ -28,9 +32,9 @@ function setup(opts: { t0?: number; can?: () => boolean; throwOnDeliver?: boolea
         };
       },
       canDeliver: opts.can ?? (() => canDeliver),
-      deliver: (n, r) => {
+      deliver: (r, missedAt) => {
         if (opts.throwOnDeliver) throw new Error('boom');
-        delivered.push({ n, r });
+        delivered.push({ n: say.reminder(r, missedAt), r });
       },
       log: (l) => logs.push(l),
     });

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatChunk, ChatMessage } from '../../shared/types';
+import { WORDS } from '../personality';
 import { DiaryKeeper, RETRY_MS, WRITE_TIMEOUT_MS } from './diary-keeper';
 import { openDiaryStore, type DiaryStore } from './diary-store';
 
@@ -42,7 +43,7 @@ afterEach(() => {
 });
 
 function make(chat: (m: ChatMessage[], signal: AbortSignal) => AsyncIterable<ChatChunk>): DiaryKeeper {
-  return new DiaryKeeper({ store, chat, today: () => TODAY, now: () => now, canWrite: async () => allowed, onPage: () => changed++, log: (l) => lines.push(l) });
+  return new DiaryKeeper({ store, chat, today: () => TODAY, now: () => now, voice: () => WORDS.tsundere.diary, canWrite: async () => allowed, onPage: () => changed++, log: (l) => lines.push(l) });
 }
 const petted = (day: string): void => void Object.assign(store.day(day), { activeMs: HOUR, pets: 2 });
 const written = (): string[] => store.pages().map((p) => p.day);
@@ -190,7 +191,7 @@ describe('DiaryKeeper forgets', () => {
   it('clearing the diary while she looks whether she may write: nothing is written', async () => {
     petted('2026-12-22');
     keeper = new DiaryKeeper({
-      store, today: () => TODAY, now: () => now, log: () => {},
+      store, today: () => TODAY, now: () => now, log: () => {}, voice: () => WORDS.tsundere.diary,
       chat: async function* () { yield { type: 'text', delta: GOOD }; },
       canWrite: async () => { keeper.clear(); return true; }
     });

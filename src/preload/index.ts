@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/ipc';
-import type { BodyFilesResult, Notice, Point, Rect, ReplyEvent, TouchReport, VoiceConfig } from '../shared/types';
+import type { BodyFilesResult, ListenTrouble, Notice, Point, Rect, ReplyEvent, TouchReport, VoiceConfig } from '../shared/types';
 
 export interface NekoApi {
   getBody(): Promise<BodyFilesResult>;
@@ -16,6 +16,7 @@ export interface NekoApi {
   touch(t: TouchReport): void;
   sendMessage(text: string): Promise<number>;
   sendVoice(audio: Uint8Array): Promise<number>;
+  listenTrouble(what: ListenTrouble): void;
   interrupt(): void;
   onVoiceMuted(cb: (muted: boolean) => void): () => void;
   onBrainEvent(cb: (e: ReplyEvent) => void): () => void;
@@ -46,6 +47,7 @@ const api: NekoApi = {
   touch: (t) => ipcRenderer.send(IPC.touch, t),
   sendMessage: (text) => ipcRenderer.invoke(IPC.brainSend, text),
   sendVoice: (audio) => ipcRenderer.invoke(IPC.voiceSend, audio),
+  listenTrouble: (what) => ipcRenderer.send(IPC.listenTrouble, what),
   interrupt: () => ipcRenderer.send(IPC.interrupt),
   onVoiceMuted: (cb) => subscribe<[boolean]>(IPC.voiceMuted, cb),
   onBrainEvent: (cb) => subscribe<[ReplyEvent]>(IPC.brainEvent, cb),

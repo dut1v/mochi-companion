@@ -101,6 +101,7 @@ export class Conversation {
 
   private readonly tools?: ConversationTools;
   private readonly onExchange?: (user: string, assistant: string, tools: ToolRecord[]) => void;
+  private readonly renew?: () => ChatMessage[] | null;
   private readonly now: () => number;
   private readonly log: (line: string) => void;
 
@@ -111,6 +112,8 @@ export class Conversation {
     tools?: ConversationTools;
     onExchange?: (user: string, assistant: string, tools: ToolRecord[]) => void;
     initialHistory?: ChatMessage[];
+    /** Asked before anything is said: null while the chat goes on, else the messages a new one begins with. */
+    renew?: () => ChatMessage[] | null;
     now?: () => number;
     log?: (line: string) => void;
   }) {
@@ -119,6 +122,7 @@ export class Conversation {
     this.maxHistory = opts.maxHistory ?? 20;
     this.tools = opts.tools;
     this.onExchange = opts.onExchange;
+    this.renew = opts.renew;
     this.now = opts.now ?? Date.now;
     this.log = opts.log ?? ((line) => console.log(line));
     if (opts.initialHistory) {
@@ -136,6 +140,15 @@ export class Conversation {
   clearHistory(): void {
     this.cancel();
     this.messages = [];
+  }
+
+  /** Begins the chat anew when `renew` says so (she became someone else): the running turn is dropped with the old one. */
+  refresh(): void {
+    const fresh = this.renew?.();
+    if (!fresh) return;
+    this.cancel();
+    this.messages = [...fresh];
+    this.trim();
   }
 
   get history(): readonly ChatMessage[] {
@@ -173,6 +186,7 @@ export class Conversation {
 
   /** Records a canned reaction in the history as if the model had said it. Never calls the model. */
   remember(note: string, line: CannedLine): void {
+    this.refresh();
     this.messages.push({ role: 'user', content: eventMessage(note) });
     this.messages.push({ role: 'assistant', content: `[${line.emotion}] ${line.text}` });
     this.trim();
@@ -183,6 +197,7 @@ export class Conversation {
     if (text === '') return;
 
     this.controller?.abort();
+    this.refresh();
     const controller = new AbortController();
     this.controller = controller;
     const { signal } = controller;

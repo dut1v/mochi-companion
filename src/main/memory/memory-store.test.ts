@@ -240,3 +240,41 @@ describe('memory store', () => {
     s.close();
   });
 });
+
+describe('whose chat it is', () => {
+  let file: string;
+  beforeEach(() => {
+    file = join(mkdtempSync(join(tmpdir(), 'neko-mem-')), 'memory.sqlite');
+  });
+  const never = (l: string): void => expect.unreachable(l);
+
+  it('nobody has started one in a new or an older database; it survives a reopen', () => {
+    const s = openMemoryStore(file, never);
+    expect(s.chat()).toBeNull();
+    s.addMessage('user', 'hi', 1);
+    s.startChat('kuudere', s.lastMessageId());
+    s.startChat('deredere', s.lastMessageId());
+    s.close();
+    const again = openMemoryStore(file, never);
+    expect(again.chat()).toEqual({ who: 'deredere', afterId: 1 });
+    again.close();
+  });
+
+  it('recentMessages only takes what was said after the start', () => {
+    const s = openMemoryStore(':memory:', never);
+    expect(s.lastMessageId()).toBe(0);
+    for (const t of ['a', 'b', 'c', 'd']) s.addMessage('user', t, 1);
+    expect(s.recentMessages(20, 2).map((m) => m.content)).toEqual(['c', 'd']);
+    expect(s.recentMessages(1, 2).map((m) => m.content)).toEqual(['d']);
+    expect(s.recentMessages(20)).toHaveLength(4);
+  });
+
+  it('an older Mochi can still open the file: the version stays 2', () => {
+    const s = openMemoryStore(file, never);
+    s.startChat('kuudere', 0);
+    s.close();
+    const db = new DatabaseSync(file);
+    expect(Object.values(db.prepare('PRAGMA user_version').get() as object)[0]).toBe(2);
+    db.close();
+  });
+});

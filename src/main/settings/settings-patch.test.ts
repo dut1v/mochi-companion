@@ -35,6 +35,7 @@ describe('validatePatch', () => {
     ['chattiness', 'loud', 'Pick Rarely, Sometimes or Often.'],
     ['outfit', 'kimono', 'Pick one of her outfits.'],
     ['outfit', 1, 'Pick one of her outfits.'],
+    ['personality', 'yandere', 'Pick one of her personalities.'],
     ['eventsEnabled', 'yes', 'Must be on or off.'],
     ['autoFullscreen', 1, 'Must be on or off.'],
     ['toolsEnabled', null, 'Must be on or off.'],
@@ -75,6 +76,7 @@ describe('formOf', () => {
     expect(f).toMatchObject({
       userName: '',
       outfit: 'vest',
+      personality: 'tsundere',
       chattiness: 'normal',
       eventsEnabled: true,
       longSessionHours: 2,
@@ -91,8 +93,9 @@ describe('formOf', () => {
 
 describe('field tables', () => {
   it('maps every non-autostart field and lists restart fields', () => {
-    expect(Object.keys(FIELD_PATHS)).toHaveLength(13);
+    expect(Object.keys(FIELD_PATHS)).toHaveLength(14);
     expect(FIELD_PATHS.outfit).toEqual(['outfit']);
+    expect(FIELD_PATHS.personality).toEqual(['personality']);
     expect(FIELD_PATHS.games).toEqual(['quiet', 'games']);
     expect(RESTART_FIELDS).toEqual(['toolsEnabled', 'searchUrl', 'extraApps', 'longSessionHours']);
   });

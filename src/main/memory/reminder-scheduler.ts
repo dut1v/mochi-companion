@@ -1,5 +1,3 @@
-import type { Notice } from '../../shared/types';
-import { noticeReminder } from '../../shared/notices';
 import { formatDue } from '../tools/reminders';
 import type { MemoryStore, Reminder } from './memory-store';
 
@@ -16,7 +14,8 @@ export interface ReminderSchedulerDeps {
   now(): number;
   setTimer(ms: number, cb: () => void): () => void;
   canDeliver(): boolean; // no user turn running, user not away, screen not locked
-  deliver(n: Notice, r: Reminder): void; // the notice (+ quiet-mode peek) and the history line
+  /** The notice (+ quiet-mode peek) and the history line. `missedAt`: when it should have come, if that was a while ago. */
+  deliver(r: Reminder, missedAt: string | null): void;
   log(line: string): void;
 }
 
@@ -88,7 +87,7 @@ export class ReminderScheduler {
       const missed = r.dueAt < this.startedAt || now - r.dueAt >= MISSED_AFTER_MS;
       this.deliveredIds.add(r.id); // from here on never delivered again this session
       try {
-        this.deps.deliver(noticeReminder(r, missed ? formatDue(r.dueAt, new Date(now)) : null), r);
+        this.deps.deliver(r, missed ? formatDue(r.dueAt, new Date(now)) : null);
         log(`[reminder] delivered #${r.id}${missed ? ' (missed)' : ''}`);
       } catch (e) {
         // still complete it below: a failing delivery must not loop forever

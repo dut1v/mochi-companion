@@ -1,8 +1,11 @@
 import { isChattiness } from '../../shared/settings';
 import type { Chattiness, MenuPlace, MenuView } from '../../shared/types';
+import type { Words } from '../personality/words';
 import type { QuietReason } from '../quiet/quiet-mode';
 
 export interface MenuState {
+  /** Her lines for the top of the menu. */
+  words: Words['menu'];
   /** The name of what she wears, and its picture if this copy has one. */
   outfit: string;
   picture: Uint8Array | null;
@@ -30,10 +33,10 @@ export interface MenuActions {
 const pad = (n: number): string => String(n).padStart(2, '0');
 
 function line(s: MenuState): string {
-  if (s.quietReason !== 'off') return 'I am not here, baka.';
-  if (s.snoozedUntil) return 'I am not talking to you.';
-  if (s.newPage) return 'Do not read it. I mean it.';
-  return 'What is it now, baka?';
+  if (s.quietReason !== 'off') return s.words.hidden;
+  if (s.snoozedUntil) return s.words.silent;
+  if (s.newPage) return s.words.newPage;
+  return s.words.idle;
 }
 
 export function menuView(s: MenuState): MenuView {

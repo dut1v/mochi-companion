@@ -9,7 +9,7 @@ const mk = (opts: { loaded: boolean | Error; canStart?: () => boolean; start?: n
     if (opts.loaded instanceof Error) throw opts.loaded;
     return opts.loaded;
   });
-  const lines = opts.lines ?? { back: [{ emotion: 'sleepy' as const, text: 'Oh. Hi.' }] };
+  const lines = opts.lines ?? (() => ({ back: ['[sleepy] Oh. Hi.'] }));
   const speaker = new EventSpeaker({ runner: { startEvent }, modelLoaded, picker: new LinePicker(lines, () => 0), log, canStart: opts.canStart });
   return { speaker, startEvent, log };
 };

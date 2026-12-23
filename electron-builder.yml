@@ -8,8 +8,7 @@ files:
   - out/**
   - package.json
   - config/settings.default.json
-  - config/character.md
-  - config/event-lines.json
+  - config/personalities/*.md
   - '!config/settings.json'
 asarUnpack:
   - node_modules/koffi/**

@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BUILT_IN } from '../../shared/personalities';
+import { WORDS } from '../personality';
 import { dayFacts, span } from './day-facts';
 import { pageProblem, plainPage } from './page-text';
 import { openDiaryStore, type DayTally, type DiaryStore } from './diary-store';
@@ -125,19 +127,21 @@ describe('dayFacts', () => {
 });
 
 describe('the page without a model', () => {
-  it('passes the check for the model on every kind of day', () => {
+  it.each(BUILT_IN)('passes the check for the model on every kind of day: %s', (id) => {
     const days: Partial<DayTally>[] = [
       { activeMs: 9 * HOUR, games: { Hades: HOUR, Doom: 20 * MIN }, chats: 3 },
       { activeMs: 9 * HOUR, outfit: 'Starry night', pets: 1, pokes: 14, lateUntil: '4:09' },
       { activeMs: 3 * HOUR },
-      { activeMs: MIN, pokes: 1 }
+      { activeMs: MIN, pokes: 1 },
+      { activeMs: 9 * HOUR, games: { Hades: HOUR, Doom: 20 * MIN }, outfit: 'Black with a red bow' }
     ];
     for (const [i, t] of days.entries()) {
       const day = `2027-01-${String(10 + i * 4).padStart(2, '0')}`; // three days away before each
       put(day, t);
       const facts = dayFacts(day, store);
       expect(facts.length).toBeGreaterThan(0);
-      expect([pageProblem(plainPage(day, facts), facts), plainPage(day, facts)]).toEqual([null, expect.any(String)]);
+      const page = plainPage(day, facts, WORDS[id].diary);
+      expect([pageProblem(page, facts), page]).toEqual([null, expect.any(String)]);
     }
   });
 });

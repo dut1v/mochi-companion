@@ -1,5 +1,5 @@
 import { totalmem, uptime } from 'node:os';
-import type { ChatFn, Notice, Settings } from '../shared/types';
+import type { ChatFn, Settings } from '../shared/types';
 import type { LoadSampler } from './events/event-loop';
 import { QUNS, type ForegroundInfo } from './events/fullscreen';
 import type { Win32Probe } from './events/win32';
@@ -52,7 +52,7 @@ export interface AssistantDeps {
   nvidiaSmi(): Promise<string | null>;
   canSummarize(): boolean;
   canDeliver(): boolean;
-  deliver(n: Notice, r: Reminder): void;
+  deliver(r: Reminder, missedAt: string | null): void;
   now(): number;
   setTimer(ms: number, cb: () => void): () => void;
   log(line: string): void;

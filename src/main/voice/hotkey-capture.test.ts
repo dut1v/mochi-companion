@@ -8,21 +8,15 @@ import {
   withHotkey,
   type KeyInput
 } from './hotkey-capture';
-import {
-  NOTICE_HOTKEY_PROMPT,
-  NOTICE_HOTKEY_UNSUPPORTED,
-  noticeHotkeyBusy,
-  noticeHotkeyFallback,
-  noticeHotkeyKept,
-  noticeHotkeySet,
-  noticeHotkeySetUnsaved,
-  noticeHotkeyTaken
-} from '../../shared/notices';
+import { WORDS } from '../personality';
+import { createNotices } from '../personality/notices';
 import type { Notice } from '../../shared/types';
 
 function k(code: string, mods: Partial<Omit<KeyInput, 'code'>> = {}): KeyInput {
   return { code, control: false, alt: false, shift: false, meta: false, ...mods };
 }
+
+const say = createNotices(() => WORDS.tsundere);
 
 describe('inputToKey', () => {
   it('maps keys', () => {
@@ -86,15 +80,15 @@ describe('withHotkey', () => {
 
 describe('chooseStartupHotkey', () => {
   it('configured, then fallback, then nothing', () => {
-    expect(chooseStartupHotkey('`', () => true)).toEqual({ hotkey: '`', notice: null });
-    expect(chooseStartupHotkey('`', (a) => a === FALLBACK_HOTKEY)).toEqual({
+    expect(chooseStartupHotkey('`', () => true, say)).toEqual({ hotkey: '`', notice: null });
+    expect(chooseStartupHotkey('`', (a) => a === FALLBACK_HOTKEY, say)).toEqual({
       hotkey: FALLBACK_HOTKEY,
-      notice: noticeHotkeyFallback('`', FALLBACK_HOTKEY)
+      notice: say.keyFallback('`', FALLBACK_HOTKEY)
     });
     const tried: string[] = [];
-    expect(chooseStartupHotkey('`', (a) => (tried.push(a), false))).toEqual({ hotkey: null, notice: noticeHotkeyTaken('`') });
+    expect(chooseStartupHotkey('`', (a) => (tried.push(a), false), say)).toEqual({ hotkey: null, notice: say.keyTaken('`') });
     expect(tried).toEqual(['`', FALLBACK_HOTKEY]);
-    expect(chooseStartupHotkey(FALLBACK_HOTKEY, () => false).notice).toEqual(noticeHotkeyTaken(FALLBACK_HOTKEY));
+    expect(chooseStartupHotkey(FALLBACK_HOTKEY, () => false, say).notice).toEqual(say.keyTaken(FALLBACK_HOTKEY));
   });
 });
 
@@ -115,6 +109,7 @@ describe('HotkeyCapture', () => {
           calls.push(`save ${a}`);
           if (opts.saveThrows) throw new Error('disk full');
         },
+        notices: say,
         notify: (n: Notice) => calls.push(n),
         setTimer: (ms, cb) => {
           calls.push(`timer ${ms}`);
@@ -135,7 +130,7 @@ describe('HotkeyCapture', () => {
   it('start unregisters, prompts and arms the timeout', () => {
     const { capture, calls } = setup();
     capture.start();
-    expect(calls).toEqual(['unregister `', NOTICE_HOTKEY_PROMPT, `timer ${CAPTURE_TIMEOUT_MS}`]);
+    expect(calls).toEqual(['unregister `', say.keyPrompt(), `timer ${CAPTURE_TIMEOUT_MS}`]);
     expect(capture.active).toBe(true);
   });
   it('a free key is registered and saved', () => {
@@ -143,7 +138,7 @@ describe('HotkeyCapture', () => {
     capture.start();
     clear(calls);
     expect(capture.key(k('F8'))).toBe(true);
-    expect(calls).toEqual(['register F8', 'save F8', noticeHotkeySet('F8'), 'timer cancelled']);
+    expect(calls).toEqual(['register F8', 'save F8', say.keySet('F8'), 'timer cancelled']);
     expect(capture.current).toBe('F8');
     expect(capture.active).toBe(false);
   });
@@ -152,7 +147,7 @@ describe('HotkeyCapture', () => {
     capture.start();
     clear(calls);
     capture.key(k('F8'));
-    expect(calls).toEqual(['register F8', 'register `', noticeHotkeyBusy('F8', '`'), 'timer cancelled']);
+    expect(calls).toEqual(['register F8', 'register `', say.keyBusy('F8', '`'), 'timer cancelled']);
     expect(capture.current).toBe('`');
     expect(capture.active).toBe(false);
   });
@@ -161,7 +156,7 @@ describe('HotkeyCapture', () => {
     capture.start();
     clear(calls);
     capture.key(k('Backquote'));
-    expect(calls).toEqual(['register `', noticeHotkeySet('`'), 'timer cancelled']);
+    expect(calls).toEqual(['register `', say.keySet('`'), 'timer cancelled']);
   });
   it('Esc, timeout and blur keep the old key', () => {
     for (const end of [
@@ -173,7 +168,7 @@ describe('HotkeyCapture', () => {
       s.capture.start();
       clear(s.calls);
       end(s);
-      expect(s.calls).toEqual(['register `', noticeHotkeyKept('`'), 'timer cancelled']);
+      expect(s.calls).toEqual(['register `', say.keyKept('`'), 'timer cancelled']);
       expect(s.capture.active).toBe(false);
       expect(s.capture.current).toBe('`');
     }
@@ -185,7 +180,7 @@ describe('HotkeyCapture', () => {
     expect(capture.key(k('ControlLeft', { control: true }))).toBe(true);
     expect(calls).toEqual([]);
     expect(capture.key(k('KeyQ'))).toBe(true);
-    expect(calls).toEqual([NOTICE_HOTKEY_UNSUPPORTED]);
+    expect(calls).toEqual([say.keyUnsupported()]);
     expect(capture.active).toBe(true);
   });
   it('does nothing while inactive; start twice is a no-op', () => {
@@ -204,18 +199,18 @@ describe('HotkeyCapture', () => {
     clear(calls);
     capture.key(k('F8'));
     expect(calls).toContain('save F8');
-    expect(calls).toContainEqual(noticeHotkeySetUnsaved('F8'));
-    expect(calls).not.toContainEqual(noticeHotkeySet('F8'));
+    expect(calls).toContainEqual(say.keyUnsaved('F8'));
+    expect(calls).not.toContainEqual(say.keySet('F8'));
     expect(capture.current).toBe('F8');
     expect(logs.join(' ')).toContain('disk full');
   });
   it('with no current key, start does not unregister and Esc registers nothing', () => {
     const { capture, calls } = setup(null);
     capture.start();
-    expect(calls).toEqual([NOTICE_HOTKEY_PROMPT, `timer ${CAPTURE_TIMEOUT_MS}`]);
+    expect(calls).toEqual([say.keyPrompt(), `timer ${CAPTURE_TIMEOUT_MS}`]);
     clear(calls);
     capture.key(k('Escape'));
-    expect(calls).toEqual([noticeHotkeyKept(null), 'timer cancelled']);
+    expect(calls).toEqual([say.keyKept(null), 'timer cancelled']);
     expect(capture.current).toBeNull();
   });
   it('a busy key with no current key says so', () => {
@@ -223,19 +218,19 @@ describe('HotkeyCapture', () => {
     capture.start();
     clear(calls);
     capture.key(k('F8'));
-    expect(calls).toEqual(['register F8', noticeHotkeyBusy('F8', null), 'timer cancelled']);
+    expect(calls).toEqual(['register F8', say.keyBusy('F8', null), 'timer cancelled']);
   });
   it('if the old key cannot be re-registered, current becomes null and the user is told', () => {
     const { capture, calls } = setup('`', { taken: ['`'] });
     capture.start();
     clear(calls);
     capture.cancel();
-    expect(calls).toEqual(['register `', noticeHotkeyTaken('`'), 'timer cancelled']);
+    expect(calls).toEqual(['register `', say.keyTaken('`'), 'timer cancelled']);
     expect(capture.current).toBeNull();
   });
 });
 
 describe('hotkey prompt notice', () => {
-  it('the prompt stays as long as the capture waits', () => expect(NOTICE_HOTKEY_PROMPT.holdMs).toBe(CAPTURE_TIMEOUT_MS));
-  it('the unsupported-key reply stays as long too', () => expect(NOTICE_HOTKEY_UNSUPPORTED.holdMs).toBe(CAPTURE_TIMEOUT_MS));
+  it('the prompt stays as long as the capture waits', () => expect(say.keyPrompt().holdMs).toBe(CAPTURE_TIMEOUT_MS));
+  it('the unsupported-key reply stays as long too', () => expect(say.keyUnsupported().holdMs).toBe(CAPTURE_TIMEOUT_MS));
 });

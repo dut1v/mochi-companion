@@ -1,4 +1,3 @@
-import { DIDNT_CATCH, SLOW_BRAIN } from '../../shared/notices';
 import type {
   CannedLine,
   ConversationEvent,
@@ -9,6 +8,7 @@ import type {
   TurnStartEvent
 } from '../../shared/types';
 import { SoundCues } from '../sounds/sound-cues';
+import type { Notices } from '../personality/notices';
 import type { SoundPicker } from '../sounds/sound-picker';
 import { SpeechPipeline, type Synthesize } from '../voice/speech-pipeline';
 import { errorMessage } from './ollama';
@@ -52,6 +52,7 @@ export interface TurnRunnerDeps {
     cancel(): void;
   };
   voice: TurnVoice;
+  notices: Pick<Notices, 'didntCatch' | 'slowBrain'>;
   isMuted(): boolean;
   emit(e: ReplyEvent): void;
   log?(line: string): void;
@@ -210,11 +211,12 @@ export class TurnRunner {
           return;
         }
         if (text.trim() === '') {
-          emit({ type: 'emotion', emotion: 'annoyed' });
-          pipeline.emotion('annoyed');
-          emit({ type: 'text', delta: DIDNT_CATCH });
-          emit({ type: 'done', text: DIDNT_CATCH });
-          pipeline.push(DIDNT_CATCH);
+          const huh = deps.notices.didntCatch();
+          emit({ type: 'emotion', emotion: huh.emotion });
+          pipeline.emotion(huh.emotion);
+          emit({ type: 'text', delta: huh.text });
+          emit({ type: 'done', text: huh.text });
+          pipeline.push(huh.text);
           return;
         }
       }
@@ -239,8 +241,8 @@ export class TurnRunner {
             if (signal.aborted) return;
             deps.conversation.cancel();
             void iterator.return?.(undefined)?.catch(() => {});
-            if (first) fail('the model did not answer in time', SLOW_BRAIN);
-            else fail('the reply stalled', SLOW_BRAIN);
+            if (first) fail('the model did not answer in time', deps.notices.slowBrain().text);
+            else fail('the reply stalled', deps.notices.slowBrain().text);
             return;
           }
           first = false;

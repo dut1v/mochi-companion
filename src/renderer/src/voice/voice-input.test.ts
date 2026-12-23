@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NOTICE_HEARD_NOTHING, NOTICE_MIC } from '../../../shared/notices';
 import { VoiceInput, type Recorder, type Recording } from './voice-input';
 
 const rec: Recording = { audio: new Uint8Array([1, 2, 3]), speechEndAt: 42 };
@@ -19,7 +18,7 @@ function setup(opts: { startFails?: boolean; stopResult?: Recording | null } = {
     recorder,
     beforeListen: vi.fn(),
     submit: vi.fn(),
-    notice: vi.fn(),
+    trouble: vi.fn(),
     onListening: vi.fn(),
     now: () => clock
   };
@@ -42,7 +41,7 @@ describe('VoiceInput', () => {
   it('mic failure shows a notice', async () => {
     const s = setup({ startFails: true });
     await s.input.toggle();
-    expect(s.deps.notice).toHaveBeenCalledWith(NOTICE_MIC);
+    expect(s.deps.trouble).toHaveBeenCalledWith('mic');
     expect(s.deps.onListening).toHaveBeenCalledWith(false);
     expect(s.input.state).toBe('idle');
   });
@@ -75,7 +74,7 @@ describe('VoiceInput', () => {
     expect(s.deps.onListening).toHaveBeenLastCalledWith(false);
     expect(s.input.state).toBe('idle');
     expect(s.deps.submit).not.toHaveBeenCalled();
-    expect(s.deps.notice).not.toHaveBeenCalled();
+    expect(s.deps.trouble).not.toHaveBeenCalled();
   });
 
   it('cancel while the recorder is still starting stops it and never shows listening', async () => {
@@ -95,7 +94,7 @@ describe('VoiceInput', () => {
     expect(s.recorder.cancel).toHaveBeenCalledTimes(1);
     expect(s.deps.onListening).not.toHaveBeenCalledWith(true);
     expect(s.input.state).toBe('idle');
-    expect(s.deps.notice).not.toHaveBeenCalled();
+    expect(s.deps.trouble).not.toHaveBeenCalled();
   });
 
   it('cancel while stopping does not submit and shows no notice', async () => {
@@ -112,7 +111,7 @@ describe('VoiceInput', () => {
     release(rec);
     await p;
     expect(s.deps.submit).not.toHaveBeenCalled();
-    expect(s.deps.notice).not.toHaveBeenCalled();
+    expect(s.deps.trouble).not.toHaveBeenCalled();
     expect(s.deps.onListening).toHaveBeenLastCalledWith(false);
     expect(s.input.state).toBe('idle');
     // a later recording submits again
@@ -138,8 +137,8 @@ describe('VoiceInput', () => {
     expect(s.recorder.cancel).toHaveBeenCalled();
     expect(s.deps.onListening).toHaveBeenLastCalledWith(false);
     expect(s.deps.submit).not.toHaveBeenCalled();
-    expect(s.deps.notice).toHaveBeenCalledTimes(1);
-    expect(s.deps.notice).toHaveBeenCalledWith(NOTICE_HEARD_NOTHING);
+    expect(s.deps.trouble).toHaveBeenCalledTimes(1);
+    expect(s.deps.trouble).toHaveBeenCalledWith('heardNothing');
     expect(s.input.state).toBe('idle');
   });
 
@@ -149,8 +148,8 @@ describe('VoiceInput', () => {
     s.advance(1000);
     await s.input.toggle();
     expect(s.deps.submit).not.toHaveBeenCalled();
-    expect(s.deps.notice).toHaveBeenCalledTimes(1);
-    expect(s.deps.notice).toHaveBeenCalledWith(NOTICE_HEARD_NOTHING);
+    expect(s.deps.trouble).toHaveBeenCalledTimes(1);
+    expect(s.deps.trouble).toHaveBeenCalledWith('heardNothing');
     expect(s.input.state).toBe('idle');
   });
 
@@ -161,7 +160,7 @@ describe('VoiceInput', () => {
     await s.input.toggle();
     s.advance(1000);
     await s.input.toggle();
-    expect(s.deps.notice).toHaveBeenCalledWith(NOTICE_MIC);
+    expect(s.deps.trouble).toHaveBeenCalledWith('mic');
     expect(s.deps.onListening).toHaveBeenLastCalledWith(false);
     expect(s.deps.submit).not.toHaveBeenCalled();
     expect(s.input.state).toBe('idle');

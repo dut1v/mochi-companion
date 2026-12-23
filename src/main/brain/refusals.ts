@@ -2,6 +2,7 @@
 // although the tools work, and no rule in the system prompt outweighs that. After "Opening it" without a tool call it
 // keeps claiming things it never did. So it is not shown such exchanges again.
 import type { ChatMessage } from '../../shared/types';
+import { WORDS } from '../personality';
 
 /** Start of the marked "user" message for something that happened on the PC (see eventMessage). */
 export const EVENT_MARK = '[Something happened on the PC';
@@ -31,6 +32,12 @@ const CLAIMS = [
   /\w(?:'s|\s+is)\s+(?:now\s+|already\s+)?(?:open|opened|running|launched)\b(?!\s+to\b)/i,
   /(?:^|[.!?\]]\s*)done[,.!]/i,
 ];
+
+const plain = (text: string): string => ` ${text.toLowerCase().replace(/[^a-z]+/g, ' ').trim()} `;
+/** What each of her personalities says while a tool is at work: said without a tool, nothing is happening. */
+const ON_IT = [' on it ', ...Object.values(WORDS).map((w) => plain(w.onIt))];
+/** "The portal has opened", "The song of shadows awakens": only an answer to a request makes these a claim. */
+const GRAND = /\b(?:open(?:s|ed)|awakens?|awakened|begins?|begun|summon(?:s|ed|ing)|appears?|granted|plays|playing|starts|started|is set|ready)\b/i;
 
 const OPEN_WORD = /^(?:open|launch|start|run|(?:открыл|запустил)\p{L}*)$/u;
 const FILLER = new Set(
@@ -69,10 +76,12 @@ export function claimsToAct(reply: string): boolean {
 /** Switching off and closing have no tool: there her "no" is the right answer. */
 const NO_TOOL_START = /^(?:выключ|close|shut down|turn off)/;
 
-/** An answer without a tool call that should be checked: she claims to act, or refuses a request she can carry out. */
+/** An answer without a tool call that should be checked: she claims or promises to act, or refuses a request she can carry out. */
 export function worthSecondTry(user: string, reply: string): boolean {
   if (claimsToAct(reply)) return true;
-  return asksForAction(user) && refusesToAct(reply) && !NO_TOOL_START.test(user.trim().toLowerCase().replace(POLITE, ''));
+  if (!asksForAction(user) || NO_TOOL_START.test(user.trim().toLowerCase().replace(POLITE, ''))) return false;
+  const promises = ON_IT.some((p) => plain(reply).includes(p)) || (GRAND.test(reply) && !reply.trim().endsWith('?'));
+  return promises || refusesToAct(reply);
 }
 
 /** A request that does not say what to open ("ну открой!"): it only makes sense together with the one before it. */

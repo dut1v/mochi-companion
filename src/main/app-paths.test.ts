@@ -11,7 +11,7 @@ describe('resolveAppPaths', () => {
     expect(p.configDir).toBe('C:\\A\\neko-companion\\config');
     expect(p.settingsFile).toBe('C:\\A\\neko-companion\\config\\settings.json');
     expect(p.characterFile).toBe('C:\\A\\neko-companion\\config\\character.md');
-    expect(p.eventLinesFile).toBe('C:\\proj\\config\\event-lines.json');
+    expect(p.personalitiesDir).toBe('C:\\proj\\config\\personalities');
     expect(p.downloadsDir).toBe('C:\\L\\Mochi');
   });
 
@@ -26,7 +26,7 @@ describe('resolveAppPaths', () => {
     expect(p.appRoot).toBe('C:\\M\\resources\\app.asar');
     expect(p.contentRoot).toBe('C:\\M\\resources');
     expect(p.userData).toBe('C:\\A\\neko-companion');
-    expect(p.eventLinesFile).toBe('C:\\M\\resources\\app.asar\\config\\event-lines.json');
+    expect(p.personalitiesDir).toBe('C:\\M\\resources\\app.asar\\config\\personalities');
     expect(p.downloadsDir).toBe('C:\\L\\Mochi');
   });
 

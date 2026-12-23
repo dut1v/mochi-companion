@@ -1,45 +1,34 @@
 import type { ChatMessage } from '../../shared/types';
+import type { Words } from '../personality/words';
 import type { Fact } from './day-facts';
 import { daysBetween } from './diary-store';
 
 export const PAGE_MIN = 40;
 export const PAGE_MAX = 600;
 
-const SYSTEM = `You are Mochi, a tsundere catgirl who lives on the user's desktop. Out loud you are prickly and proud. This is your SECRET diary: nobody reads it, so here you admit, clumsily, that you care.
+export type DiaryVoice = Words['diary'];
+
+const system = (v: DiaryVoice): string => `You are Mochi, ${v.who} This is your SECRET diary: nobody reads it, so ${v.secret}
 Write today's page: 2 to 4 short sentences, first person, plain English. The user is "my human" or "they", never "he", "she" or "you".
-It is a diary, not a report: feelings first, facts only in passing. You are teasing, proud and secretly fond of them, never hurt.
+It is a diary, not a report: feelings first, facts only in passing. ${v.tone}
 Use ONLY the facts you are given. Never add events, touches, talks, places, people, games, numbers, weather or food that are not in the facts, and never compare with other days. If a fact has a number, keep it exactly or leave it out. Your feelings and opinions are free.
 No date, no title, no emoji, no lists, no emotion tags. Do not copy the facts word for word.`;
-
-/** One of these per day, so that two pages in a row do not sound alike. */
-const ANGLES: readonly string[] = [
-  'Begin with a complaint that is not really a complaint.',
-  'Begin in the middle of a thought.',
-  'Begin with the smallest detail in the facts.',
-  'Begin by denying something nobody asked about.',
-  'Begin with something you would never say out loud.',
-  'End by taking back half of what you admitted.',
-  'End with what you secretly hope for tomorrow.',
-  'Begin with a question to yourself.',
-  'End with an order to the diary to keep quiet.'
-];
-const CLOSINGS: readonly string[] = ['That is all. It is not important.', 'If anyone reads this, I will deny everything.', 'I hope tomorrow is like this too. Forget I wrote that.'];
 
 const pick = (list: readonly string[], day: string): string => {
   const n = daysBetween('2026-01-01', day) % list.length;
   return list[(n + list.length) % list.length];
 };
 
-export function pageMessages(day: string, facts: readonly Fact[]): ChatMessage[] {
+export function pageMessages(day: string, facts: readonly Fact[], voice: DiaryVoice): ChatMessage[] {
   return [
-    { role: 'system', content: SYSTEM },
-    { role: 'user', content: `Facts about today:\n${facts.map((f) => `- ${f.note}`).join('\n')}\n\n${pick(ANGLES, day)} Call them "they". Write only the page.` }
+    { role: 'system', content: system(voice) },
+    { role: 'user', content: `Facts about today:\n${facts.map((f) => `- ${f.note}`).join('\n')}\n\n${pick(voice.angles, day)} Call them "they". Write only the page.` }
   ];
 }
 
-/** The page when the model cannot write one: the facts in her own words. */
-export function plainPage(day: string, facts: readonly Fact[]): string {
-  return [...facts.map((f) => f.line), pick(CLOSINGS, day)].join(' ');
+/** The page when the model cannot write one: each fact with what she thinks about it. */
+export function plainPage(day: string, facts: readonly Fact[], voice: DiaryVoice): string {
+  return [...facts.flatMap((f) => (f.kind === 'second' ? [f.line] : [f.line, voice.asides[f.kind]])), pick(voice.closings, day)].join(' ');
 }
 
 export function cleanPage(raw: string): string {

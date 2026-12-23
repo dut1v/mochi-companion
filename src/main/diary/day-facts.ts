@@ -1,9 +1,12 @@
 import { daysBetween, type DiaryStore } from './diary-store';
 
+export type FactKind = 'first' | 'away' | 'game' | 'second' | 'outfit' | 'touch' | 'late' | 'chats' | 'pc' | 'silence';
+
 export interface Fact {
+  kind: FactKind;
   /** For the model, in plain words. */
   note: string;
-  /** The same in her own words, for a page the model could not write. */
+  /** The same as a sentence of the page, for when the model could not write one. */
   line: string;
 }
 
@@ -40,8 +43,9 @@ export function dayFacts(day: string, store: Pick<DiaryStore, 'days' | 'pages' |
   const away = last === undefined ? 0 : daysBetween(last, day) - 1;
   if (away >= AWAY_MIN_DAYS) {
     facts.push({
+      kind: 'away',
       note: `My human came back. I had not seen them for ${plural(away, 'day')}.`,
-      line: `They came back after ${plural(away, 'day')}. I did not count the days. Fine, I counted them.`
+      line: `They came back after ${plural(away, 'day')}.`
     });
   }
 
@@ -61,45 +65,49 @@ export function dayFacts(day: string, store: Pick<DiaryStore, 'days' | 'pages' |
   if (main) {
     const [name, ms] = main;
     facts.push({
+      kind: 'game',
       note: `My human played ${name} for ${span(ms)}.${gameTail(name)}`,
-      line: `They played ${name} for ${span(ms)}. I watched a little. Only because the light was pretty.`
+      line: `They played ${name} for ${span(ms)}.`
     });
   }
   if (t.outfit !== null) {
     facts.push({
+      kind: 'outfit',
       note: `My human picked an outfit for me and I wore it: "${t.outfit}".`,
-      line: `They picked "${t.outfit}" for me to wear. It is not cute. I looked in the mirror only to be sure.`
+      line: `They picked "${t.outfit}" for me to wear.`
     });
   }
   if (t.pets + t.pokes > 0) {
     const did = [t.pets > 0 ? `petted me ${plural(t.pets, 'time')}` : '', t.pokes > 0 ? `poked me ${plural(t.pokes, 'time')}` : ''].filter((s) => s !== '').join(' and ');
-    facts.push({ note: `My human ${did}.`, line: `They ${did}. I complained, of course. Somebody has to.` });
+    facts.push({ kind: 'touch', note: `My human ${did}.`, line: `They ${did}.` });
   }
   if (t.lateUntil !== null) {
     facts.push({
+      kind: 'late',
       note: `My human was still at the computer at ${t.lateUntil} at night.`,
-      line: `They were still up at ${t.lateUntil} at night. I stayed awake too, but that means nothing.`
+      line: `They were still up at ${t.lateUntil} at night.`
     });
   }
   if (t.chats > 0) {
-    facts.push({ note: `My human talked with me ${plural(t.chats, 'time')}.`, line: `They talked with me ${plural(t.chats, 'time')}. I remember all of it, which is annoying.` });
+    facts.push({ kind: 'chats', note: `My human talked with me ${plural(t.chats, 'time')}.`, line: `They talked with me ${plural(t.chats, 'time')}.` });
   }
   if (second) {
     const [name, ms] = second;
-    facts.push({ note: `My human also played ${name} for ${span(ms)}.`, line: `They also played ${name} for ${span(ms)}.` });
+    facts.push({ kind: 'second', note: `My human also played ${name} for ${span(ms)}.`, line: `They also played ${name} for ${span(ms)}.` });
   }
   if (!main && t.activeMs >= PC_MIN_MS) {
     facts.push({
+      kind: 'pc',
       note: `My human was at the computer for ${span(t.activeMs)} and played no games.`,
-      line: `They sat at the computer for ${span(t.activeMs)} and played nothing. I kept them company from the corner of the screen.`
+      line: `They sat at the computer for ${span(t.activeMs)} and played nothing.`
     });
   }
   // Silence is told only when there is little else: a page about nothing but silence sounds like a reproach.
   if (facts.length === 1 && t.chats === 0 && t.pets + t.pokes === 0 && t.activeMs >= SILENCE_MIN_MS) {
-    facts.push({ note: 'My human was busy and we did not talk.', line: 'We did not talk. I was busy too, with important cat things.' });
+    facts.push({ kind: 'silence', note: 'My human was busy and we did not talk.', line: 'We did not talk.' });
   }
   if (facts.length === 0) return [];
   const told = facts.slice(0, MAX_FACTS);
   if (pages.length > 0) return told;
-  return [{ note: 'This is the first page of my new diary.', line: 'This is a new diary, and nobody is allowed to read it.' }, ...told];
+  return [{ kind: 'first', note: 'This is the first page of my new diary.', line: 'This is a new diary.' }, ...told];
 }

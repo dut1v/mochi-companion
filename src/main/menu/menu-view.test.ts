@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { WORDS } from '../personality';
 import { menuView, runCommand, type MenuActions, type MenuState } from './menu-view';
 
 const state = (over: Partial<MenuState> = {}): MenuState => ({
-  outfit: 'Lavender dress', picture: null, newPage: false, chattiness: 'normal', snoozedUntil: null,
+  words: WORDS.tsundere.menu, outfit: 'Lavender dress', picture: null, newPage: false, chattiness: 'normal', snoozedUntil: null,
   quietReason: 'off', voiceEnabled: true, silent: false, muteLabel: 'Mute voice', muted: false, ...over
 });
 
@@ -37,6 +38,7 @@ describe('menuView', () => {
     expect(line({ snoozedUntil: new Date(), newPage: true })).toBe('I am not talking to you.');
     expect(line({ quietReason: 'manual', snoozedUntil: new Date() })).toBe('I am not here, baka.');
     expect(line({ quietReason: 'auto' })).toBe('I am not here, baka.');
+    expect(line({ words: WORDS.kuudere.menu })).toBe('Yes?');
   });
 });
 

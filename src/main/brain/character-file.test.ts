@@ -35,7 +35,7 @@ describe('CharacterFile', () => {
     expect(file.get().name).toBe('A');
     expect(file.get().name).toBe('A');
     expect(onBroken).toHaveBeenCalledTimes(1);
-    expect(log.mock.calls[0]![0]).toMatch(/^\[brain\] character\.md is broken: /);
+    expect(log.mock.calls[0]![0]).toMatch(/^\[brain\] c\.md is broken: /);
     state.mtime = 3;
     file.get();
     expect(onBroken).toHaveBeenCalledTimes(2);

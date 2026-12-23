@@ -24,6 +24,9 @@ function make(over: Partial<SettingsServiceDeps> = {}) {
       chattiness: vi.fn(),
       outfit: vi.fn(() => {
         calls.push('outfit');
+      }),
+      personality: vi.fn(() => {
+        calls.push(`is ${settings.personality}`);
       })
     },
     log: vi.fn(),
@@ -104,6 +107,16 @@ describe('SettingsService', () => {
     expect(calls).toEqual(['save', 'outfit']);
     svc.save({ outfit: 'dress', userName: 'Ann' });
     expect(deps.apply.outfit).toHaveBeenCalledTimes(1); // the same outfit again changes nothing on her
+  });
+
+  it('another personality is saved and in force at once, without a restart; the same one again is no switch', () => {
+    const { svc, deps, settings, calls } = make();
+    expect(svc.save({ personality: 'kuudere' })).toEqual({ ok: true, restartNeeded: false });
+    expect(settings.personality).toBe('kuudere');
+    expect(deps.save).toHaveBeenCalledWith([{ path: ['personality'], value: 'kuudere' }]);
+    expect(calls).toEqual(['save', 'is kuudere']);
+    svc.save({ personality: 'kuudere', userName: 'Ann' });
+    expect(deps.apply.personality).toHaveBeenCalledTimes(1);
   });
 
   it('an outfit that could not be saved is not put on', () => {

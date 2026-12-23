@@ -96,7 +96,7 @@ describe('character', () => {
   it('adds the tool rules only when tools are on', () => {
     expect(buildSystemPrompt(sheet, { userName: '', now })).not.toContain('Tools:');
     expect(buildSystemPrompt(sheet, { userName: '', now, tools: false })).not.toContain('Tools:');
-    const p = buildSystemPrompt(sheet, { userName: '', now, tools: true });
+    const p = buildSystemPrompt(sheet, { userName: '', now, tools: true, onIt: 'Fine, on it.' });
     expect(p).toContain(
       'Tools:\n' +
         '- Your words alone change nothing on the computer. To open, search, set, remind, play or change anything, call the tool in this same reply. The user often writes in Russian; that is still a request to act.\n' +
@@ -115,5 +115,5 @@ describe('character', () => {
       'Current local date and time: Saturday 2026-12-12 18:05.',
     ));
   it('the real character file is valid', () =>
-    expect(parseCharacter(readFileSync('config/character.md', 'utf8')).name).toBe('Mochi'));
+    expect(parseCharacter(readFileSync('config/personalities/tsundere.md', 'utf8')).name).toBe('Mochi'));
 });

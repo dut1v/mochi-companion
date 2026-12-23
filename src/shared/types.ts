@@ -1,4 +1,5 @@
 import type { Outfit } from './outfits';
+import type { Personality } from './personalities';
 
 export const EMOTIONS = ['neutral', 'happy', 'annoyed', 'embarrassed', 'sad', 'surprised', 'sleepy'] as const;
 export type Emotion = (typeof EMOTIONS)[number];
@@ -53,6 +54,9 @@ export type SpeechEvent = { type: 'audio'; seq: number; wav: Uint8Array; mouth?:
 export type TurnStartEvent = { type: 'start'; greet?: true };
 export type ReplyEvent = (ConversationEvent | SpeechEvent | TurnStartEvent) & { requestId: number };
 /** A ready-made reply line (used instead of asking the model). */
+/** Why nothing came of listening: no microphone, or only silence. */
+export type ListenTrouble = 'mic' | 'heardNothing';
+
 export interface CannedLine {
   emotion: Emotion;
   text: string;
@@ -100,6 +104,7 @@ export interface ToolsSettings {
 export interface Settings {
   userName: string;
   outfit: Outfit;
+  personality: Personality;
   ollama: OllamaSettings;
   voice: VoiceSettings;
   events: EventsSettings;
@@ -163,6 +168,7 @@ export interface SettingsForm {
   userName: string;
   /** Picked in the Outfits window; the settings page leaves it as it is. */
   outfit: Outfit;
+  personality: Personality;
   chattiness: Chattiness;
   eventsEnabled: boolean;
   ignoreApps: string[];

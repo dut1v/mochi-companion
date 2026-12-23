@@ -1,5 +1,4 @@
-import { NOTICE_NO_EARS, NOTICE_NO_VOICE } from '../../shared/notices';
-import type { HelperHealth, Notice, SttResult, VoiceSettings } from '../../shared/types';
+import type { HelperHealth, SttResult, VoiceSettings } from '../../shared/types';
 import type { HelperClient } from './helper-client';
 
 export type VoiceStatus = 'disabled' | 'starting' | 'ready' | 'failed';
@@ -37,11 +36,12 @@ export class VoiceService {
     return this.client.stt(audio, signal);
   }
 
-  startupNotice(): Notice | null {
+  /** What does not work after the start, by the name of the notice that says so. */
+  startupTrouble(): 'noEars' | 'noVoice' | null {
     if (this.settings.mode !== 'speech') {
-      return this.state === 'failed' || (this.state === 'ready' && !this.sttReady) ? NOTICE_NO_EARS : null;
+      return this.state === 'failed' || (this.state === 'ready' && !this.sttReady) ? 'noEars' : null;
     }
-    if (this.state === 'failed' || (this.state === 'ready' && !this.ttsReady)) return NOTICE_NO_VOICE;
+    if (this.state === 'failed' || (this.state === 'ready' && !this.ttsReady)) return 'noVoice';
     return null;
   }
 }

@@ -15,6 +15,7 @@ export const IPC = {
   interrupt: 'brain:interrupt',
   voiceMuted: 'voice:muted',
   notice: 'app:notice',
+  listenTrouble: 'voice:trouble', // renderer -> main, ListenTrouble: she says so in her words
   doze: 'app:doze', // main -> renderer, boolean: the user is away
   quietInterrupt: 'app:quiet-interrupt', // main -> renderer, no data: drop the current reply (quiet mode starts)
   rendererReady: 'app:renderer-ready',

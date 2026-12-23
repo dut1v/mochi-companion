@@ -170,7 +170,7 @@ async function init(): Promise<void> {
       beforeListen: () => chat.interrupt(),
       submit: (rec) =>
         chat.submit(() => window.neko.sendVoice(rec.audio), { measureFrom: rec.speechEndAt, label: 'end of speech' }),
-      notice: (n) => chat.notice(n),
+      trouble: (what) => window.neko.listenTrouble(what),
       onListening: (on) => {
         badge.set(on);
         chat.setListening(on);

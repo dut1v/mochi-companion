@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { openMemoryStore } from '../memory/memory-store';
-import { noticeReminder } from '../../shared/notices';
 import { formatDue, parseReminderTime, reminderTools } from './reminders';
 import { ToolRegistry } from './registry';
 
@@ -105,23 +104,5 @@ describe('reminder tools', () => {
     expect((await call('set_timer', { seconds: 604_800 })).ok).toBe(true);
     expect(store.activeReminders()).toHaveLength(1);
     expect(DAY * 7).toBe(604_800_000);
-  });
-});
-
-describe('notice texts', () => {
-  it('the three wordings', () => {
-    expect(noticeReminder({ kind: 'timer', text: 'tea' }, null)).toEqual({
-      emotion: 'annoyed',
-      text: 'Hey! Your tea timer is done.',
-      holdMs: 12_000,
-    });
-    expect(noticeReminder({ kind: 'timer', text: 'timer' }, null).text).toBe('Hey! Your timer is done.');
-    expect(noticeReminder({ kind: 'timer', text: 'tea timer' }, null).text).toBe('Hey! Your tea timer is done.');
-    expect(noticeReminder({ kind: 'timer', text: 'Timer' }, null).text).toBe('Hey! Your timer is done.');
-    expect(noticeReminder({ kind: 'reminder', text: 'call mom' }, null).text).toBe('Hey, you asked me to remind you: call mom');
-    expect(noticeReminder({ kind: 'reminder', text: 'call mom' }, '09:00').text).toBe(
-      'You missed this at 09:00, dummy. Hey, you asked me to remind you: call mom',
-    );
-    expect(noticeReminder({ kind: 'timer', text: 'tea' }, '09:00').text).toBe('You missed this at 09:00, dummy. Hey! Your tea timer is done.');
   });
 });

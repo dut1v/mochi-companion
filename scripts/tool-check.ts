@@ -95,7 +95,7 @@ async function main(): Promise<void> {
     console.error(`Ollama is not reachable at ${settings.ollama.host}`);
     process.exit(1);
   }
-  const sheet = parseCharacter(readFileSync('config/character.md', 'utf8'));
+  const sheet = parseCharacter(readFileSync('config/personalities/tsundere.md', 'utf8'));
   let lastErrorClass: string | null = null;
   const inner = createOllamaChat(settings.ollama);
   // Remembers only the class of a failure: the raw text can echo the arguments the model wrote.

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../shared/settings';
-import type { ChatFn, Notice, Settings } from '../shared/types';
+import type { ChatFn, Settings } from '../shared/types';
 import { QUNS } from './events/fullscreen';
 import { canDeliverReminder, createAssistant } from './assistant';
 import { openMemoryStore, type Reminder } from './memory/memory-store';
@@ -15,7 +15,7 @@ const NAMES = [
 function setup(opts: { tools?: boolean; can?: () => boolean; probe?: Win32Probe | null; other?: () => ForegroundInfo | null; capture?: () => Promise<string | null> } = {}) {
   const settings: Settings = { ...DEFAULT_SETTINGS, tools: { ...DEFAULT_SETTINGS.tools, enabled: opts.tools ?? true } };
   const store = openMemoryStore(':memory:', () => {});
-  const delivered: Array<{ n: Notice; r: Reminder }> = [];
+  const delivered: Array<{ r: Reminder; missedAt: string | null }> = [];
   const timers: Array<{ ms: number; cb: () => void; live: boolean }> = [];
   let t = 1_000_000;
   const chat: ChatFn = async function* () {};
@@ -33,7 +33,7 @@ function setup(opts: { tools?: boolean; can?: () => boolean; probe?: Win32Probe 
     nvidiaSmi: async () => null,
     canSummarize: () => false,
     canDeliver: opts.can ?? (() => true),
-    deliver: (n, r) => delivered.push({ n, r }),
+    deliver: (r, missedAt) => delivered.push({ r, missedAt }),
     now: () => t,
     setTimer: (ms, cb) => {
       const timer = {

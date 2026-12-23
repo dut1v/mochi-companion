@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatChunk } from '../../shared/types';
 import type { PcEvent } from '../events/types';
+import { WORDS } from '../personality';
 import { createDiary, type DiaryDeps } from './diary';
 import { openDiaryStore } from './diary-store';
 
@@ -30,6 +31,7 @@ function make(over: Partial<DiaryDeps> = {}) {
     idle: vi.fn(() => true),
     modelLoaded: vi.fn(async () => true),
     mayTalk: vi.fn(() => true),
+    voice: () => WORDS.tsundere.diary,
     speak: vi.fn(async (_e: PcEvent) => true),
     onPage: vi.fn(),
     log: vi.fn()

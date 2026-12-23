@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { DEFAULT_SEARCH_URL, safeUrl } from '../main/tools/web';
 import { isOutfit } from './outfits';
+import { isPersonality } from './personalities';
 import type { Chattiness, Settings } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
   userName: '',
   outfit: 'vest',
+  personality: 'tsundere',
   ollama: {
     host: 'http://127.0.0.1:11434',
     model: '',
@@ -143,6 +145,11 @@ export function loadSettings(filePath: string): Settings {
       if (isOutfit(parsed['outfit'])) outfit = parsed['outfit'];
       else console.warn(`[settings] unknown outfit ${JSON.stringify(parsed['outfit'])}, using '${outfit}'`);
     }
+    let personality = base.personality;
+    if (parsed['personality'] !== undefined) {
+      if (isPersonality(parsed['personality'])) personality = parsed['personality'];
+      else console.warn(`[settings] unknown personality ${JSON.stringify(parsed['personality'])}, using '${personality}'`);
+    }
     const voice = { ...base.voice, ...section(parsed, 'voice') } as Settings['voice'];
     if (voice.mode !== 'silent' && voice.mode !== 'sounds' && voice.mode !== 'speech') {
       console.warn(`[settings] unknown voice.mode ${JSON.stringify(voice.mode)}, using 'silent'`);
@@ -190,6 +197,7 @@ export function loadSettings(filePath: string): Settings {
       ...base,
       ...(parsed as Partial<Settings>),
       outfit,
+      personality,
       ollama: { ...base.ollama, ...section(parsed, 'ollama') },
       voice,
       events,
