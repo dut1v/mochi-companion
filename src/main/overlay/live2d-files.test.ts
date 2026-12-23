@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Cut } from '../../shared/outfits';
-import { CUT_DIRS, cardFile, lookFile, outfitsHere, readCard, readLive2dFiles } from './live2d-files';
+import { CUT_DIRS, cardFile, faceFile, lookFile, outfitsHere, readCard, readFaces, readLive2dFiles } from './live2d-files';
 
 let root: string;
 const VEST = CUT_DIRS.vest;
@@ -183,5 +183,13 @@ describe('looks: the same model in other colours', () => {
     const card = readCard(root, 'dress-night');
     expect(new TextDecoder().decode(card!)).toBe('card');
     expect(card!.buffer.byteLength).toBe(4);
+  });
+
+  it('her face for every personality that has one', () => {
+    expect(readFaces(root)).toEqual({});
+    write(faceFile('kuudere'), 'calm');
+    const faces = readFaces(root);
+    expect(Object.keys(faces)).toEqual(['kuudere']);
+    expect(new TextDecoder().decode(faces.kuudere)).toBe('calm');
   });
 });

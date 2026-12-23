@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { OUTFITS, WARDROBE, isAsDrawn, type Cut, type Outfit } from '../../shared/outfits';
-import type { BodyFilesResult } from '../../shared/types';
+import { BUILT_IN, type BuiltIn } from '../../shared/personalities';
+import type { BodyFilesResult, Faces } from '../../shared/types';
 
 /** Where her models live, one folder per cut, under contentRoot. Never in git. */
 export const CUT_DIRS: Record<Cut, string> = {
@@ -18,6 +19,8 @@ export const LOOKS_DIR = 'models/live2d/looks';
 export const lookFile = (outfit: Outfit): string | null => (isAsDrawn(outfit) ? null : `${LOOKS_DIR}/${outfit}.png`);
 /** Her picture in this outfit, for the Outfits window. */
 export const cardFile = (outfit: Outfit): string => `${LOOKS_DIR}/cards/${outfit}.png`;
+/** Her face as this personality, for its card in Settings. */
+export const faceFile = (p: BuiltIn): string => `${LOOKS_DIR}/faces/${p}.png`;
 export const LIVE2D_MODEL = 'Mochi.model3.json';
 /** Live2D's own code next to the page (scripts/setup-cubism.ts puts it there). Never in git. */
 export const LIVE2D_RUNTIME = ['cubism/live2dcubismcore.min.js', 'cubism/framework.js'] as const;
@@ -84,12 +87,23 @@ export function outfitsHere(contentRoot: string): Outfit[] {
   });
 }
 
-export function readCard(contentRoot: string, outfit: Outfit): Uint8Array | null {
+const readPicture = (contentRoot: string, file: string): Uint8Array | null => {
   try {
-    return new Uint8Array(readFileSync(join(contentRoot, cardFile(outfit))));
+    return new Uint8Array(readFileSync(join(contentRoot, file)));
   } catch {
     return null; // the window shows its name alone
   }
+};
+
+export const readCard = (contentRoot: string, outfit: Outfit): Uint8Array | null => readPicture(contentRoot, cardFile(outfit));
+
+export function readFaces(contentRoot: string): Faces {
+  const faces: Faces = {};
+  for (const p of BUILT_IN) {
+    const face = readPicture(contentRoot, faceFile(p));
+    if (face) faces[p] = face;
+  }
+  return faces;
 }
 
 /** Her files in this outfit. When it cannot be read she comes in another one, of the same cut if possible, rather than not at all. */

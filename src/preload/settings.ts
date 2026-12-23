@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { IPC } from '../shared/ipc';
-import type { MemoryCounts, MemoryKind, PickedProgram, SaveResult, SettingsPatch, SettingsView } from '../shared/types';
+import type { Faces, MemoryCounts, MemoryKind, PickedProgram, SaveResult, SettingsPatch, SettingsView } from '../shared/types';
 
 export interface NekoSettingsApi {
   get(): Promise<SettingsView>;
@@ -12,6 +12,7 @@ export interface NekoSettingsApi {
   restart(): void;
   runningApps(): Promise<string[]>;
   pickProgram(): Promise<PickedProgram | null>;
+  faces(): Promise<Faces>;
   openSetup(): void;
 }
 
@@ -26,6 +27,7 @@ const CH = {
   settingsRestart: 'settings:restart',
   settingsRunningApps: 'settings:running-apps',
   settingsPickProgram: 'settings:pick-program',
+  settingsFaces: 'settings:faces',
   settingsOpenSetup: 'settings:open-setup'
 } as const satisfies { [K in keyof typeof IPC as K extends `settings${string}` ? K : never]: (typeof IPC)[K] };
 
@@ -38,6 +40,7 @@ const api: NekoSettingsApi = {
   restart: () => ipcRenderer.send(CH.settingsRestart),
   runningApps: () => ipcRenderer.invoke(CH.settingsRunningApps),
   pickProgram: () => ipcRenderer.invoke(CH.settingsPickProgram),
+  faces: () => ipcRenderer.invoke(CH.settingsFaces),
   openSetup: () => ipcRenderer.send(CH.settingsOpenSetup)
 };
 

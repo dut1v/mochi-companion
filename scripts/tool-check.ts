@@ -1,4 +1,4 @@
-// Live check of the local model's tool calling. Usage: npx tsx scripts/tool-check.ts [--runs N] [--model <tag>]
+// Live check of the local model's tool calling. Usage: npx tsx scripts/tool-check.ts [--runs N] [--model <tag>] [--personality <id>]
 // Real Ollama, real system prompt and the real 13 tool schemas; the tools are fakes that only record the call
 // (nothing is opened, pressed or captured). Prints the tool name and time per prompt, never argument values
 // and never raw error text (only the error class). Exit code 1 when a run is below 90% of the tool prompts or any
@@ -12,6 +12,8 @@ import { createOllamaChat, OLLAMA_NUM_CTX, pingOllama } from '../src/main/brain/
 import type { ChatFn, ChatMessage } from '../src/shared/types';
 import { MemoryKeeper } from '../src/main/memory/memory-keeper';
 import { openMemoryStore } from '../src/main/memory/memory-store';
+import { WORDS } from '../src/main/personality';
+import { BUILT_IN, helloOf, type BuiltIn } from '../src/shared/personalities';
 
 interface Case {
   prompt: string;
@@ -86,16 +88,26 @@ function modelArg(): string | null {
   return tag && !tag.startsWith('--') ? tag : null;
 }
 
+/** --personality <id>: who she is; a chat with her begins with her hello, as in the app. */
+function personalityArg(): BuiltIn {
+  const i = process.argv.indexOf('--personality');
+  if (i < 0) return 'tsundere';
+  const id = BUILT_IN.find((p) => p === process.argv[i + 1]);
+  if (!id) throw new Error(`--personality: one of ${BUILT_IN.join(', ')}`);
+  return id;
+}
+
 async function main(): Promise<void> {
   const runs = runsArg();
   const settings = loadSettings('config/settings.json');
   const model = modelArg();
+  const who = personalityArg();
   if (model) settings.ollama.model = model;
   if (!(await pingOllama(settings.ollama.host))) {
     console.error(`Ollama is not reachable at ${settings.ollama.host}`);
     process.exit(1);
   }
-  const sheet = parseCharacter(readFileSync('config/personalities/tsundere.md', 'utf8'));
+  const sheet = parseCharacter(readFileSync(`config/personalities/${who}.md`, 'utf8'));
   let lastErrorClass: string | null = null;
   const inner = createOllamaChat(settings.ollama);
   // Remembers only the class of a failure: the raw text can echo the arguments the model wrote.
@@ -128,10 +140,10 @@ async function main(): Promise<void> {
   });
   const registry = assistant.registry;
   if (!registry) throw new Error('registry missing');
-  console.log(`tools: ${registry.schemas().length}, model: ${settings.ollama.model}`);
+  console.log(`tools: ${registry.schemas().length}, model: ${settings.ollama.model}, she is ${who}`);
 
-  const systemFor = (): string => buildSystemPrompt(sheet, { userName: '', now: new Date(), tools: true });
-  async function ask(prompt: string, initialHistory?: ChatMessage[]): Promise<{ calls: { name: string; args: Record<string, unknown> }[]; ms: number; error: string | null }> {
+  const systemFor = (): string => buildSystemPrompt(sheet, { userName: '', now: new Date(), tools: true, onIt: WORDS[who].onIt });
+  async function ask(prompt: string, initialHistory: ChatMessage[] = opening): Promise<{ calls: { name: string; args: Record<string, unknown> }[]; ms: number; error: string | null }> {
     const calls: { name: string; args: Record<string, unknown> }[] = [];
     const conversation = new Conversation({
       chat,
@@ -153,11 +165,20 @@ async function main(): Promise<void> {
     return { calls, ms: Math.round(performance.now() - t0), error };
   }
 
+  /** A keeper of an empty memory: what a chat with her begins with. */
+  const freshKeeper = () => {
+    const keeperStore = openMemoryStore(':memory:', () => {});
+    return { keeperStore, keeper: new MemoryKeeper({ store: keeperStore, chat, now: () => Date.now(), canSummarize: () => false, log: () => {} }) };
+  };
+  const fresh = freshKeeper();
+  const opening = fresh.keeper.chatFor(who, helloOf(who)) ?? [];
+  fresh.keeperStore.close();
+
   await measureContext(settings.ollama.host, settings.ollama.model, systemFor(), registry.schemas());
   await ask('hi'); // warm-up: loads the model
   // Earlier exchanges that really used tools, saved the way the app saves them.
-  const keeperStore = openMemoryStore(':memory:', () => {});
-  const keeper = new MemoryKeeper({ store: keeperStore, chat, now: () => Date.now(), canSummarize: () => false, log: () => {} });
+  const { keeperStore, keeper } = freshKeeper();
+  keeper.chatFor(who, helloOf(who));
   keeper.record('Открой Spotify', '[happy] Fine, opening it.', [{ name: 'open_app', args: { name: 'Spotify' }, result: 'Opened Spotify.' }]);
   keeper.record('Следующий трек', '[neutral] Skipped.', [{ name: 'media_control', args: { action: 'next' }, result: 'Done.' }]);
   keeper.record('Громкость добавь', '[happy] Louder, then.', [{ name: 'set_volume', args: { change: 'up' }, result: 'Volume up.' }]);

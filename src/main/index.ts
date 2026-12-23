@@ -14,7 +14,7 @@ import type { OllamaSettings } from '../shared/types';
 import { createOllamaChat, ensureOllama, findOllamaExe, isModelLoaded, pingOllama, startOllamaServe, unloadModel, warmUpModel } from './brain/ollama';
 import { WARDROBE } from '../shared/outfits';
 import { registerOutfitsIpc } from './outfits/outfits-ipc';
-import { outfitsHere, readCard, readLive2dFiles } from './overlay/live2d-files';
+import { outfitsHere, readCard, readFaces, readLive2dFiles } from './overlay/live2d-files';
 import { createOverlayWindow } from './overlay/overlay-window';
 import { hideOverlay, showOverlay } from './overlay/visibility';
 import { createNoticeChannel } from './notice-channel';
@@ -822,6 +822,7 @@ app.whenReady().then(async () => {
       canRestart: !dev
     }),
     save: (input) => settingsService.save(input),
+    faces: () => readFaces(paths.contentRoot),
     openCharacter: () => {
       void shell.openPath(paths.characterFile).then((err) => {
         if (err) log(`[settings] could not open the character file: ${err}`);

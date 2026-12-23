@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:" />
     <title>Mochi Settings</title>
     <link rel="stylesheet" href="./src/ui/mochi.css" />
     <style>
@@ -29,6 +29,23 @@
       .error { flex: 1 1 100%; color: var(--bad); font-size: 12.5px; }
       .error:empty { display: none; }
 
+      #personality { padding: 22px 18px 12px; }
+      #whoCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 8px; }
+      .who { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 8px 6px 6px; border: 2px solid transparent; border-radius: 12px; background: #f5edf8; text-align: left; }
+      .who:hover { background: #eee0f3; }
+      .who[aria-checked='true'] { border-color: var(--plum); background: #fff; }
+      #whoCards .who { min-height: 86px; }
+      .who .face { flex: none; width: 66px; height: 66px; border-radius: 9px; background: var(--lilac); overflow: hidden; }
+      .who .face img { display: block; width: 100%; }
+      .who .face:empty { display: none; }
+      .who b { display: block; color: var(--plum); font-weight: 600; line-height: 1.35; }
+      .who small { display: block; color: var(--soft); font-size: 12px; line-height: 1.4; }
+      .who q { display: block; margin-top: 2px; font: 600 14.5px/1.15 var(--hand); quotes: none; text-wrap: balance; }
+      .own { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 6px; }
+      .own .who { flex: 1; padding: 4px 8px; background: none; }
+      .own .who:hover { background: #f5edf8; }
+      .own .who[aria-checked='true'] { background: #fff; }
+
       .chips, .apps { margin: 0; padding: 0; list-style: none; }
       .chips { display: flex; flex-wrap: wrap; gap: 8px; }
       .chip { display: flex; align-items: center; border-radius: 9px; background: var(--lilac); padding-left: 12px; overflow-wrap: anywhere; }
@@ -48,6 +65,7 @@
       .apps span { flex: 1; min-width: 0; overflow: hidden; color: var(--soft); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
 
       #status { position: absolute; top: 28px; right: 30px; max-width: 45%; color: var(--soft); text-align: right; }
+      #status:not(:empty) { padding: 2px 8px; margin: -2px -8px 0 0; border-radius: 8px; background: var(--sheet); }
       #status.bad { color: var(--bad); }
       #restartBar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 14px 14px; padding: 9px 12px 9px 16px; border-radius: 10px; background: var(--note); color: #5b4300; }
     </style>
@@ -55,6 +73,7 @@
   <body>
     <nav role="tablist" aria-orientation="vertical" aria-label="Settings">
       <button type="button" role="tab" id="tab-you" aria-controls="you">You and her</button>
+      <button type="button" role="tab" id="tab-personality" aria-controls="personality">Personality</button>
       <button type="button" role="tab" id="tab-ignored" aria-controls="ignored">Ignored</button>
       <button type="button" role="tab" id="tab-play" aria-controls="play">Games</button>
       <button type="button" role="tab" id="tab-open" aria-controls="open">Apps she opens</button>
@@ -93,10 +112,18 @@
           <input id="autostart" type="checkbox" role="switch" class="switch" />
           <span class="error" data-error="autostart"></span>
         </div>
-        <div class="field">
-          <span>Her character<small>A text file: how she speaks and what she likes</small></span>
-          <button id="openCharacter" type="button" class="btn">Open file</button>
+      </section>
+
+      <section id="personality" role="tabpanel" aria-labelledby="tab-personality" hidden>
+        <h1 id="whoLabel">Who she is today</h1>
+        <div id="who" role="radiogroup" aria-labelledby="whoLabel">
+          <div id="whoCards"></div>
+          <div class="own">
+            <button type="button" class="who" id="whoOwn"><span><b>My own</b><small>Write her character yourself in a text file</small></span></button>
+            <button id="openCharacter" type="button" class="btn">Open file</button>
+          </div>
         </div>
+        <span class="error" data-error="personality"></span>
       </section>
 
       <section id="ignored" role="tabpanel" aria-labelledby="tab-ignored" hidden>

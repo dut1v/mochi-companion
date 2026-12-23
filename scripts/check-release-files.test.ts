@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join, win32 } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CUT_DIRS, LOOKS_DIR, cardFile, lookFile } from '../src/main/overlay/live2d-files';
+import { CUT_DIRS, LOOKS_DIR, cardFile, faceFile, lookFile } from '../src/main/overlay/live2d-files';
 import { OUTFITS } from '../src/shared/outfits';
+import { BUILT_IN } from '../src/shared/personalities';
 import { checkReleaseFiles } from './check-release-files';
 
 const ROOT = 'C:\\proj';
@@ -33,6 +34,7 @@ function fs(over: { missing?: string[]; settings?: string; license?: string; mod
     files[win32.join(dir, 'b.moc3')] = '';
   }
   for (const o of OUTFITS) for (const f of [lookFile(o), cardFile(o)]) if (f) files[f.replaceAll('/', '\\')] = '';
+  for (const p of BUILT_IN) for (const f of [faceFile(p), `config/personalities/${p}.md`]) files[f.replaceAll('/', '\\')] = '';
   for (const m of over.missing ?? []) delete files[m];
   const rel = (p: string) => p.slice(ROOT.length + 1);
   return { exists: (p: string) => rel(p) in files, read: (p: string) => files[rel(p)]! };
@@ -61,6 +63,13 @@ describe('checkReleaseFiles', () => {
     expect(checkReleaseFiles(ROOT, fs({ missing: [`models\\live2d\\looks\\${file}`] }))).toEqual([
       `models/live2d/looks/${file.replace('\\', '/')} is missing: her wardrobe needs it`
     ]);
+  });
+  it('every personality has its sheet and its face, and the sheets are in the installer', () => {
+    expect(checkReleaseFiles(ROOT, fs({ missing: ['config\\personalities\\kuudere.md', 'models\\live2d\\looks\\faces\\dandere.png'] }))).toEqual([
+      'config/personalities/kuudere.md is missing: she cannot be Kuudere without it',
+      'models/live2d/looks/faces/dandere.png is missing: the Personality page needs it'
+    ]);
+    expect(readFileSync(join(__dirname, '..', 'electron-builder.yml'), 'utf8')).toContain('  - config/personalities/*.md');
   });
   it('a drawn model that cannot be read', () => {
     for (const model of ['{', '{}']) {

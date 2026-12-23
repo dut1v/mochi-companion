@@ -29,6 +29,7 @@ export const IPC = {
   settingsRestart: 'settings:restart',
   settingsRunningApps: 'settings:running-apps',
   settingsPickProgram: 'settings:pick-program', // invoke -> PickedProgram, or null: nothing was picked
+  settingsFaces: 'settings:faces', // invoke -> Faces
   settingsOpenSetup: 'settings:open-setup',
   menuGet: 'menu:get', // invoke -> MenuView
   menuDo: 'menu:do', // invoke, MenuCommand -> MenuView, or null: the menu closes

@@ -1,5 +1,5 @@
 import type { Outfit } from './outfits';
-import type { Personality } from './personalities';
+import type { BuiltIn, Personality } from './personalities';
 
 export const EMOTIONS = ['neutral', 'happy', 'annoyed', 'embarrassed', 'sad', 'surprised', 'sleepy'] as const;
 export type Emotion = (typeof EMOTIONS)[number];
@@ -190,6 +190,8 @@ export interface MemoryCounts {
   pages: number; // of her diary
   persistent: boolean;
 }
+/** Her face for the card of a personality (PNG); a copy without the pictures has none. */
+export type Faces = Partial<Record<BuiltIn, Uint8Array>>;
 /** What the settings window can make her forget. */
 export type MemoryKind = 'conversation' | 'facts' | 'diary';
 export interface SettingsView {

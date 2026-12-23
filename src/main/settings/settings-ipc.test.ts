@@ -22,6 +22,7 @@ function setup(open: unknown | null = 'mine') {
     restart: vi.fn(),
     runningApps: vi.fn(() => ['Code.exe']),
     openSetup: vi.fn(),
+    faces: vi.fn(() => ({ kuudere: new Uint8Array([1]) })),
     pickProgram: vi.fn(async () => ({ name: 'Tool', path: 'C:\\Tool\\Tool.exe' }))
   } as unknown as SettingsIpcDeps & Record<string, ReturnType<typeof vi.fn>>;
   registerSettingsIpc(ipc, () => open, deps);
@@ -43,6 +44,8 @@ describe('registerSettingsIpc', () => {
     const { deps, call, fire } = setup();
     await expect(call(IPC.settingsSave, 'other', {})).rejects.toThrow('not allowed');
     await expect(call(IPC.settingsGet, 'other')).rejects.toThrow('not allowed');
+    await expect(call(IPC.settingsFaces, 'other')).rejects.toThrow('not allowed');
+    expect(await call(IPC.settingsFaces, 'mine')).toEqual({ kuudere: new Uint8Array([1]) });
     await expect(call(IPC.settingsClearMemory, 'other', 'facts')).rejects.toThrow('not allowed');
     fire(IPC.settingsRestart, 'other');
     await expect(call(IPC.settingsChangeHotkey, 'other')).rejects.toThrow('not allowed');

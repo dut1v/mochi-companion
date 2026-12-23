@@ -2,6 +2,7 @@ import type { MemoryCounts, MemoryKind, SettingsField, SettingsForm } from '../.
 import { AutoSave } from './auto-save';
 import { chips, type ChipsOptions } from './chips';
 import { appLabel, exeName } from './form-values';
+import { personalityCards } from './personality-cards';
 
 const api = window.nekoSettings;
 
@@ -81,6 +82,13 @@ function setUpFields(): void {
     });
   });
   show.outfit = () => {}; // picked in the Outfits window
+
+  const who = personalityCards(el('who'), el('whoCards'), el<HTMLButtonElement>('whoOwn'), (p) => {
+    who.show(p);
+    void auto.set('personality', p).then(() => who.show(auto.form.personality)); // the old one again, if it could not be saved
+  });
+  show.personality = who.show;
+  void api.faces().then(who.faces, () => {}); // the cards say enough without her face
 }
 
 function setExtraApps(apps: Record<string, string>): void {
