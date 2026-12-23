@@ -27,6 +27,8 @@ export const IPC = {
   settingsChangeHotkey: 'settings:change-hotkey',
   settingsRestart: 'settings:restart',
   settingsRunningApps: 'settings:running-apps',
+  outfitsGet: 'outfits:get', // invoke -> OutfitsView
+  outfitsWear: 'outfits:wear', // invoke, Outfit -> what went wrong, or null
   setupView: 'setup:view', // invoke -> SetupPageState
   setupCheck: 'setup:check', // invoke -> SetupPageState (checks the PC again)
   setupChoice: 'setup:choice', // invoke, Choice -> SetupPageState

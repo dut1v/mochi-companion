@@ -26,6 +26,8 @@ extraResources:
     to: models/live2d/mochi
   - from: models/live2d/mochi-dress
     to: models/live2d/mochi-dress
+  - from: models/live2d/looks
+    to: models/live2d/looks
   - from: vendor/cubism/licenses
     to: licenses/live2d
   - from: resources/sounds

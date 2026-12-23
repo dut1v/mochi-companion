@@ -1,15 +1,22 @@
 import { BrowserWindow } from 'electron';
 
-export interface SettingsWindowOptions {
+export interface PageWindowOptions {
+  /** The page's file name, e.g. settings.html. */
+  page: string;
+  title: string;
+  width: number;
+  height: number;
+  minWidth: number;
   preload: string;
-  /** Dev server origin (electron-vite); the page is `<devUrl>/settings.html`. */
+  /** Dev server origin (electron-vite); the page is `<devUrl>/<page>`. */
   devUrl?: string;
-  /** Built page, used when there is no devUrl. */
-  file: string;
+  /** The folder of the built pages, used when there is no devUrl. */
+  dir: string;
   icon?: Electron.NativeImage;
 }
 
-export function createSettingsWindow(opts: SettingsWindowOptions): { open(): void; current(): BrowserWindow | null } {
+/** A normal window with one of the app's own pages. None until it is opened; opening it again brings the same one to the front. */
+export function createPageWindow(opts: PageWindowOptions): { open(): void; current(): BrowserWindow | null } {
   let win: BrowserWindow | null = null;
 
   const open = (): void => {
@@ -20,10 +27,10 @@ export function createSettingsWindow(opts: SettingsWindowOptions): { open(): voi
       return;
     }
     const w = new BrowserWindow({
-      width: 560,
-      height: 720,
-      minWidth: 480,
-      title: 'Mochi Settings',
+      width: opts.width,
+      height: opts.height,
+      minWidth: opts.minWidth,
+      title: opts.title,
       autoHideMenuBar: true,
       backgroundColor: '#faf7fb',
       show: false,
@@ -39,8 +46,8 @@ export function createSettingsWindow(opts: SettingsWindowOptions): { open(): voi
     w.on('closed', () => {
       if (win === w) win = null;
     });
-    const loaded = opts.devUrl ? w.loadURL(`${opts.devUrl}/settings.html`) : w.loadFile(opts.file);
-    loaded.catch((err: unknown) => console.log(`[settings] window failed to load: ${err instanceof Error ? err.message : String(err)}`));
+    const loaded = opts.devUrl ? w.loadURL(`${opts.devUrl}/${opts.page}`) : w.loadFile(`${opts.dir}/${opts.page}`);
+    loaded.catch((err: unknown) => console.log(`[app] ${opts.page} failed to load: ${err instanceof Error ? err.message : String(err)}`));
   };
 
   return { open, current: () => (win && !win.isDestroyed() ? win : null) };

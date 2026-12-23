@@ -21,6 +21,7 @@ function actions(): MenuActions {
     changeHotkey: vi.fn(),
     openSetup: vi.fn(),
     openSettings: vi.fn(),
+    openOutfits: vi.fn(),
     quit: vi.fn()
   };
 }
@@ -32,6 +33,7 @@ describe('buildMenu', () => {
       'Quiet mode',
       'Be quiet for an hour',
       'Chattiness',
+      'Outfits…',
       'separator',
       'Change hotkey…',
       'Setup…',
@@ -61,6 +63,7 @@ describe('buildMenu', () => {
       'Quiet mode',
       'Be quiet for an hour',
       'Chattiness',
+      'Outfits…',
       'separator',
       'Mute voice',
       'Change hotkey…',
@@ -69,7 +72,7 @@ describe('buildMenu', () => {
       'separator',
       'Quit'
     ]);
-    expect(items[4]).toMatchObject({ type: 'checkbox', checked: false });
+    expect(items[5]).toMatchObject({ type: 'checkbox', checked: false });
   });
 
   it('hides voice items when voice is off', () => {
@@ -77,6 +80,7 @@ describe('buildMenu', () => {
       'Quiet mode',
       'Be quiet for an hour',
       'Chattiness',
+      'Outfits…',
       'separator',
       'Setup…',
       'Settings…',
@@ -98,9 +102,17 @@ describe('buildMenu', () => {
     }
   });
 
+  it('Outfits… opens her wardrobe', () => {
+    const a = actions();
+    const item = buildMenu(s, a).find((i) => i.label === 'Outfits…')!;
+    expect(item.enabled).not.toBe(false);
+    (item.click as () => void)();
+    expect(a.openOutfits).toHaveBeenCalledTimes(1);
+  });
+
   it('mute click toggles', () => {
     const a = actions();
-    (buildMenu({ ...s, silent: false }, a)[4].click as () => void)();
+    (buildMenu({ ...s, silent: false }, a)[5].click as () => void)();
     expect(a.toggleMute).toHaveBeenCalled();
   });
 

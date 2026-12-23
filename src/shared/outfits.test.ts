@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+import { CUTS, OUTFITS, WARDROBE, isAsDrawn, isOutfit } from './outfits';
+
+describe('her wardrobe', () => {
+  it('has the two drawn models and nine more looks', () => {
+    expect(OUTFITS.filter(isAsDrawn)).toEqual(CUTS);
+    expect(OUTFITS).toHaveLength(11);
+    expect(OUTFITS.filter((o) => WARDROBE[o].cut === 'vest')).toEqual(['vest', 'vest-black', 'vest-school', 'vest-autumn']);
+  });
+
+  it('every outfit has a name of its own, and an id that can be a file name', () => {
+    const names = OUTFITS.map((o) => WARDROBE[o].name);
+    expect(new Set(names).size).toBe(names.length);
+    for (const o of OUTFITS) expect(o).toMatch(/^[a-z][a-z-]*$/);
+  });
+
+  it('knows an outfit from anything else', () => {
+    expect(['vest', 'dress', 'dress-night'].every(isOutfit)).toBe(true);
+    for (const v of ['Dress', 'kimono', 'toString', '__proto__', '', undefined, 1, ['dress']]) expect(isOutfit(v)).toBe(false);
+  });
+});

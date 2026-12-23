@@ -4,8 +4,10 @@ export const BUILD_OUTPUTS: readonly string[] = [
   'out/main/index.js',
   'out/preload/index.js',
   'out/preload/settings.js',
+  'out/preload/outfits.js',
   'out/renderer/index.html',
-  'out/renderer/settings.html'
+  'out/renderer/settings.html',
+  'out/renderer/outfits.html'
 ];
 export const BUILD_SOURCES: readonly string[] = ['src', 'electron.vite.config.ts', 'package.json', 'vendor/cubism/public'];
 

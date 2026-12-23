@@ -1,4 +1,5 @@
-import { cleanList, isChattiness, isExtraAppPath, isLongSessionHours, isOutfit } from '../../shared/settings';
+import { isOutfit } from '../../shared/outfits';
+import { cleanList, isChattiness, isExtraAppPath, isLongSessionHours } from '../../shared/settings';
 import type { Settings, SettingsField, SettingsForm, SettingsPatch } from '../../shared/types';
 import { safeUrl } from '../tools/web';
 import type { SettingPath } from '../settings-file';

@@ -12,7 +12,9 @@ import { TurnRunner } from './brain/turns';
 import { registerBrainIpc } from './brain/brain-ipc';
 import type { OllamaSettings } from '../shared/types';
 import { createOllamaChat, ensureOllama, findOllamaExe, isModelLoaded, pingOllama, startOllamaServe, unloadModel, warmUpModel } from './brain/ollama';
-import { outfitsHere, readLive2dFiles } from './overlay/live2d-files';
+import { WARDROBE } from '../shared/outfits';
+import { registerOutfitsIpc } from './outfits/outfits-ipc';
+import { outfitsHere, readCard, readLive2dFiles } from './overlay/live2d-files';
 import { createOverlayWindow } from './overlay/overlay-window';
 import { hideOverlay, showOverlay } from './overlay/visibility';
 import { createNoticeChannel } from './notice-channel';
@@ -64,7 +66,7 @@ import { resolveAppPaths, USER_DATA_DIR_NAME } from './app-paths';
 import { ensureUserConfig, type ConfigFs } from './user-config';
 import { SettingsService } from './settings/settings-service';
 import { registerSettingsIpc } from './settings/settings-ipc';
-import { createSettingsWindow } from './settings/settings-window';
+import { createPageWindow } from './page-window';
 import { runningAppChoices } from './settings/running-apps';
 import { createSetupWindow } from './setup/setup-window';
 import { OLLAMA_SITE_URL, registerSetupIpc } from './setup/setup-ipc';
@@ -297,11 +299,28 @@ app.whenReady().then(async () => {
     setTimeout(() => capture?.start(), 0);
   };
   // No window until it is opened (menu or tray); opening it again brings the same one to the front.
-  const settingsWindow = createSettingsWindow({
-    preload: join(__dirname, '../preload/settings.js'),
+  const pageWindow = {
     devUrl: process.env['ELECTRON_RENDERER_URL'],
-    file: join(__dirname, '../renderer/settings.html'),
+    dir: join(__dirname, '../renderer'),
     icon: nativeImage.createFromBitmap(trayIconBitmap(32), { width: 32, height: 32 })
+  };
+  const settingsWindow = createPageWindow({
+    ...pageWindow,
+    page: 'settings.html',
+    title: 'Mochi Settings',
+    width: 560,
+    height: 720,
+    minWidth: 480,
+    preload: join(__dirname, '../preload/settings.js')
+  });
+  const outfitsWindow = createPageWindow({
+    ...pageWindow,
+    page: 'outfits.html',
+    title: 'Mochi Outfits',
+    width: 760,
+    height: 720,
+    minWidth: 400,
+    preload: join(__dirname, '../preload/outfits.js')
   });
   // First setup: downloads Ollama, her model and the voice parts into %LOCALAPPDATA%\Mochi.
   const canRestart = !dev; // electron-vite owns the dev run
@@ -372,6 +391,7 @@ app.whenReady().then(async () => {
         changeHotkey,
         openSetup: () => setupWindow.open(),
         openSettings: () => settingsWindow.open(),
+        openOutfits: () => outfitsWindow.open(),
         quit: () => app.quit()
       }
     );
@@ -683,8 +703,7 @@ app.whenReady().then(async () => {
       form: settingsService.form(),
       hotkey: capture?.current ?? null,
       memory: { ...store.counts(), persistent: store.persistent },
-      canRestart: !dev,
-      outfits: outfitsHere(paths.contentRoot)
+      canRestart: !dev
     }),
     save: (input) => settingsService.save(input),
     openCharacter: () => {
@@ -720,6 +739,17 @@ app.whenReady().then(async () => {
       app.quit(); // not exit: will-quit closes the database and stops the helper
     },
     runningApps: () => runningAppChoices(probe?.windowApps() ?? [], basename(process.execPath))
+  });
+
+  registerOutfitsIpc(ipcMain, () => outfitsWindow.current()?.webContents ?? null, {
+    view: () => ({
+      wearing: settings.outfit,
+      outfits: outfitsHere(paths.contentRoot).map((id) => ({ id, name: WARDROBE[id].name, picture: readCard(paths.contentRoot, id) }))
+    }),
+    wear: (outfit) => {
+      const saved = settingsService.save({ outfit });
+      return saved.ok ? null : (saved.message ?? 'She could not change.');
+    }
   });
 
   if (settings.voice.enabled) {

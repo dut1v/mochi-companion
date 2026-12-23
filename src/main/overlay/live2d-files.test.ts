@@ -2,16 +2,17 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Outfit } from '../../shared/types';
-import { OUTFIT_DIRS, outfitsHere, readLive2dFiles } from './live2d-files';
+import type { Cut } from '../../shared/outfits';
+import { CUT_DIRS, cardFile, lookFile, outfitsHere, readCard, readLive2dFiles } from './live2d-files';
 
 let root: string;
-const VEST = OUTFIT_DIRS.vest;
-const put = (path: string, content: string | Buffer, outfit: Outfit = 'vest') => {
-  const full = join(root, OUTFIT_DIRS[outfit], path);
+const VEST = CUT_DIRS.vest;
+const write = (path: string, content: string | Buffer) => {
+  const full = join(root, path);
   mkdirSync(dirname(full), { recursive: true });
   writeFileSync(full, content);
 };
+const put = (path: string, content: string | Buffer, cut: Cut = 'vest') => write(join(CUT_DIRS[cut], path), content);
 const REFS = {
   Moc: 'Mochi.moc3',
   Textures: ['Mochi.2048/atlas0.png'],
@@ -20,11 +21,12 @@ const REFS = {
   Expressions: [{ Name: 'happy', File: 'expressions/happy.exp3.json' }],
   Motions: { Idle: [{ File: 'motions/S.motion3.json' }], Motion: [{ File: 'motions/think.motion3.json' }] }
 };
-const putModel = (refs: object = REFS, outfit: Outfit = 'vest') =>
-  put('Mochi.model3.json', `\uFEFF${JSON.stringify({ Version: 3, FileReferences: refs })}`, outfit);
-/** The smallest model that reads: its moc says which outfit it is. */
+const putModel = (refs: object = REFS, cut: Cut = 'vest') =>
+  put('Mochi.model3.json', `\uFEFF${JSON.stringify({ Version: 3, FileReferences: refs })}`, cut);
+/** The smallest model that reads: its moc says which cut it is. */
 const putDress = () => {
-  putModel({ Moc: 'Mochi.moc3' }, 'dress');
+  putModel({ Moc: 'Mochi.moc3', Textures: ['atlas0.png'] }, 'dress');
+  put('atlas0.png', 'lavender', 'dress');
   put('Mochi.moc3', 'dress', 'dress');
 };
 
@@ -111,7 +113,7 @@ describe('outfits', () => {
     expect(moc(readLive2dFiles(root, 'dress', log))).toMatch(/^MOC3/);
     expect(log).toHaveBeenCalledWith('[overlay] no dress (this copy has no Mochi in models/live2d/mochi-dress): showing the vest');
     putDress();
-    rmSync(join(root, OUTFIT_DIRS.dress, 'Mochi.moc3'));
+    rmSync(join(root, CUT_DIRS.dress, 'Mochi.moc3'));
     expect(moc(readLive2dFiles(root, 'dress', log))).toMatch(/^MOC3/);
     expect(log).toHaveBeenLastCalledWith('[overlay] no dress (cannot read Mochi.moc3: ENOENT): showing the vest');
   });
@@ -119,5 +121,67 @@ describe('outfits', () => {
   it('with no outfit at all the error is about the one that was asked for', () => {
     rmSync(join(root, VEST), { recursive: true });
     expect(moc(readLive2dFiles(root, 'dress'))).toBe('this copy has no Mochi in models/live2d/mochi-dress');
+  });
+});
+
+describe('looks: the same model in other colours', () => {
+  const text = (r: ReturnType<typeof readLive2dFiles>, name: string) => (r.ok ? new TextDecoder().decode(r.files[name]) : r.error);
+  const putLook = () => write(lookFile('dress-night')!, 'night');
+
+  it('a drawn outfit has no picture of its own colours, a look has one', () => {
+    expect([lookFile('vest'), lookFile('dress')]).toEqual([null, null]);
+    expect(lookFile('dress-night')).toBe('models/live2d/looks/dress-night.png');
+  });
+
+  it('is the model of its cut with its own picture in place of the texture', () => {
+    putDress();
+    putLook();
+    const night = readLive2dFiles(root, 'dress-night');
+    expect(text(night, 'Mochi.moc3')).toBe('dress');
+    expect(text(night, 'atlas0.png')).toBe('night');
+    if (night.ok) expect(Object.keys(night.files).sort()).toEqual(['Mochi.moc3', 'Mochi.model3.json', 'atlas0.png']);
+    expect(text(readLive2dFiles(root, 'dress'), 'atlas0.png')).toBe('lavender');
+  });
+
+  it('is here only with both its picture and its model', () => {
+    putLook();
+    expect(outfitsHere(root)).toEqual(['vest']);
+    putDress();
+    expect(outfitsHere(root)).toEqual(['vest', 'dress', 'dress-night']);
+    rmSync(join(root, lookFile('dress-night')!));
+    expect(outfitsHere(root)).toEqual(['vest', 'dress']);
+  });
+
+  it('without its picture she keeps the cut and comes in the drawn colours', () => {
+    putDress();
+    const log = vi.fn();
+    expect(text(readLive2dFiles(root, 'dress-night', log), 'atlas0.png')).toBe('lavender');
+    expect(log).toHaveBeenCalledWith(
+      '[overlay] no dress-night (cannot read models/live2d/looks/dress-night.png: ENOENT): showing the dress'
+    );
+  });
+
+  it('without its model she comes in the other cut', () => {
+    putLook();
+    expect(text(readLive2dFiles(root, 'dress-night'), 'Mochi.moc3')).toMatch(/^MOC3/);
+  });
+
+  it('a model that does not have exactly one texture cannot be put into other colours', () => {
+    putModel({ Moc: 'Mochi.moc3', Textures: ['a.png', 'b.png'] }, 'dress');
+    put('Mochi.moc3', 'dress', 'dress');
+    put('a.png', 'a', 'dress');
+    put('b.png', 'b', 'dress');
+    putLook();
+    const log = vi.fn();
+    expect(text(readLive2dFiles(root, 'dress-night', log), 'a.png')).toBe('a');
+    expect(log).toHaveBeenCalledWith('[overlay] no dress-night (its model has 2 textures instead of one): showing the dress');
+  });
+
+  it('the picture on its card, when there is one', () => {
+    expect(readCard(root, 'dress-night')).toBeNull();
+    write(cardFile('dress-night'), 'card');
+    const card = readCard(root, 'dress-night');
+    expect(new TextDecoder().decode(card!)).toBe('card');
+    expect(card!.buffer.byteLength).toBe(4);
   });
 });

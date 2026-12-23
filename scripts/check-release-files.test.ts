@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { OUTFIT_DIRS } from '../src/main/overlay/live2d-files';
+import { CUT_DIRS, LOOKS_DIR, cardFile, lookFile } from '../src/main/overlay/live2d-files';
+import { OUTFITS } from '../src/shared/outfits';
 import { checkReleaseFiles } from './check-release-files';
 
 const ROOT = 'C:\\proj';
@@ -29,6 +30,7 @@ function fs(over: { missing?: string[]; settings?: string; license?: string; mod
     'vendor\\cubism\\licenses\\Framework\\LICENSE.md': 'terms',
     'build\\license.txt': over.license ?? 'MIT ... Live2D ...'
   };
+  for (const o of OUTFITS) for (const f of [lookFile(o), cardFile(o)]) if (f) files[f.replaceAll('/', '\\')] = '';
   for (const m of over.missing ?? []) delete files[m];
   const rel = (p: string) => p.slice(ROOT.length + 1);
   return { exists: (p: string) => rel(p) in files, read: (p: string) => files[rel(p)]! };
@@ -51,7 +53,12 @@ describe('checkReleaseFiles', () => {
       'models/live2d/mochi-dress/b.moc3 is missing: unpack the drawn Mochi there again'
     ]);
     const builder = readFileSync(join(__dirname, '..', 'electron-builder.yml'), 'utf8').replaceAll('\r', '');
-    for (const dir of Object.values(OUTFIT_DIRS)) expect(builder).toContain(`  - from: ${dir}\n    to: ${dir}\n`);
+    for (const dir of [...Object.values(CUT_DIRS), LOOKS_DIR]) expect(builder).toContain(`  - from: ${dir}\n    to: ${dir}\n`);
+  });
+  it.each(['dress-night.png', 'cards\\dress-night.png', 'cards\\vest.png'])('a picture of an outfit is missing: %s', (file) => {
+    expect(checkReleaseFiles(ROOT, fs({ missing: [`models\\live2d\\looks\\${file}`] }))).toEqual([
+      `models/live2d/looks/${file.replace('\\', '/')} is missing: her wardrobe needs it`
+    ]);
   });
   it('a drawn model that cannot be read', () => {
     for (const model of ['{', '{}']) {

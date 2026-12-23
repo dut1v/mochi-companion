@@ -26,7 +26,7 @@ setTimeout(() => {
 
 const { keepOnPage } = require(job.guard);
 
-const modelFiles = ({ modelDir, files } = job) => Object.fromEntries(files.map((name) => [name, new Uint8Array(readFileSync(join(modelDir, name)))]));
+const modelFiles = ({ files } = job) => Object.fromEntries(files.map(([name, path]) => [name, new Uint8Array(readFileSync(path))]));
 
 /** Mochi's own built page, with stand-ins for everything the main process would answer. */
 async function overlay(win) {

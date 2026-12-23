@@ -1,4 +1,4 @@
-import type { Outfit, SettingsField, SettingsForm } from '../../../shared/types';
+import type { SettingsField, SettingsForm } from '../../../shared/types';
 import { addLine, diffForm, extraAppsToLines, linesToList, listToLines, parseExtraApps } from './form-text';
 
 const api = window.nekoSettings;
@@ -32,13 +32,11 @@ function clearErrors(): void {
   for (const e of document.querySelectorAll<HTMLElement>('[data-error]')) e.textContent = '';
 }
 
-const radios = (name: 'outfit' | 'chattiness') => document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`);
-const chosen = (name: 'outfit' | 'chattiness') => [...radios(name)].find((r) => r.checked)?.value;
+const chattiness = () => document.querySelectorAll<HTMLInputElement>('input[name="chattiness"]');
 
 function showForm(f: SettingsForm): void {
   text('userName').value = f.userName;
-  for (const r of radios('outfit')) r.checked = r.value === f.outfit;
-  for (const r of radios('chattiness')) r.checked = r.value === f.chattiness;
+  for (const r of chattiness()) r.checked = r.value === f.chattiness;
   check('eventsEnabled').checked = f.eventsEnabled;
   for (const id of listBoxes) text(id).value = listToLines(f[id]);
   check('autoFullscreen').checked = f.autoFullscreen;
@@ -53,8 +51,8 @@ function readForm(): { form: SettingsForm; badLines: number[] } {
   const extra = parseExtraApps(text('extraApps').value);
   const form: SettingsForm = {
     userName: text('userName').value.trim(),
-    outfit: (chosen('outfit') ?? baseline.outfit) as Outfit,
-    chattiness: (chosen('chattiness') ?? baseline.chattiness) as SettingsForm['chattiness'],
+    outfit: baseline.outfit, // no change, so it is never sent: the Outfits window may have picked another one since
+    chattiness: ([...chattiness()].find((r) => r.checked)?.value ?? baseline.chattiness) as SettingsForm['chattiness'],
     eventsEnabled: check('eventsEnabled').checked,
     ignoreApps: linesToList(text('ignoreApps').value),
     ignoreTitleWords: linesToList(text('ignoreTitleWords').value),
@@ -155,7 +153,6 @@ async function init(): Promise<void> {
   baseline = view.form;
   canRestart = view.canRestart;
   showForm(view.form);
-  for (const r of radios('outfit')) r.disabled = !view.outfits.includes(r.value as Outfit); // not in this copy
   el('hotkey').textContent = view.hotkey ?? '(not set)';
   showCounts(view.memory);
 

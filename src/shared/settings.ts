@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { DEFAULT_SEARCH_URL, safeUrl } from '../main/tools/web';
-import { OUTFITS, type Chattiness, type Outfit, type Settings } from './types';
+import { isOutfit } from './outfits';
+import type { Chattiness, Settings } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
   userName: '',
@@ -35,10 +36,6 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export function isChattiness(v: unknown): v is Chattiness {
   return v === 'quiet' || v === 'normal' || v === 'chatty';
-}
-
-export function isOutfit(v: unknown): v is Outfit {
-  return (OUTFITS as readonly unknown[]).includes(v);
 }
 
 /** A finite number of hours from 0.5 to 12. */

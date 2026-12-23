@@ -23,6 +23,8 @@ export interface MenuActions {
   /** The first-setup window: downloads what is missing. */
   openSetup(): void;
   openSettings(): void;
+  /** The window where she changes her clothes. */
+  openOutfits(): void;
   quit(): void;
 }
 
@@ -53,6 +55,7 @@ export function buildMenu(s: MenuState, a: MenuActions): Electron.MenuItemConstr
         click: () => a.setChattiness(l.id)
       }))
     },
+    { label: 'Outfits…', click: () => a.openOutfits() },
     { type: 'separator' }
   ];
   if (s.voiceEnabled && !s.silent) items.push({ label: s.muteLabel, type: 'checkbox', checked: s.muted, click: () => a.toggleMute() });

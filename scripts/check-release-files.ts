@@ -3,7 +3,8 @@
 // Run: npx.cmd tsx scripts/check-release-files.ts
 import { existsSync, readFileSync } from 'node:fs';
 import { join, win32 } from 'node:path';
-import { LIVE2D_MODEL, OUTFIT_DIRS, namedFiles } from '../src/main/overlay/live2d-files';
+import { CUT_DIRS, LIVE2D_MODEL, cardFile, lookFile, namedFiles } from '../src/main/overlay/live2d-files';
+import { OUTFITS } from '../src/shared/outfits';
 
 type FactorySettings = { userName?: unknown; quiet?: { ignoreFullscreenApps?: unknown; games?: unknown } };
 
@@ -39,7 +40,7 @@ export function checkReleaseFiles(root: string, fs: { exists(p: string): boolean
     }
   }
 
-  for (const dir of Object.values(OUTFIT_DIRS)) {
+  for (const dir of Object.values(CUT_DIRS)) {
     const model = at(dir, LIVE2D_MODEL);
     if (!fs.exists(model)) {
       problems.push(`${dir} is missing: unpack the drawn Mochi there before building`);
@@ -52,6 +53,9 @@ export function checkReleaseFiles(root: string, fs: { exists(p: string): boolean
     } catch (err) {
       problems.push(`${dir}/${LIVE2D_MODEL} cannot be read: ${(err as Error).message}`);
     }
+  }
+  for (const file of OUTFITS.flatMap((o) => [lookFile(o), cardFile(o)])) {
+    if (file !== null && !fs.exists(at(file))) problems.push(`${file} is missing: her wardrobe needs it`);
   }
   for (const file of [
     'public/cubism/live2dcubismcore.min.js',

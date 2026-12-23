@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, cleanList, isChattiness, isExtraAppPath, isLongSessionHours, isOutfit, loadSettings } from './settings';
+import { DEFAULT_SETTINGS, cleanList, isChattiness, isExtraAppPath, isLongSessionHours, loadSettings } from './settings';
 
 describe('settings', () => {
   let tmp: string;
@@ -46,7 +46,6 @@ describe('settings', () => {
     expect(load('{"outfit":["dress"]}')).toBe('vest');
     expect(warn).toHaveBeenCalledTimes(2);
     warn.mockRestore();
-    expect([isOutfit('vest'), isOutfit('dress'), isOutfit('Dress'), isOutfit(undefined)]).toEqual([true, true, false, false]);
   });
   it('the push-to-talk key defaults to backtick', () => {
     expect(DEFAULT_SETTINGS.voice.hotkey).toBe('`');

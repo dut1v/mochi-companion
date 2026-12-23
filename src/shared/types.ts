@@ -1,3 +1,5 @@
+import type { Outfit } from './outfits';
+
 export const EMOTIONS = ['neutral', 'happy', 'annoyed', 'embarrassed', 'sad', 'surprised', 'sleepy'] as const;
 export type Emotion = (typeof EMOTIONS)[number];
 
@@ -95,9 +97,6 @@ export interface ToolsSettings {
   /** Display name -> absolute path of an .exe or .lnk. */
   extraApps: Record<string, string>;
 }
-/** What she can wear. Each outfit is a drawn model of its own (OUTFIT_DIRS in main/overlay/live2d-files.ts). */
-export const OUTFITS = ['vest', 'dress'] as const;
-export type Outfit = (typeof OUTFITS)[number];
 export interface Settings {
   userName: string;
   outfit: Outfit;
@@ -133,9 +132,16 @@ export interface VoiceConfig {
 
 /** What the overlay page needs to show her: the model's files by path inside its folder, with '/'. */
 export type BodyFilesResult = { ok: true; files: Record<string, Uint8Array> } | { ok: false; error: string };
+/** What the Outfits window shows: only what this copy has. */
+export interface OutfitsView {
+  wearing: Outfit;
+  /** `picture` is a PNG, or null when there is none for it. */
+  outfits: { id: Outfit; name: string; picture: Uint8Array | null }[];
+}
 /** Everything the settings window edits (autostart lives in the Windows registry, not settings.json). */
 export interface SettingsForm {
   userName: string;
+  /** Picked in the Outfits window; the settings page leaves it as it is. */
   outfit: Outfit;
   chattiness: Chattiness;
   eventsEnabled: boolean;
@@ -162,8 +168,6 @@ export interface SettingsView {
   hotkey: string | null;
   memory: MemoryCounts;
   canRestart: boolean;
-  /** The outfits this copy has. */
-  outfits: Outfit[];
 }
 export type SaveResult =
   | { ok: true; restartNeeded: boolean; warning?: string }
