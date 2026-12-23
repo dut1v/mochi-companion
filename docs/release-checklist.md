@@ -27,10 +27,10 @@
 - [ ] Install from it, go through the first-setup window (the sandbox has no NVIDIA card: the smaller model is
       preselected and the window warns about it), then uninstall.
 - [ ] On the way: press Stop during each phase (downloading, installing Ollama, the model, voice) and then Retry;
-      close the window mid-download, reopen it from the menu and Start again.
-- [ ] Untick "Voice" when Ollama and the model are already there: the button says **Apply**, and after it the
+      close the window mid-download, reopen it from Settings → Downloads and Start again.
+- [ ] Switch talking off when Ollama and the model are already there: the button says **Apply**, and after it the
       window no longer opens by itself at start.
-- [ ] Press **Later** on a clean sandbox and type to her: the bubble sends you to right-click → **Setup…**.
+- [ ] Press **Later** on a clean sandbox and type to her: the bubble sends you to Settings → **Downloads**.
 
 ## 3. Check on your own PC
 

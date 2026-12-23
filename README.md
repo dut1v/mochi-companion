@@ -26,10 +26,11 @@ with no cloud and no account. She speaks English.
 
 - **Hold `` ` ``** (the key under Esc) and talk; release to send.
 - **Double-click** Mochi to type to her.
-- **Right-click** her (or the tray icon) for the menu: quiet mode, chattiness, **Outfits…** (her wardrobe:
-  click a picture and she changes), **Her diary…**, **Setup…** (downloads), **Settings…** (your name, ignored apps and more).
+- **Right-click** her (or the tray icon) for her menu: **Outfits** (click a picture and she changes), **Her diary**, how often she
+  talks on her own, **Silent for an hour**, **Hide her**, **Settings** and **Quit**.
+- **Settings** save as you change them: your name, the talk key, ignored apps, games, the apps she opens, her memory and the downloads.
 - **Her diary:** once a day is over, she writes a short page about it: what you played, how often you petted her, how late
-  it got. A page can be torn out; Settings → Memory → **Forget diary** erases it all.
+  it got. A page can be torn out; Settings → Memory → **Burn it** erases it all.
 
 ## Privacy
 

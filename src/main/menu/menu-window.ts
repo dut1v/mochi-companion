@@ -23,6 +23,8 @@ export interface MenuWindow {
   /** At the cursor. An open one is replaced. */
   open(): void;
   show(height: number): void;
+  /** Back above everything: she has just come up, and she would cover it. */
+  raise(): void;
   close(): void;
   current(): BrowserWindow | null;
 }
@@ -99,5 +101,9 @@ export function createMenuWindow(o: MenuWindowOptions): MenuWindow {
     }, STRAY_POLL_MS);
   };
 
-  return { open, show, close, current: () => win };
+  const raise = (): void => {
+    if (win?.isVisible()) win.moveTop();
+  };
+
+  return { open, show, raise, close, current: () => win };
 }

@@ -579,7 +579,10 @@ app.whenReady().then(async () => {
         send(IPC.quietInterrupt);
         hideOverlay(win);
       },
-      show: (peek) => showOverlay(win, peek),
+      show: (peek) => {
+        showOverlay(win, peek);
+        menuWindow.raise();
+      },
       unloadModels: () => {
         diary.keeper.pause(); // a page in the middle would load the model again
         background('model unload', unloadModel(settings.ollama));
