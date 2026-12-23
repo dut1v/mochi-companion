@@ -25,6 +25,13 @@ export const WARDROBE = {
 export type Outfit = keyof typeof WARDROBE;
 export const OUTFITS = Object.keys(WARDROBE) as Outfit[];
 
+/** How the Outfits window sorts them. */
+export const GROUPS: readonly { name: string; cuts: readonly Cut[] }[] = [
+  { name: 'Dresses', cuts: ['dress', 'winter'] },
+  { name: 'Vests', cuts: ['vest'] },
+  { name: 'Everything else', cuts: ['sailor', 'hoodie', 'pinafore'] }
+];
+
 export function isOutfit(v: unknown): v is Outfit {
   return (OUTFITS as readonly unknown[]).includes(v);
 }

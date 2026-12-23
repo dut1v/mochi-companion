@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CUTS, OUTFITS, WARDROBE, isAsDrawn, isOutfit } from './outfits';
+import { CUTS, GROUPS, isAsDrawn, isOutfit, OUTFITS, WARDROBE } from './outfits';
 
 describe('her wardrobe', () => {
   it('has the six drawn models and nine more looks', () => {
@@ -18,5 +18,11 @@ describe('her wardrobe', () => {
   it('knows an outfit from anything else', () => {
     expect(['vest', 'dress', 'dress-night'].every(isOutfit)).toBe(true);
     for (const v of ['Dress', 'kimono', 'toString', '__proto__', '', undefined, 1, ['dress']]) expect(isOutfit(v)).toBe(false);
+  });
+});
+
+describe('GROUPS', () => {
+  it('has every cut exactly once, so no outfit is missing from the window or shown twice', () => {
+    expect(GROUPS.flatMap((g) => [...g.cuts]).sort()).toEqual([...CUTS].sort());
   });
 });

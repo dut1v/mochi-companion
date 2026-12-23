@@ -321,8 +321,8 @@ app.whenReady().then(async () => {
     ...pageWindow,
     page: 'outfits.html',
     title: 'Mochi Outfits',
-    width: 760,
-    height: 720,
+    width: 1010,
+    height: 680,
     minWidth: 400,
     preload: join(__dirname, '../preload/outfits.js')
   });

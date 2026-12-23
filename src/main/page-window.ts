@@ -32,7 +32,7 @@ export function createPageWindow(opts: PageWindowOptions): { open(): void; curre
       minWidth: opts.minWidth,
       title: opts.title,
       autoHideMenuBar: true,
-      backgroundColor: '#faf7fb',
+      backgroundColor: '#fdf9fe',
       show: false,
       icon: opts.icon,
       webPreferences: { preload: opts.preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
