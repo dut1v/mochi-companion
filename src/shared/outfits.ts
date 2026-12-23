@@ -1,7 +1,7 @@
 /** Her wardrobe. The names are what the Outfits window shows. */
 
 /** A cut is a drawn model of its own (CUT_DIRS in main/overlay/live2d-files.ts). */
-export const CUTS = ['vest', 'dress'] as const;
+export const CUTS = ['vest', 'dress', 'sailor', 'hoodie', 'pinafore', 'winter'] as const;
 export type Cut = (typeof CUTS)[number];
 
 /** An outfit called like its cut is the model as it was drawn; any other is that model in colours of its own (lookFile). */
@@ -16,7 +16,11 @@ export const WARDROBE = {
   'dress-night': { cut: 'dress', name: 'Starry night' },
   'dress-sakura': { cut: 'dress', name: 'Sakura' },
   'dress-black': { cut: 'dress', name: 'Black with a red bow' },
-  'dress-new-year': { cut: 'dress', name: 'New Year' }
+  'dress-new-year': { cut: 'dress', name: 'New Year' },
+  sailor: { cut: 'sailor', name: 'Sailor uniform' },
+  hoodie: { cut: 'hoodie', name: 'Paw hoodie' },
+  pinafore: { cut: 'pinafore', name: 'Denim pinafore' },
+  winter: { cut: 'winter', name: 'Winter knit dress' }
 } as const satisfies Record<string, { cut: Cut; name: string }>;
 export type Outfit = keyof typeof WARDROBE;
 export const OUTFITS = Object.keys(WARDROBE) as Outfit[];

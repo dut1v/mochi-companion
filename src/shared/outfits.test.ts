@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { CUTS, OUTFITS, WARDROBE, isAsDrawn, isOutfit } from './outfits';
 
 describe('her wardrobe', () => {
-  it('has the two drawn models and nine more looks', () => {
+  it('has the six drawn models and nine more looks', () => {
     expect(OUTFITS.filter(isAsDrawn)).toEqual(CUTS);
-    expect(OUTFITS).toHaveLength(11);
+    expect(OUTFITS).toHaveLength(15);
+    expect(CUTS).toEqual(['vest', 'dress', 'sailor', 'hoodie', 'pinafore', 'winter']);
     expect(OUTFITS.filter((o) => WARDROBE[o].cut === 'vest')).toEqual(['vest', 'vest-black', 'vest-school', 'vest-autumn']);
   });
 

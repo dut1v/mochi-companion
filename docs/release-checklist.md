@@ -9,7 +9,8 @@
 - [ ] `git ls-files config/settings.json` prints nothing: your settings are personal and stay out of git (the
       installer ships only `config/settings.default.json`).
 - [ ] Mochi is ready to be drawn: `npm.cmd run setup:cubism` was run on the current Cubism SDK for Web, and her models are
-      unpacked in `models/live2d/mochi` (vest) and `models/live2d/mochi-dress` (dress).
+      unpacked in `models/live2d/mochi` (vest) and `models/live2d/mochi-<cut>` (dress, sailor, hoodie, pinafore, winter),
+      with the other colours and the cards in `models/live2d/looks`.
 - [ ] Nothing of Live2D is in git: `git ls-files vendor models/live2d work "*.moc3" "*cubismcore*"` and
       `git log --all --stat -- vendor models/live2d work "*.moc3" "*cubismcore*"` both print nothing.
 - [ ] Live2D's license questions are answered (`docs/plans/2026-12-22-stage-10-decisions.md`, "Лицензия Live2D").

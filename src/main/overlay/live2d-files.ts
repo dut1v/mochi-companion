@@ -6,7 +6,11 @@ import type { BodyFilesResult } from '../../shared/types';
 /** Where her models live, one folder per cut, under contentRoot. Never in git. */
 export const CUT_DIRS: Record<Cut, string> = {
   vest: 'models/live2d/mochi',
-  dress: 'models/live2d/mochi-dress'
+  dress: 'models/live2d/mochi-dress',
+  sailor: 'models/live2d/mochi-sailor',
+  hoodie: 'models/live2d/mochi-hoodie',
+  pinafore: 'models/live2d/mochi-pinafore',
+  winter: 'models/live2d/mochi-winter'
 };
 /** The colours of the other outfits, and a small picture of every one. Never in git. */
 export const LOOKS_DIR = 'models/live2d/looks';

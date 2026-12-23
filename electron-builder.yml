@@ -26,6 +26,14 @@ extraResources:
     to: models/live2d/mochi
   - from: models/live2d/mochi-dress
     to: models/live2d/mochi-dress
+  - from: models/live2d/mochi-sailor
+    to: models/live2d/mochi-sailor
+  - from: models/live2d/mochi-hoodie
+    to: models/live2d/mochi-hoodie
+  - from: models/live2d/mochi-pinafore
+    to: models/live2d/mochi-pinafore
+  - from: models/live2d/mochi-winter
+    to: models/live2d/mochi-winter
   - from: models/live2d/looks
     to: models/live2d/looks
   - from: vendor/cubism/licenses

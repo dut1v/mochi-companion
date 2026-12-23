@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CUT_DIRS, LOOKS_DIR, cardFile, lookFile } from '../src/main/overlay/live2d-files';
 import { OUTFITS } from '../src/shared/outfits';
@@ -22,14 +22,16 @@ function fs(over: { missing?: string[]; settings?: string; license?: string; mod
     'models\\live2d\\mochi\\Mochi.model3.json': over.model ?? '{"FileReferences":{"Moc":"a.moc3","Textures":["textures/a.png"]}}',
     'models\\live2d\\mochi\\a.moc3': '',
     'models\\live2d\\mochi\\textures\\a.png': '',
-    'models\\live2d\\mochi-dress\\Mochi.model3.json': '{"FileReferences":{"Moc":"b.moc3"}}',
-    'models\\live2d\\mochi-dress\\b.moc3': '',
     'vendor\\cubism\\public\\cubism\\live2dcubismcore.min.js': '',
     'vendor\\cubism\\public\\cubism\\framework.js': '',
     'vendor\\cubism\\licenses\\Core\\LICENSE.md': 'terms',
     'vendor\\cubism\\licenses\\Framework\\LICENSE.md': 'terms',
     'build\\license.txt': over.license ?? 'MIT ... Live2D ...'
   };
+  for (const dir of Object.values(CUT_DIRS).filter((d) => d !== CUT_DIRS.vest)) {
+    files[win32.join(dir, 'Mochi.model3.json')] = '{"FileReferences":{"Moc":"b.moc3"}}';
+    files[win32.join(dir, 'b.moc3')] = '';
+  }
   for (const o of OUTFITS) for (const f of [lookFile(o), cardFile(o)]) if (f) files[f.replaceAll('/', '\\')] = '';
   for (const m of over.missing ?? []) delete files[m];
   const rel = (p: string) => p.slice(ROOT.length + 1);
