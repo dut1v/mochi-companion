@@ -44,8 +44,7 @@ describe('dayFacts', () => {
     expect(notes({ activeMs: 5 * HOUR, games: { Hades: 3 * HOUR + 40 * MIN }, pets: 2, lateUntil: '1:30' })).toEqual([
       'My human played Hades for 3 hours 40 minutes.',
       'My human petted me 2 times.',
-      'My human was still at the computer at 1:30 at night.',
-      'My human did not talk with me all day.'
+      'My human was still at the computer at 1:30 at night.'
     ]);
   });
 
@@ -91,19 +90,26 @@ describe('dayFacts', () => {
     expect(notes({ activeMs: HOUR, outfit: 'Starry night', pets: 1, pokes: 7, chats: 12 })).toEqual([
       'My human picked an outfit for me and I wore it: "Starry night".',
       'My human petted me 1 time and poked me 7 times.',
-      'My human talked with me 12 times.',
-      'My human was at the computer for 1 hour and played no games.'
+      'My human talked with me 12 times.'
     ]);
   });
 
-  it('has at most four facts about the user', () => {
+  it('has at most three facts about the user', () => {
     store.firstSeen('Hades', '2026-12-01');
     const all = notes({ activeMs: 9 * HOUR, games: { Hades: HOUR, Doom: HOUR }, pets: 1, pokes: 1, chats: 1, lateUntil: '2:05', outfit: 'Sakura' });
-    expect(all).toHaveLength(4);
-    expect(all.at(-1)).toContain('2:05');
+    expect(all).toHaveLength(3);
+    expect(all.at(-1)).toBe('My human petted me 1 time and poked me 1 time.');
   });
 
-  it('does not blame the user for silence on a short day', () => {
+  it('mentions silence only on a long day with little else to tell', () => {
+    const silence = 'My human was busy and we did not talk.';
+    expect(notes({ activeMs: 3 * HOUR })).toEqual(['My human was at the computer for 3 hours and played no games.', silence]);
+    expect(notes({ activeMs: 3 * HOUR, pets: 1 })).not.toContain(silence);
+    expect(notes({ activeMs: 3 * HOUR, chats: 1 })).not.toContain(silence);
+    expect(notes({ activeMs: 5 * HOUR, lateUntil: '1:10' })).not.toContain(silence);
+  });
+
+  it('does not mention silence on a short day', () => {
     expect(notes({ activeMs: 40 * MIN })).toEqual(['My human was at the computer for 40 minutes and played no games.']);
   });
 

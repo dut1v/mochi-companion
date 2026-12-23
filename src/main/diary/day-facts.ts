@@ -14,7 +14,8 @@ export const GAME_MIN_MS = 10 * MIN;
 const PC_MIN_MS = 30 * MIN;
 const SILENCE_MIN_MS = 2 * HOUR;
 const AWAY_MIN_DAYS = 2;
-const MAX_FACTS = 4;
+/** More than this and the page turns into a report. */
+const MAX_FACTS = 3;
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -82,8 +83,6 @@ export function dayFacts(day: string, store: Pick<DiaryStore, 'days' | 'pages' |
   }
   if (t.chats > 0) {
     facts.push({ note: `My human talked with me ${plural(t.chats, 'time')}.`, line: `They talked with me ${plural(t.chats, 'time')}. I remember all of it, which is annoying.` });
-  } else if (t.activeMs >= SILENCE_MIN_MS) {
-    facts.push({ note: 'My human did not talk with me all day.', line: 'They did not talk with me all day. It was nice and quiet. Too quiet.' });
   }
   if (second) {
     const [name, ms] = second;
@@ -94,6 +93,10 @@ export function dayFacts(day: string, store: Pick<DiaryStore, 'days' | 'pages' |
       note: `My human was at the computer for ${span(t.activeMs)} and played no games.`,
       line: `They sat at the computer for ${span(t.activeMs)} and played nothing. I kept them company from the corner of the screen.`
     });
+  }
+  // Silence is told only when there is little else: a page about nothing but silence sounds like a reproach.
+  if (facts.length === 1 && t.chats === 0 && t.pets + t.pokes === 0 && t.activeMs >= SILENCE_MIN_MS) {
+    facts.push({ note: 'My human was busy and we did not talk.', line: 'We did not talk. I was busy too, with important cat things.' });
   }
   if (facts.length === 0) return [];
   const told = facts.slice(0, MAX_FACTS);

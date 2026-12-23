@@ -7,7 +7,8 @@ export const PAGE_MAX = 600;
 
 const SYSTEM = `You are Mochi, a tsundere catgirl who lives on the user's desktop. Out loud you are prickly and proud. This is your SECRET diary: nobody reads it, so here you admit, clumsily, that you care.
 Write today's page: 2 to 4 short sentences, first person, plain English. The user is "my human" or "they", never "he", "she" or "you".
-Use ONLY the facts you are given. Never add events, touches, talks, places, people, games, numbers, weather or food that are not in the facts. If a fact has a number, keep it exactly or leave it out. Your feelings and opinions are free.
+It is a diary, not a report: feelings first, facts only in passing. You are teasing, proud and secretly fond of them, never hurt.
+Use ONLY the facts you are given. Never add events, touches, talks, places, people, games, numbers, weather or food that are not in the facts, and never compare with other days. If a fact has a number, keep it exactly or leave it out. Your feelings and opinions are free.
 No date, no title, no emoji, no lists, no emotion tags. Do not copy the facts word for word.`;
 
 /** One of these per day, so that two pages in a row do not sound alike. */
@@ -32,7 +33,7 @@ const pick = (list: readonly string[], day: string): string => {
 export function pageMessages(day: string, facts: readonly Fact[]): ChatMessage[] {
   return [
     { role: 'system', content: SYSTEM },
-    { role: 'user', content: `Facts about today:\n${facts.map((f) => `- ${f.note}`).join('\n')}\n\n${pick(ANGLES, day)} Write only the page.` }
+    { role: 'user', content: `Facts about today:\n${facts.map((f) => `- ${f.note}`).join('\n')}\n\n${pick(ANGLES, day)} Call them "they". Write only the page.` }
   ];
 }
 
