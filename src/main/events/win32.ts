@@ -10,6 +10,8 @@ export interface Win32Probe {
   isBuried(hwnd: bigint): boolean;
   /** Re-assert HWND_TOPMOST without moving, sizing or activating. */
   raiseTopmost(hwnd: bigint): void;
+  /** Full path and product name of a running program, to name a game. null: it cannot be read. */
+  programOf(pid: number): { path: string; product: string | null } | null;
 }
 
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
@@ -37,6 +39,29 @@ function utf16(buf: Buffer): string {
 
 function baseName(path: string): string {
   return path.slice(Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')) + 1);
+}
+
+/** The ProductName from the version block of a program file, in the file's own language; null when it has none. */
+export function productName(koffi: typeof import('koffi'), path: string): string | null {
+  const version = koffi.load('version.dll');
+  const GetFileVersionInfoSizeW = version.func('__stdcall', 'GetFileVersionInfoSizeW', 'uint32_t', ['str16', 'void *']);
+  const GetFileVersionInfoW = version.func('__stdcall', 'GetFileVersionInfoW', 'int', ['str16', 'uint32_t', 'uint32_t', 'void *']);
+  const size = GetFileVersionInfoSizeW(path, null);
+  if (!size) return null;
+  const info = Buffer.alloc(size);
+  if (!GetFileVersionInfoW(path, 0, size, info)) return null;
+  return readProductName(info);
+}
+
+/** Finds the 'ProductName' string in a VS_VERSIONINFO block: String { wLength, wValueLength, wType, szKey, padding, Value }. */
+export function readProductName(info: Buffer): string | null {
+  const key = Buffer.from('ProductName\0', 'utf16le');
+  const at = info.indexOf(key);
+  if (at < 6) return null;
+  const chars = info.readUInt16LE(at - 4); // wValueLength counts UTF-16 characters, the final NUL included
+  const start = (at + key.length + 3) & ~3; // values start on a 32-bit boundary
+  if (chars === 0 || start + chars * 2 > info.length) return null;
+  return utf16(info.subarray(start, start + chars * 2)).trim() || null;
 }
 
 /** Never logs window titles. Returns null when koffi or the DLLs cannot be loaded. */
@@ -94,19 +119,19 @@ export function createWin32Probe(log: (line: string) => void, selfPid: number = 
       return pid[0];
     };
 
-    const exeOf = (pid: number): string | null => {
+    const pathOf = (pid: number): string | null => {
       const h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
       if (!h) return null;
       try {
         const buf = Buffer.alloc(520 * 2);
         const size = new Uint32Array([520]);
         if (!QueryFullProcessImageNameW(h, 0, buf, size)) return null;
-        const name = baseName(buf.toString('utf16le', 0, size[0] * 2));
-        return name || null;
+        return buf.toString('utf16le', 0, size[0] * 2) || null;
       } finally {
         CloseHandle(h);
       }
     };
+    const exeOf = (pid: number): string | null => baseName(pathOf(pid) ?? '') || null;
 
     const rectOf = (r: Int32Array): Rect => ({ x: r[0], y: r[1], width: r[2] - r[0], height: r[3] - r[1] });
 
@@ -198,6 +223,11 @@ export function createWin32Probe(log: (line: string) => void, selfPid: number = 
 
       raiseTopmost: (hwnd) => guard<void>('raiseTopmost', undefined, () => {
         SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+      }),
+
+      programOf: (pid) => guard<{ path: string; product: string | null } | null>('programOf', null, () => {
+        const path = pathOf(pid);
+        return path === null ? null : { path, product: guard('productName', null, () => productName(koffi, path)) };
       }),
     };
   } catch (err) {

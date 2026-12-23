@@ -131,7 +131,7 @@ describe('createAssistant', () => {
     const own: ForegroundInfo = { app: 'electron.exe', title: 'Mochi', pid: process.pid, ...R };
     const keepass: ForegroundInfo = { app: 'KeePassXC.exe', title: 'Vault', pid: 4242, ...R };
     const probeOf = (f: ForegroundInfo): Win32Probe => ({
-      foreground: () => f, windowApps: () => [], notificationState: () => 0, isBuried: () => false, raiseTopmost: () => {}
+      foreground: () => f, windowApps: () => [], notificationState: () => 0, isBuried: () => false, raiseTopmost: () => {}, programOf: () => null
     });
     const call = (a: ReturnType<typeof setup>) =>
       a.assistant.registry!.call({ name: 'look_at_screen', args: { question: 'q' } }, { signal: new AbortController().signal, now: () => 0 });

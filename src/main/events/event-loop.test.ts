@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { EventLoop, createLoadSampler, FAST_POLL_MS, SLOW_POLL_MS, QUIET_END_MIN_MS } from './event-loop';
-import type { EventLoopDeps } from './event-loop';
+import type { EventLoopDeps, FrontSample } from './event-loop';
 import type { ForegroundInfo } from './fullscreen';
 import type { Win32Probe } from './win32';
 import type { PcEvent } from './types';
@@ -17,7 +17,7 @@ function fg(app: string, title = 'doc', bounds = WINDOWED, pid = 500): Foregroun
 
 const START = new Date(2026, 5, 10, 14, 0, 0).getTime();
 
-function make(opts: { probe?: Win32Probe | null; todaySeen?: boolean; games?: string[]; ignoreFullscreenApps?: string[] } = {}) {
+function make(opts: { probe?: Win32Probe | null; todaySeen?: boolean; games?: string[]; ignoreFullscreenApps?: string[]; watch?: EventLoopDeps['watch'] } = {}) {
   let t = START;
   const logs: string[] = [];
   const spoken: PcEvent[] = [];
@@ -39,7 +39,7 @@ function make(opts: { probe?: Win32Probe | null; todaySeen?: boolean; games?: st
             state.windows ? state.windows.filter((w) => !(skip?.(w.title) ?? false)).map((w) => w.app) : state.apps,
           notificationState: () => state.notif,
           isBuried: () => false,
-          raiseTopmost: () => {},
+          raiseTopmost: () => {}, programOf: () => null,
         };
   const store = {
     day: opts.todaySeen ? dayKey(new Date(START)) : (null as string | null),
@@ -101,6 +101,7 @@ function make(opts: { probe?: Win32Probe | null; todaySeen?: boolean; games?: st
     quiet: quietProxy,
     runner,
     setDozing: (on) => dozing.push(on),
+    watch: opts.watch,
     log: (l) => logs.push(l),
   };
   const loop = new EventLoop(deps);
@@ -476,7 +477,7 @@ describe('EventLoop review fixes', () => {
         windowApps: () => [],
         notificationState: () => 5,
         isBuried: () => false,
-        raiseTopmost: () => {},
+        raiseTopmost: () => {}, programOf: () => null,
       },
     });
     h.loop.start();
@@ -501,7 +502,7 @@ describe('EventLoop review fixes', () => {
         windowApps: () => [],
         notificationState: () => 5,
         isBuried: () => false,
-        raiseTopmost: () => {},
+        raiseTopmost: () => {}, programOf: () => null,
       },
     });
     expect(() => h.loop.start()).not.toThrow();
@@ -588,5 +589,47 @@ describe('createLoadSampler', () => {
     const b = s.sample();
     expect(b.cpu).toBeGreaterThanOrEqual(0);
     expect(b.cpu).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('EventLoop watch', () => {
+  const watched = (opts: Parameters<typeof make>[0] = {}) => {
+    const seen: FrontSample[] = [];
+    const h = make({ todaySeen: true, watch: (s) => seen.push(s), ...opts });
+    const look = (f: ForegroundInfo | null) => {
+      h.state.fg = f;
+      h.loop.pollFast();
+      return seen.at(-1)!;
+    };
+    return { h, seen, look };
+  };
+
+  it('reports the front program without its title, and whether it covers the monitor', () => {
+    const { h, look } = watched();
+    h.state.idle = 1234;
+    const s = look(fg('Game.exe', 'secret title', MONITOR, 77));
+    expect(s).toEqual({ now: START, idleMs: 1234, front: { app: 'Game.exe', pid: 77 }, fullscreen: true });
+    expect(look(fg('Game.exe')).fullscreen).toBe(false);
+  });
+
+  it('never names ignored windows, parts of Windows or herself', () => {
+    const { look } = watched();
+    for (const f of [fg('KeePassXC.exe', 'x', MONITOR), fg('Zen.exe', 'a - InPrivate', MONITOR), fg('explorer.exe'), fg('Mochi.exe', 'Mochi', WINDOWED, 1), null]) {
+      expect(look(f)).toMatchObject({ front: null, fullscreen: false });
+    }
+  });
+
+  it('a program that may be fullscreen without quiet mode is not reported as fullscreen', () => {
+    const { look } = watched({ ignoreFullscreenApps: ['Zen.exe'] });
+    expect(look(fg('zen.exe', 'video', MONITOR))).toMatchObject({ front: { app: 'zen.exe' }, fullscreen: false });
+  });
+
+  it('a failing watcher does not stop the other events', () => {
+    const h = make({ todaySeen: true, watch: () => { throw new Error('dead'); } });
+    h.state.fg = fg('Code.exe');
+    h.loop.pollFast();
+    h.loop.pollFast();
+    expect(h.loop.activity()).toMatchObject({ app: 'Code.exe' });
+    expect(h.logs.filter((l) => l === '[events] poll failed: dead')).toHaveLength(1);
   });
 });

@@ -33,6 +33,16 @@ export function createLoadSampler(): LoadSampler {
   };
 }
 
+/** One look at the foreground window, for the diary. No title: it never leaves the loop. */
+export interface FrontSample {
+  now: number;
+  idleMs: number;
+  /** null: nothing, her own window, a part of Windows, or a window the user told her to ignore. */
+  front: { app: string; pid: number } | null;
+  /** The window covers its whole monitor. */
+  fullscreen: boolean;
+}
+
 export interface EventLoopDeps {
   probe: Win32Probe | null;
   idleMs(): number;
@@ -48,6 +58,8 @@ export interface EventLoopDeps {
   quiet: Pick<QuietMode, 'sample' | 'tick' | 'active'>;
   runner: { readonly busy: boolean; readonly lastUserTurnAt: number };
   setDozing(on: boolean): void;
+  /** Called on every fast poll. */
+  watch?(s: FrontSample): void;
   log(line: string): void;
 }
 
@@ -116,12 +128,14 @@ export class EventLoop {
     const trackable =
       fg !== null && fg.app !== '' && !this.ignored(fg.app, fg.title) && !APP_EVENT_EXEMPT.includes(fg.app.toLowerCase());
     const fsIgnored = this.deps.quietSettings.ignoreFullscreenApps.map((a) => a.toLowerCase());
-    const fullscreen =
-      (fg !== null && !fsIgnored.includes(fg.app.toLowerCase()) && isFullscreenWindow(fg, this.deps.selfPid)) || isFullscreenState(this.lastState);
+    const covers = fg !== null && !fsIgnored.includes(fg.app.toLowerCase()) && isFullscreenWindow(fg, this.deps.selfPid);
+    const fullscreen = covers || isFullscreenState(this.lastState);
     this.fullscreenSeen = fullscreen;
     this.deps.quiet.sample({ fullscreen, gameRunning: this.gameRunning }, now);
     this.deps.quiet.tick(now);
     if (fg !== null && fg.pid !== this.deps.selfPid) this.lastOther = fg;
+    const front = trackable && fg && fg.pid !== this.deps.selfPid ? { app: fg.app, pid: fg.pid } : null;
+    this.guard('watch', () => this.deps.watch?.({ now, idleMs: this.deps.idleMs(), front, fullscreen: front !== null && covers }));
     // Mochi's own window (typing to her) must not touch the focus state at all.
     if (fg !== null && fg.pid === this.deps.selfPid) return;
     const events = this.focus.update(trackable && fg ? { app: fg.app, title: fg.title } : null, now);
