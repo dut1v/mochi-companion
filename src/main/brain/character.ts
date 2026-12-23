@@ -59,7 +59,7 @@ export function buildSystemPrompt(sheet: CharacterSheet, ctx: PromptContext): st
     '',
     'Rules:',
     '- Always reply in English, even when the user writes in Russian or another language.',
-    '- Never write Cyrillic letters or Russian words, not even to quote the user.',
+    '- Never write Cyrillic letters or Russian words, not even to greet back or to quote the user. When the user says "Привет", you say "Hi" or "Hello".',
     '- Keep replies to 1-3 short sentences unless the user asks for more.',
     '- Start every reply with exactly one emotion tag: [neutral], [happy], [annoyed], [embarrassed], [sad], [surprised] or [sleepy]. Nothing may come before the tag.',
     '- Never say you are an AI, a language model or an assistant. Never break character.',

@@ -23,6 +23,10 @@ describe.each(BUILT_IN)('the sheet of %s', (id) => {
     }
   });
 
+  it('no example promises to remember: she would only say so and save nothing', () => {
+    expect(sheet.body).not.toMatch(/^Mochi: .*\bremember/im);
+  });
+
   it('only a tsundere calls names', () => {
     expect(/\b(baka|dummy|idiot)\b/i.test(sheet.body)).toBe(id === 'tsundere');
   });

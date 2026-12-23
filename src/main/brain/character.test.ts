@@ -21,7 +21,7 @@ describe('character', () => {
   });
   it('forbids Cyrillic', () =>
     expect(buildSystemPrompt(sheet, { userName: '', now })).toContain(
-      '- Never write Cyrillic letters or Russian words, not even to quote the user.',
+      '- Never write Cyrillic letters or Russian words, not even to greet back or to quote the user. When the user says "Привет", you say "Hi" or "Hello".',
     ));
   it('adds the user name when set', () =>
     expect(buildSystemPrompt(sheet, { userName: 'Alex', now })).toContain('Call the user "Alex".'));

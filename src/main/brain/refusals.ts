@@ -53,7 +53,7 @@ const SURE =
 /** "Открой" about something that is no program or site. */
 const FIGURATIVE = /(?<!\p{L})(?:секрет|тайн|душ|сердц|глаз|рот|рта|дверь)/u;
 /** Is it certainly a request for a tool? "Play with me" and "найди себе занятие" only look like one. */
-function isSureRequest(text: string): boolean {
+export function isSureRequest(text: string): boolean {
   const t = text.trim().toLowerCase().replace(POLITE, '');
   return SURE.test(t) || (RU_OPEN.test(t) && !FIGURATIVE.test(t));
 }

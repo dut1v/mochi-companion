@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { Conversation, MAX_TOOL_ROUNDS, eventMessage } from './conversation';
+import { CALL_NOTE, Conversation, MAX_TOOL_ROUNDS, eventMessage } from './conversation';
 import { BrainError, ToolCallError, ToolsUnsupportedError } from './ollama';
 import type { ChatChunk, ChatFn, ChatMessage, ConversationEvent, ToolCall } from '../../shared/types';
 import type { ToolResult } from '../tools/registry';
@@ -264,7 +264,7 @@ describe('Conversation tool rounds', () => {
     await collect(c.send('как дела?'));
     const events = await collect(c.send('открой foo'));
     expect(seen).toHaveLength(3);
-    expect(seen[2].messages).toEqual([{ role: 'system', content: 'SYS' }, { role: 'user', content: 'открой foo' }]);
+    expect(seen[2].messages).toEqual([{ role: 'system', content: 'SYS' }, { role: 'user', content: `открой foo\n${CALL_NOTE}` }]);
     expect(tools.call).toHaveBeenCalledTimes(1);
     expect(events.at(-1)).toEqual({ type: 'done', text: 'Opening it now. Fine.' });
   });
@@ -282,6 +282,21 @@ describe('Conversation tool rounds', () => {
     ]);
     expect(c.history.at(-1)).toEqual({ role: 'assistant', content: "[annoyed] I can't do that, dummy." });
     expect(tools.call).not.toHaveBeenCalled();
+  });
+
+  it('a certain request is told at the second try that words do nothing; the note is gone after the call', async () => {
+    const { chat, seen } = scripted([[t("[neutral] I'll remember.")], [calls(open)], [t('[happy] Done.')]]);
+    const c = new Conversation({ chat, systemPrompt: () => 'SYS', tools: registry(ok) });
+    await collect(c.send('запомни, что я люблю чай'));
+    expect(seen[1].messages.at(-1)).toEqual({ role: 'user', content: `запомни, что я люблю чай\n${CALL_NOTE}` });
+    expect(JSON.stringify([seen[2] ?? [], c.history])).not.toContain(CALL_NOTE);
+  });
+
+  it('what only sounds like a request gets no such note', async () => {
+    const { chat, seen } = scripted([[t('[happy] The song of shadows awakens.')], [t('[neutral] Hm.')]]);
+    await collect(new Conversation({ chat, systemPrompt: () => 'SYS', tools: registry(ok) }).send('включи фантазию'));
+    expect(seen).toHaveLength(2);
+    expect(JSON.stringify(seen[1])).not.toContain(CALL_NOTE);
   });
 
   it('a failing second try keeps the first answer', async () => {
