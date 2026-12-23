@@ -20,7 +20,9 @@ function setup(open: unknown | null = 'mine') {
     clearMemory: vi.fn(async () => true),
     changeHotkey: vi.fn(),
     restart: vi.fn(),
-    runningApps: vi.fn(() => ['Code.exe'])
+    runningApps: vi.fn(() => ['Code.exe']),
+    openSetup: vi.fn(),
+    pickProgram: vi.fn(async () => ({ name: 'Tool', path: 'C:\\Tool\\Tool.exe' }))
   } as unknown as SettingsIpcDeps & Record<string, ReturnType<typeof vi.fn>>;
   registerSettingsIpc(ipc, () => open, deps);
   const call = async (ch: string, sender: unknown, ...a: unknown[]) => handlers.get(ch)!({ sender }, ...a);
@@ -77,5 +79,15 @@ describe('registerSettingsIpc', () => {
     const { call } = setup();
     expect(await call(IPC.settingsRunningApps, 'mine')).toEqual(['Code.exe']);
     await expect(call(IPC.settingsRunningApps, 'other')).rejects.toThrow('not allowed');
+  });
+
+  it('opens the downloads and picks a program only for its own window', async () => {
+    const { deps, call, fire } = setup();
+    fire(IPC.settingsOpenSetup, 'other');
+    expect(deps.openSetup).not.toHaveBeenCalled();
+    fire(IPC.settingsOpenSetup, 'mine');
+    expect(deps.openSetup).toHaveBeenCalledOnce();
+    expect(await call(IPC.settingsPickProgram, 'mine')).toEqual({ name: 'Tool', path: 'C:\\Tool\\Tool.exe' });
+    await expect(call(IPC.settingsPickProgram, 'other')).rejects.toThrow('not allowed');
   });
 });

@@ -1,5 +1,5 @@
 import { IPC } from '../../shared/ipc';
-import type { MemoryCounts, MemoryKind, SaveResult, SettingsView } from '../../shared/types';
+import type { MemoryCounts, MemoryKind, PickedProgram, SaveResult, SettingsView } from '../../shared/types';
 
 export interface SettingsIpcDeps {
   view(): SettingsView;
@@ -10,6 +10,9 @@ export interface SettingsIpcDeps {
   changeHotkey(): void;
   restart(): void;
   runningApps(): string[];
+  /** null: the user picked nothing. */
+  pickProgram(): Promise<PickedProgram | null>;
+  openSetup(): void;
 }
 
 export interface IpcLike {
@@ -37,6 +40,8 @@ export function registerSettingsIpc(ipc: IpcLike, sender: () => unknown | null, 
     return (await deps.clearMemory(kind)) ? deps.view().memory : null;
   });
   handle(IPC.settingsRunningApps, () => deps.runningApps());
+  handle(IPC.settingsPickProgram, () => deps.pickProgram());
+  on(IPC.settingsOpenSetup, () => deps.openSetup());
   on(IPC.settingsOpenCharacter, () => deps.openCharacter());
   on(IPC.settingsChangeHotkey, () => deps.changeHotkey());
   on(IPC.settingsRestart, () => deps.restart());

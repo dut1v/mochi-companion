@@ -1,7 +1,7 @@
 import { app, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, session, shell } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { IPC } from '../shared/ipc';
 import { loadSettings } from '../shared/settings';
 import { buildSystemPrompt } from './brain/character';
@@ -310,9 +310,9 @@ app.whenReady().then(async () => {
     ...pageWindow,
     page: 'settings.html',
     title: 'Mochi Settings',
-    width: 560,
-    height: 720,
-    minWidth: 480,
+    width: 780,
+    height: 600,
+    minWidth: 560,
     preload: join(__dirname, '../preload/settings.js')
   });
   const outfitsWindow = createPageWindow({
@@ -801,7 +801,19 @@ app.whenReady().then(async () => {
       app.relaunch({ args: process.argv.slice(1).filter((a) => a !== REBUILT_FLAG) });
       app.quit(); // not exit: will-quit closes the database and stops the helper
     },
-    runningApps: () => runningAppChoices(probe?.windowApps() ?? [], basename(process.execPath))
+    runningApps: () => runningAppChoices(probe?.windowApps() ?? [], basename(process.execPath)),
+    pickProgram: async () => {
+      const options: Electron.OpenDialogOptions = {
+        title: 'An app she can open',
+        properties: ['openFile', 'dontAddToRecent'],
+        filters: [{ name: 'Apps and shortcuts', extensions: ['exe', 'lnk'] }]
+      };
+      const parent = settingsWindow.current();
+      const { filePaths } = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
+      const path = filePaths[0];
+      return path ? { name: basename(path, extname(path)).slice(0, 40), path } : null;
+    },
+    openSetup: () => setupWindow.open()
   });
 
   registerOutfitsIpc(ipcMain, () => outfitsWindow.current()?.webContents ?? null, {

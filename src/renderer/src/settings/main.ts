@@ -1,5 +1,7 @@
 import type { MemoryCounts, MemoryKind, SettingsField, SettingsForm } from '../../../shared/types';
-import { addLine, diffForm, extraAppsToLines, linesToList, listToLines, parseExtraApps } from './form-text';
+import { AutoSave } from './auto-save';
+import { chips, type ChipsOptions } from './chips';
+import { appLabel, exeName } from './form-values';
 
 const api = window.nekoSettings;
 
@@ -8,178 +10,187 @@ function el<T extends HTMLElement>(id: string): T {
   if (!e) throw new Error(`settings.html is missing #${id}`);
   return e as T;
 }
+const input = (id: string): HTMLInputElement => el(id);
 
-const text = (id: string): HTMLInputElement | HTMLTextAreaElement => el(id);
-const check = (id: string): HTMLInputElement => el(id);
-const listBoxes = ['ignoreApps', 'ignoreTitleWords', 'games', 'ignoreFullscreenApps'] as const;
-const pickable = ['ignoreApps', 'games', 'ignoreFullscreenApps'] as const;
+const SWITCHES = ['eventsEnabled', 'autostart', 'autoFullscreen', 'toolsEnabled'] as const;
+const LISTS = ['ignoreApps', 'ignoreTitleWords', 'ignoreFullscreenApps', 'games'] as const;
+const LINES = ['userName', 'searchUrl'] as const;
 
-let baseline: SettingsForm;
+let auto: AutoSave;
 let canRestart = false;
-let restartPending = false;
+/** Puts the value of a field on the page. */
+const show = {} as { [F in SettingsField]: (v: SettingsForm[F]) => void };
 
-function setStatus(message: string, isError = false): void {
-  const s = el('statusText');
-  s.textContent = message;
-  s.style.color = isError ? '#c0392b' : '';
+function showState(): void {
+  const s = auto.state;
+  for (const e of document.querySelectorAll<HTMLElement>('[data-error]')) {
+    const field = e.dataset.error as SettingsField;
+    e.textContent = s.errors[field] ?? '';
+    document.getElementById(field)?.setAttribute('aria-invalid', String(field in s.errors));
+  }
+  const status = el('status');
+  status.textContent = s.message || (s.status === 'saved' ? 'Saved' : s.status === 'failed' ? 'Not saved, see the marked field' : '');
+  status.classList.toggle('bad', s.status === 'failed');
+  el('restartBar').hidden = !s.restartNeeded;
 }
 
-function setFieldError(field: SettingsField, message: string): void {
-  for (const e of document.querySelectorAll<HTMLElement>(`[data-error="${field}"]`)) e.textContent = message;
-}
+function setUpFields(): void {
+  for (const id of SWITCHES) {
+    const box = input(id);
+    box.addEventListener('change', () => void auto.set(id, box.checked));
+    show[id] = (on) => (box.checked = on);
+  }
+  for (const id of LINES) {
+    const box = input(id);
+    box.addEventListener('change', () => void auto.set(id, box.value.trim()));
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') box.blur(); // saves it
+    });
+    show[id] = (v) => (box.value = v);
+  }
+  const hours = input('longSessionHours');
+  hours.addEventListener('change', () => void auto.set('longSessionHours', hours.valueAsNumber));
+  show.longSessionHours = (v) => (hours.value = String(v));
 
-function clearErrors(): void {
-  for (const e of document.querySelectorAll<HTMLElement>('[data-error]')) e.textContent = '';
-}
+  const talks = [...document.querySelectorAll<HTMLInputElement>('input[name="chattiness"]')];
+  for (const r of talks) r.addEventListener('change', () => void auto.set('chattiness', r.value as SettingsForm['chattiness']));
+  show.chattiness = (v) => talks.forEach((r) => (r.checked = r.value === v));
 
-const chattiness = () => document.querySelectorAll<HTMLInputElement>('input[name="chattiness"]');
-
-function showForm(f: SettingsForm): void {
-  text('userName').value = f.userName;
-  for (const r of chattiness()) r.checked = r.value === f.chattiness;
-  check('eventsEnabled').checked = f.eventsEnabled;
-  for (const id of listBoxes) text(id).value = listToLines(f[id]);
-  check('autoFullscreen').checked = f.autoFullscreen;
-  check('toolsEnabled').checked = f.toolsEnabled;
-  text('searchUrl').value = f.searchUrl;
-  text('extraApps').value = extraAppsToLines(f.extraApps);
-  text('longSessionHours').value = String(f.longSessionHours);
-  check('autostart').checked = f.autostart;
-}
-
-function readForm(): { form: SettingsForm; badLines: number[] } {
-  const extra = parseExtraApps(text('extraApps').value);
-  const form: SettingsForm = {
-    userName: text('userName').value.trim(),
-    outfit: baseline.outfit, // no change, so it is never sent: the Outfits window may have picked another one since
-    chattiness: ([...chattiness()].find((r) => r.checked)?.value ?? baseline.chattiness) as SettingsForm['chattiness'],
-    eventsEnabled: check('eventsEnabled').checked,
-    ignoreApps: linesToList(text('ignoreApps').value),
-    ignoreTitleWords: linesToList(text('ignoreTitleWords').value),
-    longSessionHours: Number(text('longSessionHours').value),
-    games: linesToList(text('games').value),
-    ignoreFullscreenApps: linesToList(text('ignoreFullscreenApps').value),
-    autoFullscreen: check('autoFullscreen').checked,
-    toolsEnabled: check('toolsEnabled').checked,
-    searchUrl: text('searchUrl').value.trim(),
-    // A field with unparsable lines is not sent: keep the saved value so diffForm sees no change.
-    extraApps: extra.badLines.length > 0 ? baseline.extraApps : extra.apps,
-    autostart: check('autostart').checked
+  const apps: Omit<ChipsOptions, 'labelledBy' | 'onChange'> = {
+    label: appLabel,
+    add: 'Add an app',
+    placeholder: 'or type its name, like telegram',
+    parse: exeName,
+    offers: () => api.runningApps()
   };
-  return { form, badLines: extra.badLines };
+  const words = { label: (w: string) => w, add: 'Add a word', placeholder: 'A word from the title', parse: (w: string) => w.trim() };
+  for (const id of LISTS) {
+    const host = document.querySelector<HTMLElement>(`[data-list="${id}"]`)!;
+    const list = chips(host, { ...(id === 'ignoreTitleWords' ? words : apps), labelledBy: `${id}Label`, onChange: (v) => void auto.set(id, v) });
+    show[id] = (v) => list.show(v);
+  }
+
+  show.extraApps = showExtraApps;
+  el('addExtraApp').addEventListener('click', () => {
+    void api.pickProgram().then((p) => {
+      if (!p) return;
+      const have = auto.form.extraApps;
+      let name = p.name;
+      for (let i = 2; name in have; i++) name = `${p.name} ${i}`;
+      setExtraApps({ ...have, [name]: p.path });
+    });
+  });
+  show.outfit = () => {}; // picked in the Outfits window
 }
+
+function setExtraApps(apps: Record<string, string>): void {
+  void auto.set('extraApps', apps).then(() => showExtraApps(auto.form.extraApps));
+}
+
+function showExtraApps(apps: Record<string, string>): void {
+  el('extraApps').replaceChildren(
+    ...Object.entries(apps).map(([name, path]) => {
+      const li = document.createElement('li');
+      const box = document.createElement('input');
+      box.type = 'text';
+      box.maxLength = 40;
+      box.value = name;
+      box.setAttribute('aria-label', `What you call ${name}`);
+      box.addEventListener('change', () => {
+        const to = box.value.trim();
+        if (to === '' || (to !== name && to in auto.form.extraApps)) box.value = name;
+        else setExtraApps(Object.fromEntries(Object.entries(auto.form.extraApps).map(([n, p]) => [n === name ? to : n, p])));
+      });
+      const file = document.createElement('span');
+      file.textContent = path;
+      file.title = path;
+      const cross = document.createElement('button');
+      cross.type = 'button';
+      cross.className = 'cross';
+      cross.textContent = '×';
+      cross.setAttribute('aria-label', `Remove ${name}`);
+      cross.addEventListener('click', () => {
+        setExtraApps(Object.fromEntries(Object.entries(auto.form.extraApps).filter(([n]) => n !== name)));
+        el('addExtraApp').focus();
+      });
+      li.append(box, file, cross);
+      return li;
+    })
+  );
+}
+
+const some = (n: number, one: string, many: string): string => (n === 0 ? `No ${many} yet` : n === 1 ? `1 ${one}` : `${n} ${many}`);
 
 function showCounts(m: MemoryCounts): void {
-  const base = `${m.messages} messages, ${m.facts} facts and ${m.pages} diary pages saved.`;
-  (el('forgetFacts') as HTMLButtonElement).disabled = m.facts === 0;
-  el('memoryCounts').textContent = m.persistent ? base : `${base} (memory is not saved to disk)`;
+  el('countMessages').textContent = some(m.messages, 'message', 'messages');
+  el('countFacts').textContent = some(m.facts, 'fact', 'facts');
+  el('countPages').textContent = some(m.pages, 'page', 'pages');
+  document.querySelector<HTMLButtonElement>('[data-forget="facts"]')!.disabled = m.facts === 0;
+  el('memoryNote').textContent = m.persistent ? 'All of it stays on this PC.' : 'Her memory cannot be saved right now: she forgets everything when she closes.';
 }
 
-async function refreshPicker(select: HTMLSelectElement): Promise<void> {
-  const box = text(select.dataset.pick as string);
-  let names: string[] = [];
-  try {
-    names = await api.runningApps();
-  } catch {
-    names = [];
-  }
-  const have = new Set(linesToList(box.value).map((l) => l.toLowerCase()));
-  const free = names.filter((n) => !have.has(n.toLowerCase()));
-  select.replaceChildren();
-  const first = document.createElement('option');
-  first.value = '';
-  first.textContent = 'Add a running app…';
-  select.append(first);
-  if (free.length === 0) {
-    const none = document.createElement('option');
-    none.disabled = true;
-    none.textContent = '(no apps with windows)';
-    select.append(none);
-  }
-  for (const n of free) {
-    const o = document.createElement('option');
-    o.value = n;
-    o.textContent = n;
-    select.append(o);
-  }
-  select.selectedIndex = 0;
+function showHotkey(hotkey: string | null): void {
+  el('hotkey').textContent = hotkey ?? 'none';
 }
 
-async function save(): Promise<void> {
-  clearErrors();
-  el('warning').textContent = '';
-  el('restart').hidden = !restartPending;
-  const { form, badLines } = readForm();
-  if (badLines.length > 0) {
-    setFieldError('extraApps', `Line ${badLines[0]}: use Name = C:\\full\\path\\app.exe`);
-  }
-  let result;
-  try {
-    result = await api.save(diffForm(baseline, form));
-  } catch {
-    setStatus('Could not save.', true);
-    return;
-  }
-  if (result.ok) {
-    baseline = form;
-    if (result.restartNeeded && canRestart) restartPending = true;
-    el('restart').hidden = !restartPending;
-    if (badLines.length > 0) {
-      const where = badLines.length === 1 ? `line ${badLines[0]}` : `lines ${badLines.join(', ')}`;
-      setStatus(`Saved, except Extra apps: fix ${where} and save again.`, true);
-    } else if (result.restartNeeded) {
-      setStatus(canRestart ? 'Saved. Some changes apply after restart.' : 'Saved. Restart Mochi to apply the rest.');
-    } else if (restartPending) {
-      setStatus('Saved. Some changes still apply after restart.');
-    } else {
-      setStatus('Saved.');
+function setUpTabs(): void {
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  const select = (tab: HTMLButtonElement): void => {
+    for (const t of tabs) {
+      t.setAttribute('aria-selected', String(t === tab));
+      t.tabIndex = t === tab ? 0 : -1;
+      el(t.getAttribute('aria-controls')!).hidden = t !== tab;
     }
-    el('warning').textContent = result.warning ?? '';
-    return;
-  }
-  for (const [field, message] of Object.entries(result.errors)) {
-    if (message) setFieldError(field as SettingsField, message);
-  }
-  setStatus(result.message ?? (badLines.length > 0 ? 'Fix the marked fields.' : 'Could not save.'), true);
-}
-
-async function clear(kind: MemoryKind): Promise<void> {
-  const counts = await api.clearMemory(kind);
-  if (counts) showCounts(counts);
+  };
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', (e) => {
+      const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      const next = tabs[(to + tabs.length) % tabs.length]!;
+      select(next);
+      next.focus();
+    });
+  });
+  select(tabs[0]!);
 }
 
 async function init(): Promise<void> {
+  setUpTabs();
   const view = await api.get();
-  baseline = view.form;
   canRestart = view.canRestart;
-  showForm(view.form);
-  el('hotkey').textContent = view.hotkey ?? '(not set)';
+  auto = new AutoSave((p) => api.save(p), view.form, showState);
+  setUpFields();
+  for (const f of Object.keys(show) as SettingsField[]) (show[f] as (v: unknown) => void)(view.form[f]);
+  showHotkey(view.hotkey);
   showCounts(view.memory);
+  el('restart').hidden = !canRestart;
 
-  el('save').addEventListener('click', () => void save());
   el('restart').addEventListener('click', () => api.restart());
   el('openCharacter').addEventListener('click', () => api.openCharacter());
+  el('openSetup').addEventListener('click', () => api.openSetup());
   el('changeHotkey').addEventListener('click', () => {
     api.changeHotkey();
-    el('hotkeyHint').hidden = false;
+    el('hotkeyHint').textContent = 'Now press the new key. She tells you if it works.';
   });
-  el('forgetConversations').addEventListener('click', () => void clear('conversation'));
-  el('forgetFacts').addEventListener('click', () => void clear('facts'));
-  el('forgetDiary').addEventListener('click', () => void clear('diary'));
-
-  for (const id of pickable) {
-    const select = document.querySelector<HTMLSelectElement>(`select[data-pick="${id}"]`);
-    if (!select) continue;
-    select.addEventListener('focus', () => void refreshPicker(select));
-    select.addEventListener('change', () => {
-      if (select.value !== '') {
-        const box = text(id);
-        box.value = addLine(box.value, select.value);
-      }
-      select.selectedIndex = 0;
-    });
-    await refreshPicker(select);
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-forget]')) {
+    b.addEventListener('click', () => void api.clearMemory(b.dataset.forget as MemoryKind).then((m) => m && showCounts(m)));
   }
+
+  // The menu, a new key or her diary may have changed something while this window was behind.
+  window.addEventListener('focus', () => {
+    void api.get().then((now) => {
+      for (const f of auto.rebase(now.form)) (show[f] as (v: unknown) => void)(now.form[f]);
+      showHotkey(now.hotkey);
+      showCounts(now.memory);
+    });
+  });
+  // Closing the window does not leave the field first: save what is typed there.
+  window.addEventListener('pagehide', () => (document.activeElement as HTMLElement | null)?.blur());
 }
 
-init().catch(() => setStatus('Could not load settings.', true));
+init().catch(() => {
+  el('status').textContent = 'Could not load the settings.';
+  el('status').classList.add('bad');
+});

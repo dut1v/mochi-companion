@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { IPC } from '../shared/ipc';
-import type { MemoryCounts, MemoryKind, SaveResult, SettingsPatch, SettingsView } from '../shared/types';
+import type { MemoryCounts, MemoryKind, PickedProgram, SaveResult, SettingsPatch, SettingsView } from '../shared/types';
 
 export interface NekoSettingsApi {
   get(): Promise<SettingsView>;
@@ -10,6 +10,8 @@ export interface NekoSettingsApi {
   changeHotkey(): void;
   restart(): void;
   runningApps(): Promise<string[]>;
+  pickProgram(): Promise<PickedProgram | null>;
+  openSetup(): void;
 }
 
 // A sandboxed preload can only require('electron'): a runtime import of shared/ipc would be a shared chunk it cannot load.
@@ -21,7 +23,9 @@ const CH = {
   settingsClearMemory: 'settings:clear-memory',
   settingsChangeHotkey: 'settings:change-hotkey',
   settingsRestart: 'settings:restart',
-  settingsRunningApps: 'settings:running-apps'
+  settingsRunningApps: 'settings:running-apps',
+  settingsPickProgram: 'settings:pick-program',
+  settingsOpenSetup: 'settings:open-setup'
 } as const satisfies { [K in keyof typeof IPC as K extends `settings${string}` ? K : never]: (typeof IPC)[K] };
 
 const api: NekoSettingsApi = {
@@ -31,7 +35,9 @@ const api: NekoSettingsApi = {
   clearMemory: (kind) => ipcRenderer.invoke(CH.settingsClearMemory, kind),
   changeHotkey: () => ipcRenderer.send(CH.settingsChangeHotkey),
   restart: () => ipcRenderer.send(CH.settingsRestart),
-  runningApps: () => ipcRenderer.invoke(CH.settingsRunningApps)
+  runningApps: () => ipcRenderer.invoke(CH.settingsRunningApps),
+  pickProgram: () => ipcRenderer.invoke(CH.settingsPickProgram),
+  openSetup: () => ipcRenderer.send(CH.settingsOpenSetup)
 };
 
 contextBridge.exposeInMainWorld('nekoSettings', api);

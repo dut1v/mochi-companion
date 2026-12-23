@@ -1,143 +1,180 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
     <title>Mochi Settings</title>
+    <link rel="stylesheet" href="./src/ui/mochi.css" />
     <style>
-      html, body { margin: 0; background: #faf7fb; color: #2a2430; font: 14px sans-serif; }
-      body { padding: 16px 20px 24px; }
-      h2 { margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 2px solid #c58ad6; font-size: 15px; color: #8a4fa0; }
-      h2:first-child { margin-top: 0; }
-      .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 8px 0; }
-      .row > label.name { flex: 0 0 210px; }
-      .col { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
-      .col > label.name { font-weight: 600; }
-      input[type='text'], input[type='number'], textarea, select { box-sizing: border-box; padding: 6px 8px; border: 1px solid #d9c5e0;
-        border-radius: 8px; background: #fff; color: inherit; font: inherit; }
-      input[type='text'] { flex: 1 1 260px; min-width: 0; }
-      input[type='number'] { width: 60px; }
-      textarea { width: 100%; height: 72px; resize: vertical; }
-      select { align-self: flex-start; }
-      input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px solid #c58ad6; outline-offset: 1px; }
-      button { padding: 6px 14px; border: 1px solid #c58ad6; border-radius: 8px; background: #fff; color: #8a4fa0; font: inherit; cursor: pointer; }
-      button:hover { background: #f3e6f7; }
-      button.primary { background: #c58ad6; color: #fff; }
-      button.primary:hover { background: #b676c8; }
-      .value { flex: 1 1 200px; overflow-wrap: anywhere; }
-      .hint { color: #6d6376; font-size: 12px; }
-      .error { color: #c0392b; font-size: 12px; }
+      body { display: flex; background: var(--plum); }
+      nav { display: flex; flex: none; flex-direction: column; gap: 4px; width: 166px; padding: 26px 0 0 14px; }
+      nav button { padding: 9px 14px; border: 0; border-radius: 10px 0 0 10px; background: none; color: #efdcf6; text-align: left; }
+      nav button:hover { background: #7f5193; }
+      nav button:focus-visible { outline-color: #fff; outline-offset: -3px; }
+      nav button[aria-selected='true'] { background: var(--sheet); color: var(--plum); font-weight: 600; }
+      main { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; margin: 10px 10px 10px 0; border-radius: 0 14px 14px 14px; background: var(--sheet); }
+      section { flex: 1; min-height: 0; overflow-y: auto; padding: 22px 30px; scrollbar-width: thin; scrollbar-color: #cfa9dd transparent; }
+      section:focus-visible { outline-offset: -4px; }
+      h1 { padding-right: 90px; margin-bottom: 10px; }
+      section > p { margin: 0 0 16px; color: var(--soft); }
+      .field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; min-height: 54px; padding: 8px 0; border-top: 1px solid var(--line); }
+      h1 + .field, p + .field { border-top: 0; }
+      .field > :first-child { flex: 1 1 200px; }
+      .field small { display: block; color: var(--soft); font-size: 12.5px; }
+      .field .control { display: flex; align-items: center; gap: 10px; }
+      #userName { width: 230px; }
+      #searchUrl { flex: 1 1 100%; width: 100%; }
+      #longSessionHours { width: 68px; }
+      kbd { min-width: 32px; padding: 4px 10px; border: 1px solid var(--edge); border-bottom-width: 3px; border-radius: 7px; background: #fff; font: 600 14px/1.4 var(--text); text-align: center; }
+      .error { flex: 1 1 100%; color: var(--bad); font-size: 12.5px; }
       .error:empty { display: none; }
-      #footer { margin-top: 20px; }
-      #status { margin-top: 10px; }
-      #warning { margin-top: 4px; color: #8a5a00; }
-      #warning:empty { display: none; }
-      [hidden] { display: none !important; }
+
+      .chips, .apps { margin: 0; padding: 0; list-style: none; }
+      .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+      .chip { display: flex; align-items: center; border-radius: 9px; background: var(--lilac); padding-left: 12px; overflow-wrap: anywhere; }
+      .cross { padding: 5px 10px; border: 0; border-radius: 9px; background: none; color: var(--soft); }
+      .cross:hover { color: var(--bad); }
+      .add { padding: 5px 12px; border: 1px dashed var(--edge); border-radius: 9px; background: none; color: var(--plum); }
+      .add:hover { border-style: solid; background: #f7edfa; }
+      .adding { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+      .adding form { display: flex; gap: 8px; }
+      .adding input { flex: 1; }
+      .adding .running { display: flex; flex-wrap: wrap; gap: 6px; max-height: 132px; margin: 0 0 10px; padding: 2px; overflow-y: auto; scrollbar-width: thin; }
+      .adding .running button { padding: 4px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); }
+      .adding .running button:hover { border-color: var(--plum); }
+      .adding p { margin: 0 0 8px; color: var(--soft); }
+      .apps li { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+      .apps input { flex: none; width: 170px; }
+      .apps span { flex: 1; min-width: 0; overflow: hidden; color: var(--soft); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+
+      #status { position: absolute; top: 28px; right: 30px; max-width: 45%; color: var(--soft); text-align: right; }
+      #status.bad { color: var(--bad); }
+      #restartBar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 14px 14px; padding: 9px 12px 9px 16px; border-radius: 10px; background: var(--note); color: #5b4300; }
     </style>
   </head>
   <body>
-    <h2>Mochi</h2>
-    <div class="row">
-      <label class="name" for="userName">What she calls you</label>
-      <input id="userName" type="text" />
-      <span class="error" data-error="userName"></span>
-    </div>
-    <div class="row">
-      <span class="name" style="flex: 0 0 210px">Chattiness</span>
-      <label><input type="radio" name="chattiness" value="quiet" /> Quiet</label>
-      <label><input type="radio" name="chattiness" value="normal" /> Normal</label>
-      <label><input type="radio" name="chattiness" value="chatty" /> Chatty</label>
-      <span class="error" data-error="chattiness"></span>
-    </div>
-    <div class="row">
-      <label><input id="eventsEnabled" type="checkbox" /> Comment on what I do</label>
-      <span class="error" data-error="eventsEnabled"></span>
-    </div>
-    <div class="row">
-      <span class="name" style="flex: 0 0 210px">Character</span>
-      <button id="openCharacter" type="button">Open character file</button>
-    </div>
+    <nav role="tablist" aria-orientation="vertical" aria-label="Settings">
+      <button type="button" role="tab" id="tab-you" aria-controls="you">You and her</button>
+      <button type="button" role="tab" id="tab-ignored" aria-controls="ignored">Ignored</button>
+      <button type="button" role="tab" id="tab-play" aria-controls="play">Games</button>
+      <button type="button" role="tab" id="tab-open" aria-controls="open">Apps she opens</button>
+      <button type="button" role="tab" id="tab-memory" aria-controls="memory">Memory</button>
+      <button type="button" role="tab" id="tab-downloads" aria-controls="downloads">Downloads</button>
+    </nav>
+    <main>
+      <div id="status" role="status"></div>
 
-    <h2>Voice input</h2>
-    <div class="row">
-      <span class="name" style="flex: 0 0 210px">Push-to-talk key</span>
-      <span id="hotkey" class="value"></span>
-      <button id="changeHotkey" type="button">Change…</button>
-    </div>
-    <div id="hotkeyHint" class="hint" hidden>Press the new key while Mochi is focused.</div>
+      <section id="you" role="tabpanel" aria-labelledby="tab-you" hidden>
+        <h1>You and her</h1>
+        <div class="field">
+          <label for="userName">She calls you</label>
+          <input id="userName" type="text" maxlength="40" spellcheck="false" />
+          <span class="error" data-error="userName"></span>
+        </div>
+        <div class="field">
+          <span id="talksLabel">Talks on her own</span>
+          <div class="pick" role="radiogroup" aria-labelledby="talksLabel">
+            <label><input type="radio" name="chattiness" value="quiet" />Rarely</label>
+            <label><input type="radio" name="chattiness" value="normal" />Sometimes</label>
+            <label><input type="radio" name="chattiness" value="chatty" />Often</label>
+          </div>
+          <span class="error" data-error="chattiness"></span>
+        </div>
+        <div class="field">
+          <label for="eventsEnabled">Comments on what you do<small>Apps you open, finished downloads, late evenings</small></label>
+          <input id="eventsEnabled" type="checkbox" role="switch" class="switch" />
+        </div>
+        <div class="field">
+          <span>Hold to talk<small id="hotkeyHint">Keep the key down while you speak</small></span>
+          <span class="control"><kbd id="hotkey"></kbd><button id="changeHotkey" type="button" class="btn">Change</button></span>
+        </div>
+        <div class="field">
+          <label for="autostart">Starts with Windows</label>
+          <input id="autostart" type="checkbox" role="switch" class="switch" />
+          <span class="error" data-error="autostart"></span>
+        </div>
+        <div class="field">
+          <span>Her character<small>A text file: how she speaks and what she likes</small></span>
+          <button id="openCharacter" type="button" class="btn">Open file</button>
+        </div>
+      </section>
 
-    <h2>Privacy: she ignores these</h2>
-    <div class="col">
-      <label class="name" for="ignoreApps">Apps (one .exe per line)</label>
-      <textarea id="ignoreApps" spellcheck="false"></textarea>
-      <select data-pick="ignoreApps"></select>
-      <span class="error" data-error="ignoreApps"></span>
-    </div>
-    <div class="col">
-      <label class="name" for="ignoreTitleWords">Window title words (one per line)</label>
-      <textarea id="ignoreTitleWords" spellcheck="false"></textarea>
-      <span class="error" data-error="ignoreTitleWords"></span>
-    </div>
+      <section id="ignored" role="tabpanel" aria-labelledby="tab-ignored" hidden>
+        <h1>What she ignores</h1>
+        <p>She does not comment on these or write about them in her diary.</p>
+        <h2 id="ignoreAppsLabel">Apps</h2>
+        <div data-list="ignoreApps"></div>
+        <span class="error" data-error="ignoreApps"></span>
+        <h2 id="ignoreTitleWordsLabel">Windows with these words in the title</h2>
+        <div data-list="ignoreTitleWords"></div>
+        <span class="error" data-error="ignoreTitleWords"></span>
+      </section>
 
-    <h2>Quiet mode</h2>
-    <div class="row">
-      <label><input id="autoFullscreen" type="checkbox" /> Hide when an app is fullscreen</label>
-      <span class="error" data-error="autoFullscreen"></span>
-    </div>
-    <div class="col">
-      <label class="name" for="games">Games (one .exe per line)</label>
-      <textarea id="games" spellcheck="false"></textarea>
-      <select data-pick="games"></select>
-      <span class="error" data-error="games"></span>
-    </div>
-    <div class="col">
-      <label class="name" for="ignoreFullscreenApps">Fullscreen apps that don't count</label>
-      <textarea id="ignoreFullscreenApps" spellcheck="false"></textarea>
-      <select data-pick="ignoreFullscreenApps"></select>
-      <span class="error" data-error="ignoreFullscreenApps"></span>
-    </div>
+      <section id="play" role="tabpanel" aria-labelledby="tab-play" hidden>
+        <h1>Games</h1>
+        <p>She hides while you play. Her key still works.</p>
+        <div class="field">
+          <label for="autoFullscreen">Hides when something fills the whole screen</label>
+          <input id="autoFullscreen" type="checkbox" role="switch" class="switch" />
+        </div>
+        <h2 id="ignoreFullscreenAppsLabel">But stays for these</h2>
+        <div data-list="ignoreFullscreenApps"></div>
+        <span class="error" data-error="ignoreFullscreenApps"></span>
+        <h2 id="gamesLabel">Always hides while these run, even in a window</h2>
+        <div data-list="games"></div>
+        <span class="error" data-error="games"></span>
+        <div class="field" style="margin-top: 20px">
+          <label for="longSessionHours">Reminds you to take a break after<small>Hours at the PC without a pause, from 0.5 to 12</small></label>
+          <span class="control"><input id="longSessionHours" type="number" min="0.5" max="12" step="0.5" /> hours</span>
+          <span class="error" data-error="longSessionHours"></span>
+        </div>
+      </section>
 
-    <h2>Tools (apply after restart)</h2>
-    <div class="row">
-      <label><input id="toolsEnabled" type="checkbox" /> Let her open apps, sites and control music</label>
-      <span class="error" data-error="toolsEnabled"></span>
-    </div>
-    <div class="row">
-      <label class="name" for="searchUrl">Search address</label>
-      <input id="searchUrl" type="text" spellcheck="false" />
-      <span class="error" data-error="searchUrl"></span>
-    </div>
-    <div class="col">
-      <label class="name" for="extraApps">Extra apps (Name = C:\path\app.exe)</label>
-      <textarea id="extraApps" spellcheck="false"></textarea>
-      <span class="error" data-error="extraApps"></span>
-    </div>
-    <div class="row">
-      <label for="longSessionHours">Long-session nudge after</label>
-      <input id="longSessionHours" type="number" min="0" step="0.5" />
-      <span>hours</span>
-      <span class="error" data-error="longSessionHours"></span>
-    </div>
+      <section id="open" role="tabpanel" aria-labelledby="tab-open" hidden>
+        <h1>Apps she opens</h1>
+        <div class="field">
+          <label for="toolsEnabled">Opens apps and sites, controls music<small>Only when you ask her</small></label>
+          <input id="toolsEnabled" type="checkbox" role="switch" class="switch" />
+        </div>
+        <h2 id="extraAppsLabel">Apps she cannot find by herself</h2>
+        <p style="margin: -2px 0 8px; color: var(--soft)">She knows everything in the Start menu. Add the rest and give each a name you will say.</p>
+        <ul id="extraApps" class="apps" aria-labelledby="extraAppsLabel"></ul>
+        <button id="addExtraApp" type="button" class="add">Add an app</button>
+        <span class="error" data-error="extraApps"></span>
+        <h2><label for="searchUrl">Where she searches the web</label></h2>
+        <input id="searchUrl" type="text" spellcheck="false" />
+        <span class="error" data-error="searchUrl"></span>
+        <p style="margin: 6px 0 0; color: var(--soft); font-size: 12.5px">%s stands for the words to search for.</p>
+      </section>
 
-    <h2>Memory</h2>
-    <div class="row">
-      <span id="memoryCounts" class="value"></span>
-      <button id="forgetConversations" type="button">Forget conversations</button>
-      <button id="forgetFacts" type="button">Forget facts</button>
-      <button id="forgetDiary" type="button">Forget diary</button>
-    </div>
+      <section id="memory" role="tabpanel" aria-labelledby="tab-memory" hidden>
+        <h1>What she remembers</h1>
+        <p id="memoryNote">All of it stays on this PC.</p>
+        <div class="field">
+          <span>Your conversations<small id="countMessages"></small></span>
+          <button type="button" class="btn" data-forget="conversation" aria-label="Forget conversations">Forget</button>
+        </div>
+        <div class="field">
+          <span>Facts about you<small id="countFacts"></small></span>
+          <button type="button" class="btn" data-forget="facts" aria-label="Forget facts about you">Forget</button>
+        </div>
+        <div class="field">
+          <span>Her diary<small id="countPages"></small></span>
+          <button type="button" class="btn" data-forget="diary" aria-label="Burn her diary">Burn it</button>
+        </div>
+      </section>
 
-    <h2>Startup</h2>
-    <div class="row">
-      <label><input id="autostart" type="checkbox" /> Start with Windows</label>
-      <span class="error" data-error="autostart"></span>
-    </div>
+      <section id="downloads" role="tabpanel" aria-labelledby="tab-downloads" hidden>
+        <h1>Downloads</h1>
+        <p>Her mind and her hearing are big files that live on this PC. If she cannot think or hear, look here: it shows what is missing and gets it.</p>
+        <button id="openSetup" type="button" class="btn">Open downloads</button>
+      </section>
 
-    <div id="footer">
-      <div class="row" style="justify-content: flex-end"><button id="save" type="button" class="primary">Save</button></div>
-      <div id="status" class="row"><span id="statusText"></span><button id="restart" type="button" hidden>Restart now</button></div>
-      <div id="warning"></div>
-    </div>
+      <div id="restartBar" hidden>
+        <span id="restartText">Some changes work after she restarts.</span>
+        <button id="restart" type="button" class="btn">Restart Mochi</button>
+      </div>
+    </main>
     <script type="module" src="./src/settings/main.ts"></script>
   </body>
 </html>

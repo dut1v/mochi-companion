@@ -32,7 +32,7 @@ describe('validatePatch', () => {
     ['userName', 5, 'Up to 40 characters, no line breaks.'],
     ['userName', 'x'.repeat(41), 'Up to 40 characters, no line breaks.'],
     ['userName', 'a\nb', 'Up to 40 characters, no line breaks.'],
-    ['chattiness', 'loud', 'Pick Quiet, Normal or Chatty.'],
+    ['chattiness', 'loud', 'Pick Rarely, Sometimes or Often.'],
     ['outfit', 'kimono', 'Pick one of her outfits.'],
     ['outfit', 1, 'Pick one of her outfits.'],
     ['eventsEnabled', 'yes', 'Must be on or off.'],

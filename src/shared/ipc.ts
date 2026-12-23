@@ -27,6 +27,8 @@ export const IPC = {
   settingsChangeHotkey: 'settings:change-hotkey',
   settingsRestart: 'settings:restart',
   settingsRunningApps: 'settings:running-apps',
+  settingsPickProgram: 'settings:pick-program', // invoke -> PickedProgram, or null: nothing was picked
+  settingsOpenSetup: 'settings:open-setup',
   outfitsGet: 'outfits:get', // invoke -> OutfitsView
   outfitsWear: 'outfits:wear', // invoke, Outfit -> what went wrong, or null
   diaryGet: 'diary:get', // invoke -> DiaryView

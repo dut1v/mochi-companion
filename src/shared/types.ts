@@ -172,6 +172,11 @@ export interface SettingsView {
   memory: MemoryCounts;
   canRestart: boolean;
 }
+/** A program chosen in the "Open file" window for the list of apps she can open. */
+export interface PickedProgram {
+  name: string;
+  path: string;
+}
 export type SaveResult =
   | { ok: true; restartNeeded: boolean; warning?: string }
   | { ok: false; errors: Partial<Record<SettingsField, string>>; message?: string };

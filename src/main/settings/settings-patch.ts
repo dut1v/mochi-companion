@@ -48,7 +48,7 @@ const CHECKS: Record<SettingsField, Check> = {
     return { value: t };
   },
   outfit: (v) => (isOutfit(v) ? { value: v } : { error: 'Pick one of her outfits.' }),
-  chattiness: (v) => (isChattiness(v) ? { value: v } : { error: 'Pick Quiet, Normal or Chatty.' }),
+  chattiness: (v) => (isChattiness(v) ? { value: v } : { error: 'Pick Rarely, Sometimes or Often.' }),
   eventsEnabled: flag,
   ignoreApps: list,
   ignoreTitleWords: list,

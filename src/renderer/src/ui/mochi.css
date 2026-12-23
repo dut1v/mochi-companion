@@ -1,0 +1,39 @@
+/* The look her windows share with her diary: a plum cover, light sheets, headings in her handwriting. */
+:root {
+  --plum: #6b3f7e; --plum-dark: #4d2b5c; --ink: #3b2a4a; --soft: #6f5a7a; --lilac: #e6d8ec; --sheet: #fdf9fe; --line: #dccde4;
+  --edge: #b996c8; --ear: #f0b8cc; --note: #fff3a8; --bad: #a3324b; --light: #fbeffd;
+  --hand: 'Ink Free', 'Segoe Print', cursive; --text: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { color: var(--ink); font: 14px/1.45 var(--text); }
+h1 { margin: 0; font: 600 27px/1.15 var(--hand); color: var(--plum); }
+h2 { margin: 20px 0 8px; font: 600 15px/1.3 var(--text); }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
+
+button { font: inherit; color: inherit; cursor: pointer; }
+.btn { padding: 6px 14px; border: 1px solid var(--edge); border-radius: 9px; background: #fff; color: var(--plum); white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: var(--plum); background: #f7edfa; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.main { border-color: var(--plum); background: var(--plum); color: #fff; }
+.btn.main:hover:not(:disabled) { background: var(--plum-dark); }
+
+input:is([type='text'], [type='number']) { min-width: 0; padding: 7px 10px; border: 1px solid var(--edge); border-radius: 9px; background: #fff; color: inherit; font: inherit; }
+input[aria-invalid='true'] { border-color: var(--bad); }
+
+/* On and off: a checkbox with role="switch". */
+.switch { appearance: none; flex: none; position: relative; width: 38px; height: 22px; margin: 0; border-radius: 11px; background: #9d86aa; cursor: pointer; transition: background .15s; }
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+.switch:checked { background: var(--plum); }
+.switch:checked::after { left: 19px; }
+.switch:disabled { opacity: .5; cursor: default; }
+
+/* One of a few: radio buttons side by side. */
+.pick { display: flex; padding: 3px; border-radius: 10px; background: var(--lilac); }
+.pick label { position: relative; flex: 1; padding: 5px 12px; border-radius: 7px; text-align: center; white-space: nowrap; cursor: pointer; }
+.pick input { appearance: none; position: absolute; inset: 0; margin: 0; border-radius: 7px; cursor: pointer; }
+.pick label:has(:checked) { background: #fff; color: var(--plum); font-weight: 600; box-shadow: 0 1px 3px rgb(77 43 92 / 25%); }
+.pick label:has(:disabled) { opacity: .6; cursor: default; }
+
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation-duration: 1ms !important; } }
