@@ -31,6 +31,8 @@ export interface DiaryStore {
   tear(day: string): boolean;
   /** The last day she caught the user reading. */
   peekedOn: string | null;
+  /** The newest page the user has had open. */
+  readTo: string | null;
   clear(): void;
   /** Saves if something changed. Never throws. */
   flush(): void;
@@ -74,6 +76,7 @@ export function openDiaryStore(path: string, log: (line: string) => void): Diary
   const seen = new Map<string, string>();
   let pages: DiaryPage[] = [];
   let peekedOn: string | null = null;
+  let readTo: string | null = null;
   let persistent = true;
   let dirty = false;
   let saveFailed = false;
@@ -116,6 +119,7 @@ export function openDiaryStore(path: string, log: (line: string) => void): Diary
       sortPages();
     }
     peekedOn = isDay(data.peekedOn) ? data.peekedOn : null;
+    readTo = isDay(data.readTo) ? data.readTo : null;
   };
 
   function sortPages(): void {
@@ -174,17 +178,25 @@ export function openDiaryStore(path: string, log: (line: string) => void): Diary
       peekedOn = v;
       dirty = true;
     },
+    get readTo() {
+      return readTo;
+    },
+    set readTo(v) {
+      readTo = v;
+      dirty = true;
+    },
     clear() {
       days.clear();
       seen.clear();
       pages = [];
       peekedOn = null;
+      readTo = null;
       dirty = true;
     },
     flush() {
       if (!dirty || !persistent) return;
       prune();
-      const body = JSON.stringify({ version: VERSION, days: Object.fromEntries(days), pages, seen: Object.fromEntries(seen), peekedOn });
+      const body = JSON.stringify({ version: VERSION, days: Object.fromEntries(days), pages, seen: Object.fromEntries(seen), peekedOn, readTo });
       try {
         mkdirSync(dirname(path), { recursive: true });
         const tmp = `${path}.tmp`;

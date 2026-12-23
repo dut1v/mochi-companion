@@ -135,7 +135,7 @@ export function startHelper(voice: VoiceSettings, loc: HelperLocation, client: H
     ready: ready.then(async (existing) => {
       if (existing) return existing;
       if (!existsSync(cmd.command)) {
-        console.log('[voice] voice helper is not installed (Setup… installs it)');
+        console.log('[voice] voice helper is not installed (Settings > Downloads installs it)');
         return null;
       }
       try {

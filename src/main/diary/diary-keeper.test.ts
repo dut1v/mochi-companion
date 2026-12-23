@@ -229,4 +229,31 @@ describe('DiaryKeeper shows', () => {
     store.peekedOn = '2026-12-22';
     expect(keeper.shouldCatch()).toBe(true);
   });
+
+  it('a page is new until the diary was read, and stays read after a restart', () => {
+    expect(keeper.newPage).toBe(false);
+    store.addPage('2026-12-21', 'One.');
+    expect(keeper.newPage).toBe(true);
+    keeper.read();
+    expect(keeper.newPage).toBe(false);
+    store.addPage('2026-12-22', 'Two.');
+    expect(keeper.newPage).toBe(true);
+    expect(keeper.read().pages).toHaveLength(2);
+    store.flush();
+    expect(openDiaryStore(join(dir, 'diary.json'), () => {}).readTo).toBe('2026-12-22');
+  });
+
+  it('tearing out the newest page does not make an older one new, burning the diary starts over', () => {
+    store.addPage('2026-12-20', 'One.');
+    store.addPage('2026-12-21', 'Two.');
+    keeper.read();
+    keeper.tear('2026-12-21');
+    keeper.read();
+    expect(keeper.newPage).toBe(false);
+    expect(store.readTo).toBe('2026-12-21');
+    keeper.clear();
+    expect(keeper.newPage).toBe(false);
+    store.addPage('2026-12-21', 'Three.');
+    expect(keeper.newPage).toBe(true);
+  });
 });

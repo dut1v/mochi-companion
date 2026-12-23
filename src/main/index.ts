@@ -57,7 +57,9 @@ import { EventLoop, createLoadSampler } from './events/event-loop';
 import { watchDownloads } from './events/downloads';
 import { QuietMode } from './quiet/quiet-mode';
 import { HealthWatcher } from './voice/health-watcher';
-import { buildMenu } from './app-menu';
+import { registerMenuIpc } from './menu/menu-ipc';
+import { menuView, runCommand, type MenuActions } from './menu/menu-view';
+import { createMenuWindow } from './menu/menu-window';
 import { createTray } from './tray';
 import { trayIconBitmap } from './tray-icon';
 import { BUILD_TIMEOUT_MS, ensureFreshBuild, REBUILT_FLAG, type StatFs } from './launch/build-check';
@@ -367,54 +369,72 @@ app.whenReady().then(async () => {
     icon: nativeImage.createFromBitmap(trayIconBitmap(32), { width: 32, height: 32 }),
     onClose: () => setup.cancel() // the parts go on at the next Start
   });
-  const menu = (): Electron.MenuItemConstructorOptions[] =>
-    buildMenu(
-      {
-        quietActive: quiet?.active ?? false,
-        quietReason: quiet?.reason ?? 'off',
-        snoozed: loop?.snoozed ?? false,
+  const menuActions: MenuActions = {
+    setQuiet: (on) => quiet?.setManual(on, Date.now()),
+    snooze: (on) => {
+      loop?.snooze(on);
+      notices?.post(on ? NOTICE_SNOOZE_ON : NOTICE_SNOOZE_OFF);
+    },
+    setChattiness: (c: Chattiness) => {
+      if (c === (loop?.chattiness ?? settings.events.chattiness)) return;
+      try {
+        saveSetting(settingsPath, 'events', 'chattiness', c);
+      } catch (err) {
+        console.warn('[events] could not save chattiness:', err instanceof Error ? err.message : err);
+      }
+      applyChattiness(c);
+    },
+    setMuted: (on) => {
+      muted = on;
+      send(IPC.voiceMuted, muted);
+    },
+    open: (what) => {
+      if (what === 'settings') settingsWindow.open();
+      else if (what === 'outfits') outfitsWindow.open();
+      else {
+        diaryWindow.open();
+        setTimeout(() => void diary.opened(), 1500); // she needs a moment to notice
+      }
+    },
+    quit: () => app.quit()
+  };
+  // One menu for a right-click on her and for the tray icon.
+  const menuWindow = createMenuWindow({
+    preload: join(__dirname, '../preload/menu.js'),
+    devUrl: process.env['ELECTRON_RENDERER_URL'],
+    dir: join(__dirname, '../renderer'),
+    onFailed: () =>
+      Menu.buildFromTemplate([
+        { label: 'Settings', click: () => menuActions.open('settings') },
+        { label: 'Quit', click: () => menuActions.quit() }
+      ]).popup(),
+    log
+  });
+  registerMenuIpc(ipcMain, () => menuWindow.current()?.webContents ?? null, {
+    view: () => {
+      const until = loop?.silentUntil ?? null;
+      return menuView({
+        outfit: WARDROBE[settings.outfit].name,
+        picture: readCard(paths.contentRoot, settings.outfit),
+        newPage: diary.keeper.newPage,
         chattiness: loop?.chattiness ?? settings.events.chattiness,
+        snoozedUntil: until === null ? null : new Date(until),
+        quietReason: quiet?.reason ?? 'off',
         voiceEnabled: settings.voice.enabled,
         silent,
         muteLabel: settings.voice.mode === 'sounds' ? 'Mute sounds' : 'Mute voice',
-        muted,
-        peeking: quiet?.peeking ?? false
-      },
-      {
-        setQuiet: (on) => quiet?.setManual(on, Date.now()),
-        snooze: (on) => {
-          loop?.snooze(on);
-          notices?.post(on ? NOTICE_SNOOZE_ON : NOTICE_SNOOZE_OFF);
-        },
-        setChattiness: (c: Chattiness) => {
-          if (c === (loop?.chattiness ?? settings.events.chattiness)) return;
-          try {
-            saveSetting(settingsPath, 'events', 'chattiness', c);
-          } catch (err) {
-            console.warn('[events] could not save chattiness:', err instanceof Error ? err.message : err);
-          }
-          applyChattiness(c);
-        },
-        toggleMute: () => {
-          muted = !muted;
-          send(IPC.voiceMuted, muted);
-        },
-        changeHotkey,
-        openSetup: () => setupWindow.open(),
-        openSettings: () => settingsWindow.open(),
-        openOutfits: () => outfitsWindow.open(),
-        openDiary: () => {
-          diaryWindow.open();
-          setTimeout(() => void diary.opened(), 1500); // she needs a moment to notice
-        },
-        quit: () => app.quit()
-      }
-    );
+        muted
+      });
+    },
+    run: (command) => runCommand(command, menuActions),
+    show: (height) => menuWindow.show(height),
+    close: () => menuWindow.close()
+  });
   const win = createOverlayWindow({
     preload: join(__dirname, '../preload/index.js'),
     statePath: join(app.getPath('userData'), 'window-state.json'),
     readBody: () => readLive2dFiles(paths.contentRoot, settings.outfit, log),
-    menu
+    openMenu: () => menuWindow.open()
   });
   // Only the overlay may use the microphone (audio only); every other permission is denied.
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) =>
@@ -643,7 +663,7 @@ app.whenReady().then(async () => {
   if (probe) {
     let lastRetopLog = 0;
     const retop = setInterval(() => {
-      if (win.isDestroyed() || !win.isVisible()) return;
+      if (win.isDestroyed() || !win.isVisible() || menuWindow.current()) return;
       const hwnd = win.getNativeWindowHandle().readBigUInt64LE(0);
       if (!probe.isBuried(hwnd)) return;
       probe.raiseTopmost(hwnd);
@@ -691,7 +711,7 @@ app.whenReady().then(async () => {
   );
   app.on('will-quit', () => downloads.close());
   try {
-    const tray = createTray(menu);
+    const tray = createTray(() => menuWindow.open());
     app.on('will-quit', () => tray.destroy());
   } catch (err) {
     console.warn('[tray] could not create the tray icon:', err instanceof Error ? err.message : err);
@@ -760,6 +780,7 @@ app.whenReady().then(async () => {
   registerSettingsIpc(ipcMain, () => settingsWindow.current()?.webContents ?? null, {
     view: () => ({
       form: settingsService.form(),
+      voice: settings.voice.enabled,
       hotkey: capture?.current ?? null,
       memory: { ...store.counts(), pages: diary.keeper.view().pages.length, persistent: store.persistent },
       canRestart: !dev
@@ -790,10 +811,11 @@ app.whenReady().then(async () => {
       }
       return true;
     },
-    // Same as the menu item, which exists only with voice and is disabled while she is hidden.
+    // Her own window takes the key press: not while she is hidden.
     changeHotkey: () => {
-      if (!settings.voice.enabled || quietHidden()) return;
+      if (!settings.voice.enabled || quietHidden()) return false;
       changeHotkey();
+      return true;
     },
     restart: () => {
       if (dev) return; // electron-vite owns the dev run; the window hides the button there
@@ -828,7 +850,7 @@ app.whenReady().then(async () => {
   });
 
   registerDiaryIpc(ipcMain, () => diaryWindow.current()?.webContents ?? null, {
-    view: () => diary.keeper.view(),
+    view: () => diary.keeper.read(),
     tear: async (day) => {
       const question: Electron.MessageBoxOptions = {
         type: 'warning',
@@ -885,7 +907,7 @@ app.whenReady().then(async () => {
     app.on('will-quit', () => globalShortcut.unregisterAll());
     // Not installed (first setup not done yet): no helper; the hotkey then says she has no ears.
     const helperLoc = findHelper(paths, existsSync);
-    if (!helperLoc) log('[voice] voice helper is not installed (Setup… installs it)');
+    if (!helperLoc) log('[voice] voice helper is not installed (Settings > Downloads installs it)');
     const helper: HelperHandle = helperLoc
       ? startHelper(settings.voice, helperLoc, helperClient)
       : { ready: Promise.resolve(null), stop: () => {} };

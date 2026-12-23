@@ -50,6 +50,21 @@ export class DiaryKeeper {
     return { pages: this.deps.store.pages(), waiting: this.due(false)?.day ?? null, persistent: this.deps.store.persistent };
   }
 
+  /** There is a page the user has not had open yet. */
+  get newPage(): boolean {
+    return this.newest() > (this.deps.store.readTo ?? '');
+  }
+
+  /** What the diary window shows: from now on its pages are not new. */
+  read(): DiaryView {
+    if (this.newPage) this.deps.store.readTo = this.newest();
+    return this.view();
+  }
+
+  private newest(): string {
+    return this.deps.store.pages().at(-1)?.day ?? '';
+  }
+
   tear(day: string): DiaryView {
     if (this.deps.store.tear(day)) this.deps.store.flush();
     return this.view();

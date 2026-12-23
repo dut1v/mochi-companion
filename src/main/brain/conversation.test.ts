@@ -124,7 +124,7 @@ describe('Conversation', () => {
     };
     const c = new Conversation({ chat, systemPrompt: () => 'S' });
     expect(await collect(c.send('hi'))).toEqual([
-      { type: 'error', message: "My brain isn't answering... (Ollama isn't running. Right-click me → Setup… fixes that.)" },
+      { type: 'error', message: "My brain isn't answering... (Ollama isn't running. Settings → Downloads fixes that.)" },
     ]);
     expect(c.history).toEqual([]);
   });
@@ -134,7 +134,7 @@ describe('Conversation', () => {
     };
     const [e] = await collect(new Conversation({ chat, systemPrompt: () => 'S' }).send('hi'));
     expect(e).toEqual({ type: 'error', message: expect.stringContaining("isn't downloaded") });
-    expect((e as { message: string }).message).toContain('Setup…');
+    expect((e as { message: string }).message).toContain('Downloads');
     expect((e as { message: string }).message).not.toContain('config/settings.json');
   });
 });

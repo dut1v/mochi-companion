@@ -163,6 +163,7 @@ async function init(): Promise<void> {
   auto = new AutoSave((p) => api.save(p), view.form, showState);
   setUpFields();
   for (const f of Object.keys(show) as SettingsField[]) (show[f] as (v: unknown) => void)(view.form[f]);
+  el('talkKey').hidden = !view.voice;
   showHotkey(view.hotkey);
   showCounts(view.memory);
   el('restart').hidden = !canRestart;
@@ -171,8 +172,9 @@ async function init(): Promise<void> {
   el('openCharacter').addEventListener('click', () => api.openCharacter());
   el('openSetup').addEventListener('click', () => api.openSetup());
   el('changeHotkey').addEventListener('click', () => {
-    api.changeHotkey();
-    el('hotkeyHint').textContent = 'Now press the new key. She tells you if it works.';
+    void api.changeHotkey().then((ok) => {
+      el('hotkeyHint').textContent = ok ? 'Now press the new key. She tells you if it works.' : 'She is hidden now. Bring her back first.';
+    });
   });
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-forget]')) {
     b.addEventListener('click', () => void api.clearMemory(b.dataset.forget as MemoryKind).then((m) => m && showCounts(m)));

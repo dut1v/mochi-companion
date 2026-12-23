@@ -1,4 +1,6 @@
-/* The look her windows share with her diary: a plum cover, light sheets, headings in her handwriting. */
+/* The look her windows share with her diary: a plum cover, light sheets, headings in her handwriting.
+   In a layer: the build puts this file after the page's own styles, and those must win. */
+@layer mochi {
 :root {
   --plum: #6b3f7e; --plum-dark: #4d2b5c; --ink: #3b2a4a; --soft: #6f5a7a; --lilac: #e6d8ec; --sheet: #fdf9fe; --line: #dccde4;
   --edge: #b996c8; --ear: #f0b8cc; --note: #fff3a8; --bad: #a3324b; --light: #fbeffd;
@@ -37,3 +39,4 @@ input[aria-invalid='true'] { border-color: var(--bad); }
 .pick label:has(:disabled) { opacity: .6; cursor: default; }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation-duration: 1ms !important; } }
+}

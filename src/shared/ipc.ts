@@ -29,6 +29,10 @@ export const IPC = {
   settingsRunningApps: 'settings:running-apps',
   settingsPickProgram: 'settings:pick-program', // invoke -> PickedProgram, or null: nothing was picked
   settingsOpenSetup: 'settings:open-setup',
+  menuGet: 'menu:get', // invoke -> MenuView
+  menuDo: 'menu:do', // invoke, MenuCommand -> MenuView, or null: the menu closes
+  menuReady: 'menu:ready', // number: the page is drawn and this high
+  menuClose: 'menu:close',
   outfitsGet: 'outfits:get', // invoke -> OutfitsView
   outfitsWear: 'outfits:wear', // invoke, Outfit -> what went wrong, or null
   diaryGet: 'diary:get', // invoke -> DiaryView

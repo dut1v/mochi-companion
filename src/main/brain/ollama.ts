@@ -277,9 +277,9 @@ export function startOllamaServe(
 export function errorMessage(err: unknown): string {
   if (err instanceof BrainError) {
     // Point at the setup window: a new user has never heard of Ollama or the settings file.
-    if (err.code === 'unreachable') return "My brain isn't answering... (Ollama isn't running. Right-click me → Setup… fixes that.)";
+    if (err.code === 'unreachable') return "My brain isn't answering... (Ollama isn't running. Settings → Downloads fixes that.)";
     if (err.code === 'model-missing') {
-      return "I don't have a brain loaded! (My model isn't downloaded yet. Right-click me → Setup… gets it.)";
+      return "I don't have a brain loaded! (My model isn't downloaded yet. Settings → Downloads gets it.)";
     }
   }
   const msg = err instanceof Error ? err.message : String(err);

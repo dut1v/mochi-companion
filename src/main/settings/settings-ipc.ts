@@ -7,7 +7,8 @@ export interface SettingsIpcDeps {
   openCharacter(): void;
   /** false: the user declined. */
   clearMemory(kind: MemoryKind): Promise<boolean>;
-  changeHotkey(): void;
+  /** false: she cannot take a new key now. */
+  changeHotkey(): boolean;
   restart(): void;
   runningApps(): string[];
   /** null: the user picked nothing. */
@@ -43,6 +44,6 @@ export function registerSettingsIpc(ipc: IpcLike, sender: () => unknown | null, 
   handle(IPC.settingsPickProgram, () => deps.pickProgram());
   on(IPC.settingsOpenSetup, () => deps.openSetup());
   on(IPC.settingsOpenCharacter, () => deps.openCharacter());
-  on(IPC.settingsChangeHotkey, () => deps.changeHotkey());
+  handle(IPC.settingsChangeHotkey, () => deps.changeHotkey());
   on(IPC.settingsRestart, () => deps.restart());
 }

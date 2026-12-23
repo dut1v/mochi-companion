@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, screen } from 'electron';
+import { BrowserWindow, ipcMain, screen } from 'electron';
 import { IPC } from '../../shared/ipc';
 import type { BodyFilesResult, Point } from '../../shared/types';
 import { DragController } from './drag';
@@ -11,8 +11,8 @@ export interface OverlayOptions {
   statePath: string;
   /** Reads her in the outfit chosen in the settings; asked every time the page loads. */
   readBody: () => BodyFilesResult;
-  /** Context menu, rebuilt on every right-click (it includes Quit). */
-  menu: () => Electron.MenuItemConstructorOptions[];
+  /** She was right-clicked. */
+  openMenu: () => void;
 }
 
 export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
@@ -108,9 +108,7 @@ export function createOverlayWindow(opts: OverlayOptions): BrowserWindow {
       positionSaver.flush(); // save the final position right away
     } // 'click' is not handled yet
   });
-  ipcMain.on(IPC.contextMenu, () => {
-    Menu.buildFromTemplate(opts.menu()).popup({ window: win });
-  });
+  ipcMain.on(IPC.contextMenu, () => opts.openMenu());
 
   return win;
 }

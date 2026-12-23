@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:" />
+    <title>Mochi</title>
+    <link rel="stylesheet" href="./src/ui/mochi.css" />
+    <style>
+      html, body { overflow: hidden; background: transparent; }
+      body { padding: 2px 18px 26px; user-select: none; } /* 286 px of menu in a window of 322, with room for the shadow */
+      :focus-visible { outline-color: #fff; }
+      #menu { color: var(--light); outline: none; }
+      .ears { display: block; width: 100%; height: 58px; margin-bottom: -18px; transform-origin: 50% 100%; animation: ears .22s .05s cubic-bezier(.3, 1.6, .6, 1) backwards; }
+      @keyframes ears { from { transform: translateY(34px); } }
+      .panel { position: relative; padding: 18px 16px 10px; border-radius: 18px; background: var(--plum); box-shadow: 0 6px 18px rgb(20 10 30 / 45%); }
+      h1 { margin-bottom: 12px; color: inherit; font-size: 22px; line-height: 1.2; text-align: center; }
+
+      .things { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .thing { position: relative; height: 128px; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: #7f5193; }
+      .thing:hover { background: #8d5fa2; box-shadow: 0 0 0 2px var(--ear); }
+      .thing b { position: absolute; inset: auto 0 0; padding: 5px 0 6px; background: var(--plum-dark); font-weight: 600; }
+      .thing img { position: absolute; left: 50%; top: 6px; width: 112px; transform: translateX(-50%); }
+      .book { position: absolute; left: 50%; top: 16px; width: 62px; height: 74px; margin-left: -31px; border-radius: 3px 7px 7px 3px; background: linear-gradient(90deg, #3c2049 0 9px, #583069 9px); box-shadow: 3px 3px 0 #f3ead9, 4px 4px 0 #3c2049; transform: rotate(-5deg); transition: transform .15s; }
+      .thing:hover .book { transform: rotate(0); }
+      .book svg { position: absolute; left: 22px; top: 22px; width: 30px; fill: #e9b8f5; }
+      #newPage { position: absolute; right: 7px; top: 9px; padding: 2px 8px; background: var(--note); color: #5b4300; font: 600 14px/1.3 var(--hand); transform: rotate(6deg); }
+
+      #talks { margin: 14px 0 6px; }
+      .pick { margin-bottom: 8px; background: var(--plum-dark); }
+      .pick label:has(:checked) { background: var(--light); }
+      .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 38px; }
+      .row small { display: block; color: #dcc3e6; font-size: 12px; line-height: 1.2; }
+      .switch { background: #8d63a0; }
+      .switch:checked { background: var(--ear); }
+      .switch:checked::after { background: var(--plum-dark); }
+      footer { display: flex; justify-content: space-between; margin: 6px -16px 0; padding: 6px 8px 0; border-top: 1px solid #835698; }
+      footer button { padding: 4px 10px; border: 0; border-radius: 8px; background: none; }
+      footer button:hover { background: #7f5193; }
+    </style>
+  </head>
+  <body>
+    <div id="menu" role="dialog" aria-labelledby="line" tabindex="-1" hidden>
+      <svg class="ears" viewBox="0 0 286 44" preserveAspectRatio="none" aria-hidden="true">
+        <path fill="#6b3f7e" d="M28 44 Q30 12 40 3 Q66 14 84 44Z M258 44 Q256 12 246 3 Q220 14 202 44Z" />
+        <path fill="#f0b8cc" d="M39 40 Q40 20 44 13 Q60 24 69 40Z M247 40 Q246 20 242 13 Q226 24 217 40Z" />
+      </svg>
+      <div class="panel">
+        <h1 id="line"></h1>
+        <div class="things">
+          <button id="outfits" type="button" class="thing"><img id="picture" alt="" /><b>Outfits</b></button>
+          <button id="diary" type="button" class="thing">
+            <span class="book">
+              <svg viewBox="0 0 64 64" aria-hidden="true">
+                <ellipse cx="32" cy="43" rx="15" ry="12" />
+                <ellipse cx="12" cy="29" rx="6" ry="8" />
+                <ellipse cx="24" cy="15" rx="6.5" ry="9" />
+                <ellipse cx="40" cy="15" rx="6.5" ry="9" />
+                <ellipse cx="52" cy="29" rx="6" ry="8" />
+              </svg>
+            </span>
+            <span id="newPage" hidden>new page</span><b>Her diary</b>
+          </button>
+        </div>
+        <p id="talks">Talks on her own</p>
+        <div class="pick" role="radiogroup" aria-labelledby="talks">
+          <label><input type="radio" name="talk" value="quiet" />Rarely</label>
+          <label><input type="radio" name="talk" value="normal" />Sometimes</label>
+          <label><input type="radio" name="talk" value="chatty" />Often</label>
+        </div>
+        <label class="row"><span>Silent for an hour<small id="until"></small></span><input id="silent" type="checkbox" role="switch" class="switch" /></label>
+        <label class="row"><span>Hide her<small id="why"></small></span><input id="hide" type="checkbox" role="switch" class="switch" /></label>
+        <label class="row" id="muteRow"><span id="muteLabel"></span><input id="mute" type="checkbox" role="switch" class="switch" /></label>
+        <footer><button id="settings" type="button">Settings</button><button id="quit" type="button">Quit</button></footer>
+      </div>
+    </div>
+    <script type="module" src="./src/menu/main.ts"></script>
+  </body>
+</html>

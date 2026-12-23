@@ -22,7 +22,7 @@ export const NOTICE_MIC: Notice = { emotion: 'sad', text: "I can't hear you... I
 export function noticeHotkeyTaken(hotkey: string): Notice {
   return {
     emotion: 'annoyed',
-    text: `Something else took ${hotkey}, so I can't listen. Right-click me and pick Change hotkey…, dummy.`
+    text: `Something else took ${hotkey}, so I can't listen. Pick another key in my Settings, dummy.`
   };
 }
 export const NOTICE_HOTKEY_PROMPT: Notice = { emotion: 'neutral', text: 'Press the new key… (Esc to cancel)', holdMs: 15000 };
@@ -52,7 +52,7 @@ export function noticeHotkeyKept(kept: string | null): Notice {
 export function noticeHotkeyFallback(wanted: string, used: string): Notice {
   return {
     emotion: 'annoyed',
-    text: `Something else took ${wanted}, so I'm listening on ${used} instead. Right-click me to change it.`
+    text: `Something else took ${wanted}, so I'm listening on ${used} instead. You can change it in my Settings.`
   };
 }
 export const NOTICE_HEARD_NOTHING: Notice = {

@@ -92,6 +92,11 @@ export class EventLoop {
     return this.snoozedUntil > this.deps.now();
   }
 
+  /** When her silence ends, or null: she is not silent. */
+  get silentUntil(): number | null {
+    return this.snoozed ? this.snoozedUntil : null;
+  }
+
   setChattiness(c: Chattiness): void {
     this._chattiness = c;
   }

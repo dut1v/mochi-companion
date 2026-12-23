@@ -18,7 +18,7 @@ function setup(open: unknown | null = 'mine') {
     save: vi.fn(() => ({ ok: true })),
     openCharacter: vi.fn(),
     clearMemory: vi.fn(async () => true),
-    changeHotkey: vi.fn(),
+    changeHotkey: vi.fn(() => true),
     restart: vi.fn(),
     runningApps: vi.fn(() => ['Code.exe']),
     openSetup: vi.fn(),
@@ -45,7 +45,7 @@ describe('registerSettingsIpc', () => {
     await expect(call(IPC.settingsGet, 'other')).rejects.toThrow('not allowed');
     await expect(call(IPC.settingsClearMemory, 'other', 'facts')).rejects.toThrow('not allowed');
     fire(IPC.settingsRestart, 'other');
-    fire(IPC.settingsChangeHotkey, 'other');
+    await expect(call(IPC.settingsChangeHotkey, 'other')).rejects.toThrow('not allowed');
     fire(IPC.settingsOpenCharacter, 'other');
     expect(deps.save).not.toHaveBeenCalled();
     expect(deps.clearMemory).not.toHaveBeenCalled();
@@ -54,6 +54,7 @@ describe('registerSettingsIpc', () => {
     expect(deps.openCharacter).not.toHaveBeenCalled();
     fire(IPC.settingsRestart, 'mine');
     expect(deps.restart).toHaveBeenCalledOnce();
+    expect(await call(IPC.settingsChangeHotkey, 'mine')).toBe(true);
   });
 
   it('refuses when no settings window is open', async () => {

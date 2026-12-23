@@ -123,7 +123,7 @@ export interface HotkeyCaptureDeps {
   log?(line: string): void;
 }
 
-/** "Change hotkey…": waits for one key press, registers it, and always leaves a working key if it can. */
+/** A new talk key: waits for one key press, registers it, and always leaves a working key if it can. */
 export class HotkeyCapture {
   private _active = false;
   private stopTimer: (() => void) | null = null;

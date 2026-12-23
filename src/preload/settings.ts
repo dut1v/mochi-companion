@@ -7,7 +7,8 @@ export interface NekoSettingsApi {
   save(p: SettingsPatch): Promise<SaveResult>;
   openCharacter(): void;
   clearMemory(kind: MemoryKind): Promise<MemoryCounts | null>;
-  changeHotkey(): void;
+  /** false: she is hidden and cannot take a new key. */
+  changeHotkey(): Promise<boolean>;
   restart(): void;
   runningApps(): Promise<string[]>;
   pickProgram(): Promise<PickedProgram | null>;
@@ -33,7 +34,7 @@ const api: NekoSettingsApi = {
   save: (p) => ipcRenderer.invoke(CH.settingsSave, p),
   openCharacter: () => ipcRenderer.send(CH.settingsOpenCharacter),
   clearMemory: (kind) => ipcRenderer.invoke(CH.settingsClearMemory, kind),
-  changeHotkey: () => ipcRenderer.send(CH.settingsChangeHotkey),
+  changeHotkey: () => ipcRenderer.invoke(CH.settingsChangeHotkey),
   restart: () => ipcRenderer.send(CH.settingsRestart),
   runningApps: () => ipcRenderer.invoke(CH.settingsRunningApps),
   pickProgram: () => ipcRenderer.invoke(CH.settingsPickProgram),

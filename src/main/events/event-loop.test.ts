@@ -310,11 +310,13 @@ describe('EventLoop', () => {
     const h = make();
     h.loop.snooze(true);
     expect(h.loop.snoozed).toBe(true);
+    expect(h.loop.silentUntil).toBe(h.now + 3_600_000);
     h.loop.pollSlow();
     expect(h.logs).toContain('[director] first-today → snoozed');
     expect(h.spoken).toEqual([]);
     h.loop.snooze(false);
     expect(h.loop.snoozed).toBe(false);
+    expect(h.loop.silentUntil).toBeNull();
     h.loop.emit({ kind: 'download-done', file: 'a.zip' });
     expect(h.spoken).toEqual([{ kind: 'download-done', file: 'a.zip' }]);
   });

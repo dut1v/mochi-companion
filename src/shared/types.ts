@@ -132,6 +132,26 @@ export interface VoiceConfig {
 
 /** What the overlay page needs to show her: the model's files by path inside its folder, with '/'. */
 export type BodyFilesResult = { ok: true; files: Record<string, Uint8Array> } | { ok: false; error: string };
+export type MenuPlace = 'outfits' | 'diary' | 'settings';
+/** What her menu shows. */
+export interface MenuView {
+  /** Her words at the top. */
+  line: string;
+  outfit: { name: string; picture: Uint8Array | null };
+  newPage: boolean;
+  chattiness: Chattiness;
+  /** '22:40': when her silence ends; null: she is not silent. */
+  silentUntil: string | null;
+  /** 'locked': she hides by herself, because something fills the screen or a game runs. */
+  hidden: 'no' | 'yes' | 'locked';
+  /** null: she makes no sounds. */
+  mute: { label: string; on: boolean } | null;
+}
+export type MenuCommand =
+  | { do: 'talk'; how: Chattiness }
+  | { do: 'silent' | 'hide' | 'mute'; on: boolean }
+  | { do: 'open'; what: MenuPlace }
+  | { do: 'quit' };
 /** What the Outfits window shows: only what this copy has. */
 export interface OutfitsView {
   wearing: Outfit;
@@ -168,6 +188,8 @@ export interface MemoryCounts {
 export type MemoryKind = 'conversation' | 'facts' | 'diary';
 export interface SettingsView {
   form: SettingsForm;
+  /** Listening is on at all: without it there is no key to talk. */
+  voice: boolean;
   hotkey: string | null;
   memory: MemoryCounts;
   canRestart: boolean;
