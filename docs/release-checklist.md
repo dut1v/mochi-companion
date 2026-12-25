@@ -13,7 +13,9 @@
       with the other colours and the cards in `models/live2d/looks`.
 - [ ] Nothing of Live2D is in git: `git ls-files vendor models/live2d work "*.moc3" "*cubismcore*"` and
       `git log --all --stat -- vendor models/live2d work "*.moc3" "*cubismcore*"` both print nothing.
-- [ ] Live2D's license questions are answered (`docs/plans/2026-12-22-stage-10-decisions.md`, "Лицензия Live2D").
+- [ ] Live2D's official logo, unchanged, is at `vendor/cubism/public/live2d-logo.png` and shows in Settings → About; the
+      description of the release says "Live2D". What is settled and what is not: `docs/plans/2026-12-22-stage-10-decisions.md`,
+      "Лицензия Live2D".
 - [ ] `npm.cmd run check:live2d` says `ok` (it goes through every outfit).
 - [ ] `npm.cmd test` passes.
 - [ ] `npm.cmd run dist` builds `dist\Mochi-Setup-<version>.exe` (it stops with a clear message when one of her outfits,

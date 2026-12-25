@@ -87,6 +87,8 @@ describe('prepareCubism', () => {
     execFileSync(TAR, ['-a', '-cf', zip, '-C', tmp, top]);
     const out = join(tmp, 'vendor', 'cubism');
     mkdirSync(join(out, 'licenses', 'Old'), { recursive: true });
+    mkdirSync(join(out, 'public', 'cubism', 'old'), { recursive: true });
+    writeFileSync(join(out, 'public', 'live2d-logo.png'), 'logo'); // the logo is not in the SDK: it has to stay
 
     await prepareCubism(zip, out);
 
@@ -97,6 +99,7 @@ describe('prepareCubism', () => {
     expect(readFileSync(join(out, 'licenses/Core/LICENSE.md'), 'utf8')).toBe('core terms');
     expect(readFileSync(join(out, 'licenses/Framework/LICENSE.md'), 'utf8')).toBe('framework terms');
     expect(existsSync(join(out, 'licenses/Old'))).toBe(false);
+    expect(readFileSync(join(out, 'public/live2d-logo.png'), 'utf8')).toBe('logo');
 
     const js = readFileSync(join(out, 'public/cubism/framework.js'), 'utf8');
     const seen = runInNewContext(`${js}; ({ names: Object.keys(MochiCubism).sort(), shaders: MochiCubism.shaders, one: new MochiCubism.CubismPhysics().name() })`);

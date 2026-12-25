@@ -25,6 +25,7 @@ function fs(over: { missing?: string[]; settings?: string; license?: string; mod
     'models\\live2d\\mochi\\textures\\a.png': '',
     'vendor\\cubism\\public\\cubism\\live2dcubismcore.min.js': '',
     'vendor\\cubism\\public\\cubism\\framework.js': '',
+    'vendor\\cubism\\public\\live2d-logo.png': '',
     'vendor\\cubism\\licenses\\Core\\LICENSE.md': 'terms',
     'vendor\\cubism\\licenses\\Framework\\LICENSE.md': 'terms',
     'build\\license.txt': over.license ?? 'MIT ... Live2D ...'
@@ -108,6 +109,11 @@ describe('checkReleaseFiles', () => {
   it.each(['live2dcubismcore.min.js', 'framework.js'])('no Live2D code: %s', (file) => {
     expect(checkReleaseFiles(ROOT, fs({ missing: [`vendor\\cubism\\public\\cubism\\${file}`] }))).toEqual([
       `vendor/cubism/public/cubism/${file} is missing: run npm run setup:cubism`
+    ]);
+  });
+  it('no Live2D logo for the About page', () => {
+    expect(checkReleaseFiles(ROOT, fs({ missing: ['vendor\\cubism\\public\\live2d-logo.png'] }))).toEqual([
+      'vendor/cubism/public/live2d-logo.png is missing: take the logo from https://www.live2d.jp/en/brand/'
     ]);
   });
   it.each(['Core', 'Framework'])("no Live2D license texts: %s", (part) => {

@@ -98,8 +98,9 @@ export async function prepareCubism(zip: string, outDir: string): Promise<void> 
       copyFileSync(join(sdk, p), to);
     }
 
-    // Everything is built: only now the old result goes.
-    for (const [from, name] of [[ready, 'public'], [licenses, 'licenses']] as const) {
+    // Everything is built: only now the old result goes. Live2D's logo in public/ is not from the SDK and stays.
+    mkdirSync(join(outDir, 'public'), { recursive: true });
+    for (const [from, name] of [[join(ready, 'cubism'), 'public/cubism'], [licenses, 'licenses']] as const) {
       rmSync(join(outDir, name), { recursive: true, force: true });
       renameSync(from, join(outDir, name));
     }

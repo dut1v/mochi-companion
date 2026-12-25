@@ -164,8 +164,16 @@ function setUpTabs(): void {
   select(tabs[0]!);
 }
 
+/** Live2D's logo is not in the repository (vendor/cubism/public): without it the words on the page are enough. */
+function showLogo(): void {
+  const logo = el<HTMLImageElement>('live2dLogo');
+  logo.addEventListener('error', () => logo.remove());
+  logo.src = './live2d-logo.png';
+}
+
 async function init(): Promise<void> {
   setUpTabs();
+  showLogo();
   const view = await api.get();
   canRestart = view.canRestart;
   auto = new AutoSave((p) => api.save(p), view.form, showState);

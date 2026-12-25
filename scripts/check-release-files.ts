@@ -73,6 +73,9 @@ export function checkReleaseFiles(root: string, fs: { exists(p: string): boolean
   ]) {
     if (!fs.exists(at('vendor', 'cubism', file))) problems.push(`vendor/cubism/${file} is missing: run npm run setup:cubism`);
   }
+  if (!fs.exists(at('vendor', 'cubism', 'public', 'live2d-logo.png'))) {
+    problems.push('vendor/cubism/public/live2d-logo.png is missing: take the logo from https://www.live2d.jp/en/brand/');
+  }
   const licensePage = at('build', 'license.txt');
   if (!fs.exists(licensePage) || !fs.read(licensePage).includes('Live2D')) {
     problems.push('build/license.txt must say which parts belong to Live2D and are not MIT');

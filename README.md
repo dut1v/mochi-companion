@@ -6,6 +6,8 @@ Mochi is a desktop companion: a drawn (Live2D) catgirl who lives on top of your 
 comments on what you do and can open apps and sites when you ask. Everything runs on your own PC,
 with no cloud and no account. She speaks English.
 
+This application was made using Live2D from Live2D Inc.
+
 ## Requirements
 
 - Windows 10 or 11, 64-bit.
@@ -57,6 +59,8 @@ models, one per cut of clothes, which are not published separately. To add Live2
 Downloads and run `npm.cmd run setup:cubism`. The models go into `models\live2d\mochi` (the knit vest) and
 `models\live2d\mochi-dress`, `-sailor`, `-hoodie`, `-pinafore` and `-winter`; the main file of each must be called
 `Mochi.model3.json`. The other colours of an outfit and the pictures for the Outfits window are in `models\live2d\looks`.
+The installer also needs Live2D's logo for Settings → About: take it from [their logo page](https://www.live2d.jp/en/brand/) and put it, unchanged, at
+`vendor\cubism\public\live2d-logo.png`.
 One model is enough to run her, the installer needs them all. She relies on these models' own movements and faces, so another model
 will not simply work.
 
@@ -67,4 +71,5 @@ See `docs/release-checklist.md` for the release steps.
 - The code is under the MIT license (`LICENSE`).
 - Mochi's models (by dut1v) and Live2D's code (Cubism Core and Framework, by Live2D Inc.) come only inside the installer
   and are not under the MIT license. The models may only be used as part of this program. Live2D's terms are in `resources\licenses\live2d` after installation.
+- Live2D is a registered trademark of Live2D Inc.
 - Third-party components and the models Mochi downloads: `THIRD_PARTY_NOTICES.md`.

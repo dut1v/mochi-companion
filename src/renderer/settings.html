@@ -64,6 +64,10 @@
       .apps input { flex: none; width: 170px; }
       .apps span { flex: 1; min-width: 0; overflow: hidden; color: var(--soft); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
 
+      .live2d { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 24px; border-radius: 12px; background: #fff; }
+      .live2d img { display: block; width: 220px; margin-bottom: 20px; }
+      .live2d p { margin: 0; color: var(--soft); }
+
       #status { position: absolute; top: 28px; right: 30px; max-width: 45%; color: var(--soft); text-align: right; }
       #status:not(:empty) { padding: 2px 8px; margin: -2px -8px 0 0; border-radius: 8px; background: var(--sheet); }
       #status.bad { color: var(--bad); }
@@ -79,6 +83,7 @@
       <button type="button" role="tab" id="tab-open" aria-controls="open">Apps she opens</button>
       <button type="button" role="tab" id="tab-memory" aria-controls="memory">Memory</button>
       <button type="button" role="tab" id="tab-downloads" aria-controls="downloads">Downloads</button>
+      <button type="button" role="tab" id="tab-about" aria-controls="about">About</button>
     </nav>
     <main>
       <div id="status" role="status"></div>
@@ -195,6 +200,16 @@
         <h1>Downloads</h1>
         <p>Her mind and her hearing are big files that live on this PC. If she cannot think or hear, look here: it shows what is missing and gets it.</p>
         <button id="openSetup" type="button" class="btn">Open downloads</button>
+      </section>
+
+      <section id="about" role="tabpanel" aria-labelledby="tab-about" hidden>
+        <h1>About</h1>
+        <p>Mochi is a free companion by dut1v. Her code is open source, under the MIT license.</p>
+        <div class="live2d">
+          <img id="live2dLogo" alt="Live2D" />
+          <b>Powered by Live2D</b>
+          <p>She is drawn with Live2D Cubism. The Live2D parts belong to Live2D Inc. and are not under the MIT license. Live2D is a registered trademark of Live2D Inc.</p>
+        </div>
       </section>
 
       <div id="restartBar" hidden>
